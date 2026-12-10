@@ -103,6 +103,10 @@ pub enum Error {
     )]
     EndiannessMismatch,
     /// Some fields are not properly aligned.
+    ///
+    /// See the [alignment section] of the documentation of [`Deserialize`].
+    ///
+    /// [alignment section]: Deserialize#alignment
     #[error(
         "Alignment error. Most likely you are deserializing from a memory region with insufficient alignment."
     )]
@@ -286,6 +290,24 @@ impl<S: DeserInner> Drop for BackendGuard<S> {
 /// [`Deserialize::load_full`], [`Deserialize::load_mem`], and
 /// [`Deserialize::mmap`].
 ///
+/// # Alignment
+///
+/// ε-copy deserialization requires the byte slice to start at an address
+/// aligned to the maximum of [`PadTo::pad_to`] over the zero-copy types stored
+/// in the serialized data, including those in full-copy fields. Padding is
+/// computed from the start of the serialized data, so this alignment places
+/// every zero-copy value at an address that is a multiple of its
+/// [`PadTo::pad_to`], and thus of its [`align_of`]. Insufficient alignment is
+/// detected and reported as [`Error::AlignmentError`].
+///
+/// The memory of [`Deserialize::read_mem`] and [`Deserialize::load_mem`] is
+/// aligned to [`MemoryAlignment`] (64 bytes); memory-mapped regions
+/// ([`Deserialize::read_mmap`], [`Deserialize::load_mmap`], and
+/// [`Deserialize::mmap`]) are aligned to the page size; an [`AlignedCursor`]
+/// is aligned to its block type (16 bytes by default).
+///
+/// Full-copy deserialization from a reader has no alignment requirement.
+///
 /// # Safety
 ///
 /// All deserialization methods are unsafe.
@@ -322,6 +344,10 @@ impl<S: DeserInner> Drop for BackendGuard<S> {
 /// but that is in the eye of the beholder.
 ///
 /// [`NonZeroUsize`]: core::num::NonZeroUsize
+/// [`align_of`]: core::mem::align_of
+/// [`AlignedCursor`]: crate::utils::AlignedCursor
+/// [`Deserialize::read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap
+/// [`Deserialize::load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap
 /// [`read_exact`]: ReadNoStd::read_exact
 /// [`FromBytes`]: https://docs.rs/zerocopy/latest/zerocopy/trait.FromBytes.html
 /// [`Deserialize::load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full
@@ -338,10 +364,14 @@ pub trait Deserialize: DeserInner {
     unsafe fn deserialize_full(backend: &mut impl ReadNoStd) -> Result<Self>;
     /// ε-copy deserializes a structure of this type from the given backend.
     ///
+    /// The backend must be suitably aligned: see the [alignment section] of
+    /// the trait documentation.
+    ///
     /// # Safety
     ///
     /// See the [trait documentation].
     ///
+    /// [alignment section]: Deserialize#alignment
     /// [trait documentation]: Deserialize
     unsafe fn deserialize_eps(backend: &'_ [u8]) -> Result<Self::DeserType<'_>>;
 

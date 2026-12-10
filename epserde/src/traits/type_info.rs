@@ -167,7 +167,15 @@ pub(crate) fn std_align_hash<T: ZeroCopy>(
 /// By maximizing with [`core::mem::align_of`] we ensure that we provide
 /// sufficient alignment in case the attribute `repr(align(N))` was specified.
 ///
+/// The maximum of [`PadTo::pad_to`] over the zero-copy types stored in
+/// serialized data is the alignment required for the byte slice passed to
+/// ε-copy deserialization: see the [alignment section] of the documentation of
+/// [`Deserialize`].
+///
 /// Deep-copy types do not need to implement [`PadTo`].
+///
+/// [alignment section]: crate::deser::Deserialize#alignment
+/// [`Deserialize`]: crate::deser::Deserialize
 pub trait PadTo: Sized {
     /// Returns the alignment (in bytes) to which this type must be padded in
     /// serialized data; the value `0` (used by zero-sized types such as
