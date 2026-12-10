@@ -21,13 +21,16 @@ help: consider restricting type parameter `A` with trait `DeepCopyInSeq`
 error[E0599]: the associated function or constant `IS_ZERO_COPY` exists for struct `Vec<A>`, but its trait bounds were not satisfied
   --> tests/fail/seq_param_not_deep.rs:10:10
    |
-10 | #[derive(Epserde)]
-   |          ^^^^^^^ associated function or constant cannot be called on `Vec<A>` due to unsatisfied trait bounds
+10 |   #[derive(Epserde)]
+   |            ^^^^^^^ associated function or constant cannot be called on `Vec<A>` due to unsatisfied trait bounds
    |
   ::: $RUST/alloc/src/vec/mod.rs
    |
-   | pub struct Vec<T, #[unstable(feature = "allocator_api", issue = "32838")] A: Allocator = Global> {
-   | ------------------------------------------------------------------------------------------------ doesn't satisfy `Vec<A>: SerHelper<_>` or `Vec<A>: epserde::ser::SerInner`
+   | / pub struct Vec<
+   | |     T,
+   | |     #[stable(feature = "allocator_api", since = "1.100.0")] A: Allocator = Global,
+   | | > {
+   | |_- doesn't satisfy `Vec<A>: SerHelper<_>` or `Vec<A>: epserde::ser::SerInner`
    |
    = note: the following trait bounds were not satisfied:
            `A: CopyType`
@@ -50,6 +53,8 @@ error[E0277]: the trait bound `A: CopyType` is not satisfied
 note: required by a bound in `epserde::ser::WriteWithNames::write`
   --> src/ser/write_with_names.rs
    |
+   | pub trait WriteWithNames: WriteWithPos + Sized {
+...
    |     unsafe fn write<V: SerInner>(&mut self, _field_name: &str, value: &V) -> Result<()> {
    |                        ^^^^^^^^ required by this bound in `WriteWithNames::write`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
@@ -72,6 +77,8 @@ help: `Vec<T>` implements trait `SerHelper<T>`
 note: required by a bound in `epserde::ser::WriteWithNames::write`
   --> src/ser/write_with_names.rs
    |
+   | pub trait WriteWithNames: WriteWithPos + Sized {
+...
    |     unsafe fn write<V: SerInner>(&mut self, _field_name: &str, value: &V) -> Result<()> {
    |                        ^^^^^^^^ required by this bound in `WriteWithNames::write`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
