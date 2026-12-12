@@ -20,7 +20,7 @@ use syn::{Data, spanned::Spanned};
 /// (zero-copy structures). Deep-copy types are sound on arbitrary input in
 /// checked mode if the code of their fields is, as the derived code reads
 /// fields in order and validates enum tags. For zero-copy structures, the
-/// constant `Checked::VERIFIED` asserts that the size of the structure is the
+/// constant `Checked::NO_PADDING` asserts that the size of the structure is the
 /// sum of the sizes of its fields: since zero-copy types are repr(C), this
 /// happens if and only if there is no padding, which is necessary only for
 /// serialization. The constant chains those of the fields, so evaluating the
@@ -144,7 +144,7 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
     let chain = if assert {
         quote! {
             #(
-                let _ = <#field_types as ::epserde::checked::Checked>::VERIFIED;
+                let _ = <#field_types as ::epserde::checked::Checked>::NO_PADDING;
             )*
         }
     } else {
@@ -173,7 +173,7 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
         where
             #(#bounds,)*
         {
-            const VERIFIED: () = {
+            const NO_PADDING: () = {
                 #chain
                 #padding_check
             };

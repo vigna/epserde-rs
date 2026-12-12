@@ -14,8 +14,9 @@
   `bool`, `char`, and nonzero integers are validated in constant time, and
   strings are validated as UTF-8. The derive macro implements the traits
   automatically whenever the types of the fields implement them; the
-  attribute `#[epserde(checked)]` asserts that this happens, and the macro
-  `assert_checked!` asserts it for given types. Memory mapping a file remains
+  attribute `#[epserde(checked)]` asserts that a type can be used with all
+  checked methods, and the macro `assert_checked!` asserts it for given
+  types. Memory mapping a file remains
   unsafe, but its only safety requirement is that the file is not modified.
   The feature is enabled by default, and all examples (in the README and in
   the examples directory, which now require the features `derive` and

@@ -115,8 +115,8 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   (errors point at the field) plus, for parameterless zero-copy structs, a
   `const _` that must contain only the padding assertion, so that an
   unsatisfied field bound is reported once, at the field;
-  `assert_checked!` evaluates `Checked::VERIFIED` of given types in a
-  `const _`. The absence of padding is asserted by `Checked::VERIFIED`, which
+  `assert_checked!` evaluates `Checked::NO_PADDING` of given types in a
+  `const _`. The absence of padding is asserted by `Checked::NO_PADDING`, which
   chains the fields' constants and is evaluated only by the checked
   serialization methods (padding bytes accept every value, so checked
   deserialization of padded types is sound and must stay available: data

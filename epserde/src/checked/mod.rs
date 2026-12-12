@@ -106,16 +106,16 @@
 //! [`Checked`] when the types of their fields are, as their tags are
 //! validated.
 //!
-//! The attribute `#[epserde(checked)]` asserts that a type is [`Checked`]:
-//! if the type of a field does not implement [`Checked`] (or
-//! [`CheckedZeroCopy`], for zero-copy structures), the compiler reports an
-//! error at the definition of the type, pointing at the field. The absence of
-//! padding is checked at the definition, too, for the types of the fields not
-//! involving type or const parameters, and for the type itself, if it has no
-//! parameters. The attribute is also a way for library authors to
-//! promise that a type will remain [`Checked`]. The macro [`assert_checked!`]
-//! makes the same assertion on given types, such as specific instantiations
-//! of a generic type.
+//! The attribute `#[epserde(checked)]` asserts that a type is [`Checked`]
+//! and can be used with all checked methods: if the type of a field does not
+//! implement [`Checked`] (or [`CheckedZeroCopy`], for zero-copy structures),
+//! the compiler reports an error at the definition of the type, pointing at
+//! the field. The absence of padding is checked at the definition, too, for
+//! the types of the fields not involving type or const parameters, and for
+//! the type itself, if it has no parameters. The attribute is also a way for
+//! library authors to promise that a type will remain usable with all checked
+//! methods. The macro [`assert_checked!`] makes the same assertion on given
+//! types, such as specific instantiations of a generic type.
 //!
 //! # Why is my type not checked?
 //!
@@ -138,7 +138,7 @@
 //! - the feature `checked` of ε-serde is not enabled.
 //!
 //! If instead a checked serialization method fails to compile because the
-//! evaluation of [`Checked::VERIFIED`] panics, the error names a zero-copy
+//! evaluation of [`Checked::NO_PADDING`] panics, the error names a zero-copy
 //! structure with padding (see [above]).
 //!
 //! The compiler might not show the full chain of types leading to the
@@ -214,10 +214,10 @@ use crate::traits::{CopySelector, Deep, Zero};
 /// possible.
 ///
 /// Types with hand-written (de)serialization code can implement this trait
-/// if their code satisfies the requirements below. The constant [`VERIFIED`]
+/// if their code satisfies the requirements below. The constant [`NO_PADDING`]
 /// must evaluate the constants of the types the serialization code relies
 /// upon (usually, the types of the fields), e.g., `<&[u8] as
-/// Checked>::VERIFIED`: as constants of types without parameters are
+/// Checked>::NO_PADDING`: as constants of types without parameters are
 /// evaluated at the definition, if one of these types has padding the
 /// compiler reports an error at the definition of the implementation. A type that
 /// cannot be deserialized in some way (e.g., full-copy) must return an error
@@ -231,14 +231,14 @@ use crate::traits::{CopySelector, Deep, Zero};
 ///   mode (see [`ReadWithPos::is_checked`]) is sound for every input, that
 ///   is, it either returns a valid value or an error;
 ///
-/// - if the evaluation of [`VERIFIED`] succeeds, serializing a value of the
+/// - if the evaluation of [`NO_PADDING`] succeeds, serializing a value of the
 ///   type writes only initialized bytes (in particular, the zero-copy values
 ///   it contains have no padding).
 ///
-/// The first guarantee must not depend on [`VERIFIED`]. For the second
-/// guarantee, [`VERIFIED`] must evaluate the constants of all implementations
+/// The first guarantee must not depend on [`NO_PADDING`]. For the second
+/// guarantee, [`NO_PADDING`] must evaluate the constants of all implementations
 /// the serialization code relies upon, and code serializing values relying on
-/// this trait must evaluate [`VERIFIED`], as the checked serialization methods
+/// this trait must evaluate [`NO_PADDING`], as the checked serialization methods
 /// do.
 ///
 /// [module documentation]: crate::checked
@@ -246,7 +246,7 @@ use crate::traits::{CopySelector, Deep, Zero};
 /// [`Deserialize`]: crate::deser::Deserialize
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [`ReadWithPos::is_checked`]: crate::deser::ReadWithPos::is_checked
-/// [`VERIFIED`]: Checked::VERIFIED
+/// [`NO_PADDING`]: Checked::NO_PADDING
 /// [`FullCopyUnsupported`]: crate::deser::Error::FullCopyUnsupported
 /// [advanced example]: https://github.com/vigna/epserde-rs#example-advanced-structures-containing-references
 #[diagnostic::on_unimplemented(
@@ -257,9 +257,14 @@ use crate::traits::{CopySelector, Deep, Zero};
     note = "see https://docs.rs/epserde/latest/epserde/checked/ for more information"
 )]
 pub unsafe trait Checked {
-    /// A constant whose evaluation performs the compile-time checks
-    /// certifying the guarantees of this trait, failing if they do not hold.
-    const VERIFIED: ();
+    /// A constant whose evaluation asserts at compile time that the zero-copy
+    /// types involved have no padding, certifying the serialization guarantee
+    /// of this trait.
+    ///
+    /// The evaluation chains the constants of the types involved (e.g., of
+    /// the types of the fields), and fails, naming the structure, if one of
+    /// them has padding. The deserialization guarantee does not depend on it.
+    const NO_PADDING: ();
 }
 
 /// Marker trait for zero-copy types that can be referenced in place by
@@ -278,7 +283,7 @@ pub unsafe trait Checked {
 ///
 /// The type must be zero-copy, and every bit pattern of
 /// [`size_of::<Self>()`] bytes must be a valid value of the type. Moreover, if
-/// the evaluation of [`Checked::VERIFIED`] succeeds, the type must have no
+/// the evaluation of [`Checked::NO_PADDING`] succeeds, the type must have no
 /// padding bytes.
 ///
 /// [`size_of::<Self>()`]: core::mem::size_of
@@ -324,7 +329,7 @@ mod private {
     impl<T: Checked> Sealed<Deep> for T {}
 }
 
-/// Evaluates [`Checked::VERIFIED`] for the given type.
+/// Evaluates [`Checked::NO_PADDING`] for the given type.
 ///
 /// The code generated by the [`Epserde`] derive macro chains the constants
 /// of the fields through this function. A call is evaluated only when the
@@ -334,7 +339,7 @@ mod private {
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 #[doc(hidden)]
 pub const fn __verify<T: Checked + ?Sized>() {
-    T::VERIFIED
+    T::NO_PADDING
 }
 
 /// Asserts at compile time that the given types are [`Checked`] and can be
@@ -367,7 +372,7 @@ pub const fn __verify<T: Checked + ?Sized>() {
 macro_rules! assert_checked {
     ($($ty:ty),+ $(,)?) => {
         $(
-            const _: () = <$ty as $crate::checked::Checked>::VERIFIED;
+            const _: () = <$ty as $crate::checked::Checked>::NO_PADDING;
         )+
     };
 }

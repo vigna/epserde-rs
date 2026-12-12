@@ -11,7 +11,7 @@
 //! are deserialized by value and validated in checked mode, but they are not
 //! [`CheckedZeroCopy`]; strings are validated in checked mode.
 //!
-//! The constant [`Checked::VERIFIED`] of types with type parameters
+//! The constant [`Checked::NO_PADDING`] of types with type parameters
 //! evaluates those of their parameters.
 
 use super::{Checked, CheckedElem, CheckedZeroCopy};
@@ -35,7 +35,7 @@ use std::{rc::Rc, sync::Arc};
 macro_rules! impl_checked_zero_copy {
     ($($ty:ty),*) => {$(
         unsafe impl Checked for $ty {
-            const VERIFIED: () = ();
+            const NO_PADDING: () = ();
         }
         unsafe impl CheckedZeroCopy for $ty {}
     )*};
@@ -62,7 +62,7 @@ impl_checked_zero_copy!(
 );
 
 unsafe impl<T: ?Sized> Checked for PhantomData<T> {
-    const VERIFIED: () = ();
+    const NO_PADDING: () = ();
 }
 unsafe impl<T: ?Sized> CheckedZeroCopy for PhantomData<T> {}
 
@@ -70,7 +70,7 @@ unsafe impl<T: ?Sized> CheckedZeroCopy for PhantomData<T> {}
 
 #[allow(deprecated)]
 unsafe impl<T> Checked for crate::PhantomDeserData<T> {
-    const VERIFIED: () = ();
+    const NO_PADDING: () = ();
 }
 #[allow(deprecated)]
 unsafe impl<T> CheckedZeroCopy for crate::PhantomDeserData<T> {}
@@ -78,7 +78,7 @@ unsafe impl<T> CheckedZeroCopy for crate::PhantomDeserData<T> {}
 macro_rules! impl_checked {
     ($($ty:ty),*) => {$(
         unsafe impl Checked for $ty {
-            const VERIFIED: () = ();
+            const NO_PADDING: () = ();
         }
     )*};
 }
@@ -107,7 +107,7 @@ impl_checked!(String, Box<str>, &str);
 // Arrays have no padding between elements
 
 unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>, const N: usize> Checked for [T; N] {
-    const VERIFIED: () = <T as Checked>::VERIFIED;
+    const NO_PADDING: () = <T as Checked>::NO_PADDING;
 }
 // The bound on the copy type makes the compiler see that [T; N] is Checked,
 // as required by the supertrait, through the CheckedElem<Zero> implementation
@@ -118,7 +118,7 @@ unsafe impl<T: CopyType<Copy = Zero> + CheckedZeroCopy, const N: usize> CheckedZ
 macro_rules! impl_checked_seq {
     ($($ty:ty),*) => {$(
         unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>> Checked for $ty {
-            const VERIFIED: () = <T as Checked>::VERIFIED;
+            const NO_PADDING: () = <T as Checked>::NO_PADDING;
         }
     )*};
 }
@@ -132,8 +132,8 @@ impl_checked_seq!(Vec<T>, Box<[T]>, &[T], &mut [T]);
 macro_rules! impl_checked_tuples {
     ($($t:ident),*) => {
         unsafe impl<T: CheckedZeroCopy> Checked for ($($t,)*) {
-            const VERIFIED: () = {
-                let _ = <T as Checked>::VERIFIED;
+            const NO_PADDING: () = {
+                let _ = <T as Checked>::NO_PADDING;
                 assert!(
                     core::mem::size_of::<Self>()
                         == (0_usize $( + { let _ = core::stringify!($t); 1_usize } )*)
@@ -163,8 +163,8 @@ impl_checked_tuples_muncher!(T, T, T, T, T, T, T, T, T, T, T, T);
 macro_rules! impl_checked_generic {
     ($($ty:ty => $($p:ident),+);* $(;)?) => {$(
         unsafe impl<$($p: Checked),+> Checked for $ty {
-            const VERIFIED: () = {
-                $( let _ = $p::VERIFIED; )+
+            const NO_PADDING: () = {
+                $( let _ = $p::NO_PADDING; )+
             };
         }
     )*};
@@ -198,9 +198,9 @@ impl_checked_generic!(
 unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>, I: ExactSizeIterator> Checked
     for SerIter<T, I>
 {
-    const VERIFIED: () = <T as Checked>::VERIFIED;
+    const NO_PADDING: () = <T as Checked>::NO_PADDING;
 }
 
 unsafe impl<H> Checked for BuildHasherDefault<H> {
-    const VERIFIED: () = ();
+    const NO_PADDING: () = ();
 }

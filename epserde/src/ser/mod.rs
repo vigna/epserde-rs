@@ -213,8 +213,8 @@ pub trait Serialize {
     where
         Self: Checked,
     {
-        const { <Self as Checked>::VERIFIED };
-        // SAFETY: Checked types whose constant VERIFIED evaluates
+        const { <Self as Checked>::NO_PADDING };
+        // SAFETY: Checked types whose constant NO_PADDING evaluates
         // successfully write only initialized bytes
         unsafe { self.serialize(backend) }
     }
@@ -233,8 +233,8 @@ pub trait Serialize {
     where
         Self: Checked,
     {
-        const { <Self as Checked>::VERIFIED };
-        // SAFETY: Checked types whose constant VERIFIED evaluates
+        const { <Self as Checked>::NO_PADDING };
+        // SAFETY: Checked types whose constant NO_PADDING evaluates
         // successfully write only initialized bytes
         unsafe { self.serialize_with_schema(backend) }
     }

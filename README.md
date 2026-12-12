@@ -1074,7 +1074,7 @@ impl<'a> DeserInner for S<'a> {
 // deserialization returns an error. The constant evaluates the one of the
 // field type.
 unsafe impl Checked for S<'_> {
-    const VERIFIED: () = <&[u8] as Checked>::VERIFIED;
+    const NO_PADDING: () = <&[u8] as Checked>::NO_PADDING;
 }
 
 let s = [0_u8, 1, 2, 3];
@@ -1708,9 +1708,10 @@ will make it fully functional with ε-serde. The attribute `#[epserde(zero_copy)
 can be used to make a structure zero-copy, albeit it must satisfy [a few
 prerequisites]. Types are usable with the [checked
 methods](#checked-and-unchecked-methods) whenever the types of their fields
-are; the attribute `#[epserde(checked)]` asserts that this happens, reporting
-an error at the definition of the type, pointing at the offending field,
-otherwise. Types with hand-made implementations, instead, can be used only with
+are (and, for serialization, zero-copy structures have no padding); the
+attribute `#[epserde(checked)]` asserts that a type is usable with all checked
+methods, reporting an error at the definition of the type, pointing at the
+offending field, otherwise. Types with hand-made implementations, instead, can be used only with
 the unchecked methods, unless they implement the unsafe marker trait
 [`Checked`], whose documentation describes the requirements.
 

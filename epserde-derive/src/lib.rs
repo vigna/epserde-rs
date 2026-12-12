@@ -20,7 +20,8 @@ mod utils;
 ///
 /// It generates implementations for the traits `CopyType`, `TypeHash`,
 /// `AlignHash`, `SerInner`, and `DeserInner` (and `PadTo` for zero-copy
-/// types).
+/// types), and, with the feature `checked` of ε-serde, `Checked` (and
+/// `CheckedZeroCopy` for zero-copy structures).
 ///
 /// Presently we do not support unions, where clauses on the original type,
 /// and lifetime generics.
@@ -51,6 +52,24 @@ mod utils;
 ///     mask: B::Word,
 /// }
 /// ```
+///
+/// # Checked serialization and deserialization
+///
+/// With the feature `checked` of ε-serde (enabled by default), the macro
+/// implements the marker trait `Checked`, which makes the safe [checked
+/// methods] of `Serialize` and `Deserialize` available, for every type except
+/// zero-copy enums. The implementation applies when the types of the fields
+/// implement `Checked` (`CheckedZeroCopy`, for zero-copy structures, which then
+/// implement `CheckedZeroCopy`, too), so no annotation is necessary.
+///
+/// The attribute `#[epserde(checked)]` asserts that the type can be used with
+/// all checked methods: if the type of a field does not implement the
+/// required trait, the compiler reports an error at the definition of the
+/// type, pointing at the field. The absence of padding, which is necessary
+/// for serialization, is checked at the definition, too, for the types of the
+/// fields not involving type or const parameters, and for the type itself, if
+/// it has no parameters. Marking a zero-copy enum with the attribute is an
+/// error.
 ///
 /// # The `force_full_copy` field attribute
 ///
@@ -178,6 +197,7 @@ mod utils;
 /// ```
 ///
 /// [ε-serde]: Epserde
+/// [checked methods]: https://docs.rs/epserde/latest/epserde/checked/
 #[proc_macro_derive(Epserde, attributes(epserde))]
 pub fn epserde_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     epserde::derive(input)

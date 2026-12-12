@@ -81,7 +81,7 @@ impl DeserInner for S<'_> {
 // deserialization returns an error. The constant evaluates the one of the
 // field type.
 unsafe impl Checked for S<'_> {
-    const VERIFIED: () = <&[u8] as Checked>::VERIFIED;
+    const NO_PADDING: () = <&[u8] as Checked>::NO_PADDING;
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
