@@ -16,7 +16,7 @@
 
 use super::{Checked, CheckedElem, CheckedZeroCopy};
 use crate::impls::iter::SerIter;
-use crate::traits::CopyType;
+use crate::traits::{CopyType, Zero};
 use core::hash::BuildHasherDefault;
 use core::marker::PhantomData;
 use core::num::{
@@ -109,7 +109,9 @@ impl_checked!(String, Box<str>, &str);
 unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>, const N: usize> Checked for [T; N] {
     const VERIFIED: () = <T as Checked>::VERIFIED;
 }
-unsafe impl<T: CheckedZeroCopy, const N: usize> CheckedZeroCopy for [T; N] {}
+// The bound on the copy type makes the compiler see that [T; N] is Checked,
+// as required by the supertrait, through the CheckedElem<Zero> implementation
+unsafe impl<T: CopyType<Copy = Zero> + CheckedZeroCopy, const N: usize> CheckedZeroCopy for [T; N] {}
 
 // Sequences
 
@@ -129,7 +131,7 @@ impl_checked_seq!(Vec<T>, Box<[T]>, &[T], &mut [T]);
 
 macro_rules! impl_checked_tuples {
     ($($t:ident),*) => {
-        unsafe impl<T: CheckedZeroCopy + Checked> Checked for ($($t,)*) {
+        unsafe impl<T: CheckedZeroCopy> Checked for ($($t,)*) {
             const VERIFIED: () = {
                 let _ = <T as Checked>::VERIFIED;
                 assert!(

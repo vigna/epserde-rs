@@ -95,7 +95,7 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
         .map(|ty| {
             let span = ty.span();
             let field_trait = if ctx.is_zero_copy {
-                quote_spanned!(span=> ::epserde::checked::CheckedZeroCopy + ::epserde::checked::Checked)
+                quote_spanned!(span=> ::epserde::checked::CheckedZeroCopy)
             } else {
                 quote_spanned!(span=> ::epserde::checked::Checked)
             };

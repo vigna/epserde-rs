@@ -1622,9 +1622,9 @@ For standard types:
 
 - primitive numeric types, `()`, `RangeFull`, `PhantomData<T>`, and arrays and
   tuples of such types accept every bit pattern and have no padding, so they
-  implement both [`Checked`] and [`CheckedZeroCopy`]; a user-defined zero-copy
-  structure implements both traits if the types of its fields do, and the
-  absence of padding is checked at compile time;
+  implement [`CheckedZeroCopy`], which is a subtrait of [`Checked`]; a
+  user-defined zero-copy structure implements [`CheckedZeroCopy`] if the types
+  of its fields do, and the absence of padding is checked at compile time;
 
 - `bool`, `char`, and nonzero integers implement [`Checked`], but not
   [`CheckedZeroCopy`]: they are checked in constant time when they are

@@ -216,6 +216,10 @@ pub unsafe trait Checked {
 /// Marker trait for zero-copy types that can be referenced in place by
 /// checked methods.
 ///
+/// This trait is a subtrait of [`Checked`]: [`bool`], [`char`], and nonzero
+/// integers are [`Checked`], as they are checked when deserialized by value,
+/// but they are not [`CheckedZeroCopy`], as they have invalid bit patterns.
+///
 /// The [`Epserde`] derive macro implements this trait automatically for
 /// zero-copy structures whose fields have types implementing this trait.
 /// Zero-copy types with hand-written (de)serialization code can implement it
@@ -225,9 +229,9 @@ pub unsafe trait Checked {
 ///
 /// The type must be zero-copy, every bit pattern of [`size_of::<Self>()`]
 /// bytes must be a valid value of the type, and the type must have no
-/// padding bytes. As explained in the documentation of [`Checked`], which
-/// the type must implement, too, these guarantees may depend on compile-time
-/// checks performed by the evaluation of [`Checked::VERIFIED`].
+/// padding bytes. As explained in the documentation of [`Checked`], these
+/// guarantees may depend on compile-time checks performed by the evaluation
+/// of [`Checked::VERIFIED`].
 ///
 /// [`size_of::<Self>()`]: core::mem::size_of
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
@@ -238,7 +242,7 @@ pub unsafe trait Checked {
     note = "to find which field is not `CheckedZeroCopy`, mark a type containing it with `#[epserde(checked)]`, or use `epserde::assert_checked!` on it",
     note = "see https://docs.rs/epserde/latest/epserde/checked/ for more information"
 )]
-pub unsafe trait CheckedZeroCopy {}
+pub unsafe trait CheckedZeroCopy: Checked {}
 
 /// Selects the requirement for the elements of a sequence (vector, boxed
 /// slice, slice, or array) to be [`Checked`] depending on their
@@ -255,7 +259,7 @@ pub unsafe trait CheckedZeroCopy {}
 /// [`CheckedZeroCopy`].
 pub unsafe trait CheckedElem<C: CopySelector>: Checked {}
 
-unsafe impl<T: CheckedZeroCopy + Checked> CheckedElem<Zero> for T {}
+unsafe impl<T: CheckedZeroCopy> CheckedElem<Zero> for T {}
 
 unsafe impl<T: Checked> CheckedElem<Deep> for T {}
 
