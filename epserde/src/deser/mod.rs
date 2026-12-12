@@ -41,7 +41,7 @@ use alloc::{
 use std::{io::BufReader, path::Path};
 
 #[cfg(feature = "checked")]
-use crate::checked::Checked;
+use crate::checked::Checkable;
 
 /// The result type for deserialization, using the deserialization [`Error`].
 pub type Result<T> = core::result::Result<T, Error>;
@@ -535,7 +535,7 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 ///
 /// # Checked deserialization
 ///
-/// With the feature `checked`, types implementing [`Checked`] have safe
+/// With the feature `checked`, types implementing [`Checkable`] have safe
 /// counterparts of the deserialization methods, whose names end with
 /// `_checked`: they validate the deserialized values and address the first
 /// two issues of the next section. See the [`checked`] module.
@@ -585,7 +585,7 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// [`Deserialize::load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap
 /// [`read_exact`]: ReadNoStd::read_exact
 /// [`Read::read`]: https://doc.rust-lang.org/std/io/trait.Read.html#tymethod.read
-/// [`Checked`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checked.html
+/// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [`mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
 /// [`Deserialize::load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full
@@ -818,11 +818,11 @@ pub trait Deserialize: DeserInner {
     #[cfg(feature = "checked")]
     fn deserialize_full_checked(backend: &mut impl ReadNoStd) -> Result<Self>
     where
-        Self: Checked,
+        Self: Checkable,
     {
         let mut backend = ReaderWithPos::new_checked(backend);
         Self::__check_header(&mut backend)?;
-        // SAFETY: Self is Checked and the backend is in checked mode
+        // SAFETY: Self is Checkable and the backend is in checked mode
         unsafe { Self::_deser_full_inner(&mut backend) }
     }
 
@@ -842,11 +842,11 @@ pub trait Deserialize: DeserInner {
     #[cfg(feature = "checked")]
     fn deserialize_eps_checked(backend: &'_ [u8]) -> Result<Self::DeserType<'_>>
     where
-        Self: Checked,
+        Self: Checkable,
     {
         let mut backend = SliceWithPos::new_checked(backend);
         Self::__check_header(&mut backend)?;
-        // SAFETY: Self is Checked and the backend is in checked mode
+        // SAFETY: Self is Checkable and the backend is in checked mode
         unsafe { Self::_deser_eps_inner(&mut backend) }
     }
 
@@ -860,7 +860,7 @@ pub trait Deserialize: DeserInner {
     #[cfg(all(feature = "checked", feature = "std"))]
     fn load_full_checked(path: impl AsRef<Path>) -> anyhow::Result<Self>
     where
-        Self: Checked,
+        Self: Checkable,
     {
         let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
         let mut buf_reader = BufReader::new(file);
@@ -879,7 +879,7 @@ pub trait Deserialize: DeserInner {
     #[cfg(feature = "checked")]
     fn read_mem_checked(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>>
     where
-        Self: Checked,
+        Self: Checkable,
     {
         // SAFETY: the memory is zeroed before being passed to the reader, and
         // checked deserialization is sound on every input
@@ -898,7 +898,7 @@ pub trait Deserialize: DeserInner {
     #[cfg(all(feature = "checked", feature = "std"))]
     fn load_mem_checked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>>
     where
-        Self: Checked,
+        Self: Checkable,
     {
         let (file, file_len) = open_with_len(path)?;
         Self::read_mem_checked(file, file_len)
@@ -920,7 +920,7 @@ pub trait Deserialize: DeserInner {
         flags: Flags,
     ) -> anyhow::Result<MemCase<Self>>
     where
-        Self: Checked,
+        Self: Checkable,
     {
         // SAFETY: anonymous memory mappings are zero-initialized, and checked
         // deserialization is sound on every input
@@ -939,7 +939,7 @@ pub trait Deserialize: DeserInner {
     #[cfg(all(feature = "checked", feature = "mmap", feature = "std"))]
     fn load_mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>>
     where
-        Self: Checked,
+        Self: Checkable,
     {
         let (file, file_len) = open_with_len(path)?;
         Self::read_mmap_checked(file, file_len, flags)
@@ -970,7 +970,7 @@ pub trait Deserialize: DeserInner {
     #[cfg(all(feature = "checked", feature = "mmap", feature = "std"))]
     unsafe fn mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>>
     where
-        Self: Checked,
+        Self: Checkable,
     {
         // SAFETY: checked deserialization is sound on every input, and the
         // caller guarantees that the file is not modified or truncated while

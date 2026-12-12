@@ -6,16 +6,17 @@
 
 - A new `checked` feature provides safe serialization and deserialization
   through new methods of `Serialize` and `Deserialize` whose names end with
-  `_checked`, available for types implementing the marker trait `Checked`.
-  Zero-copy types must accept every bit pattern (trait `CheckedZeroCopy`)
-  and, to be serialized, have no padding, which is checked at compile time:
-  types with padding can be serialized only with the unchecked methods, but
-  they can be deserialized with the checked ones;
-  `bool`, `char`, and nonzero integers are validated in constant time, and
-  strings are validated as UTF-8. The derive macro implements the traits
+  `_checked`, available for types implementing the marker trait `Checkable`.
+  Zero-copy data referenced in place by ε-copy deserialization must accept
+  every bit pattern (trait `AnyBits`); `bool`, `char`, and nonzero integers
+  are deserialized by value and validated in constant time, and strings are
+  validated as UTF-8. To be serialized, zero-copy types must have no padding,
+  which is checked at compile time: types with padding can be serialized only
+  with the unchecked methods, but they can be deserialized with the checked
+  ones. The derive macro implements the traits
   automatically whenever the types of the fields implement them; the
-  attribute `#[epserde(checked)]` asserts that a type can be used with all
-  checked methods, and the macro `assert_checked!` asserts it for given
+  attribute `#[epserde(checkable)]` asserts that a type can be used with all
+  checked methods, and the macro `assert_checkable!` asserts it for given
   types. Memory mapping a file remains
   unsafe, but its only safety requirement is that the file is not modified.
   The feature is enabled by default, and all examples (in the README and in

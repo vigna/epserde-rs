@@ -13,10 +13,10 @@
 //! derive code does not at this time handle lifetimes. They follow closely the
 //! derive-generated code one would obtain if the inner type was `Vec<u8>`, just
 //! replacing the inner type where necessary, and returning an error on
-//! full-copy deserialization. Implementing the marker trait [`Checked`]
+//! full-copy deserialization. Implementing the marker trait [`Checkable`]
 //! by hand makes the safe (checked) methods available.
 //!
-//! [`Checked`]: epserde::checked::Checked
+//! [`Checkable`]: epserde::checked::Checkable
 //!
 //! Please compile with the "schema" feature to see the schema output.
 
@@ -80,8 +80,8 @@ impl DeserInner for S<'_> {
 // references a slice of bytes, which accepts every bit pattern; full-copy
 // deserialization returns an error. The constant evaluates the one of the
 // field type.
-unsafe impl Checked for S<'_> {
-    const NO_PADDING: () = <&[u8] as Checked>::NO_PADDING;
+unsafe impl Checkable for S<'_> {
+    const NO_PADDING: () = <&[u8] as Checkable>::NO_PADDING;
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

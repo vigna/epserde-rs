@@ -14,7 +14,7 @@ use epserde::prelude::*;
 
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
-#[epserde(zero_copy, checked)]
+#[epserde(zero_copy, checkable)]
 struct Point {
     x: u32,
     y: u32,
@@ -40,7 +40,7 @@ struct Pair<A: ZeroCopy, B: ZeroCopy> {
 }
 
 #[derive(Epserde, Debug, PartialEq, Clone)]
-#[epserde(checked)]
+#[epserde(checkable)]
 struct Shape<P> {
     points: P,
     origin: Point,
@@ -88,10 +88,10 @@ macro_rules! assert_not_impl {
 // Values with a validity invariant are checked when read by value, but they
 // are not zero-copy checked, as sequences of them would be ε-copy
 // deserialized in place.
-assert_impl!(Checked: bool, char, NonZeroU32, Option<bool>, Vec<Option<bool>>, Vec<Option<char>>);
-assert_not_impl!(CheckedZeroCopy: bool, char, NonZeroU32);
+assert_impl!(Checkable: bool, char, NonZeroU32, Option<bool>, Vec<Option<bool>>, Vec<Option<char>>);
+assert_not_impl!(AnyBits: bool, char, NonZeroU32);
 assert_not_impl!(
-    Checked: Vec<bool>,
+    Checkable: Vec<bool>,
     Vec<char>,
     Vec<NonZeroU32>,
     Box<[bool]>,
@@ -107,7 +107,7 @@ assert_not_impl!(
 
 // Types accepting every bit pattern, without padding
 assert_impl!(
-    CheckedZeroCopy: u8,
+    AnyBits: u8,
     u64,
     f64,
     usize,
@@ -120,7 +120,7 @@ assert_impl!(
     Pair<u32, f32>,
 );
 assert_impl!(
-    Checked: Vec<u32>,
+    Checkable: Vec<u32>,
     Box<[f32]>,
     &[u8],
     [u32; 4],
@@ -138,7 +138,7 @@ assert_impl!(
 // variant of the enum only.
 
 #[derive(Epserde)]
-#[epserde(checked)]
+#[epserde(checkable)]
 #[allow(dead_code)]
 struct DerivedStruct<T> {
     a: u32,
@@ -158,7 +158,7 @@ enum DerivedEnum<T> {
 }
 
 assert_impl!(
-    Checked: DerivedStruct<u32>,
+    Checkable: DerivedStruct<u32>,
     DerivedStruct<Option<bool>>,
     DerivedEnum<u32>,
     DerivedEnum<Option<char>>,
@@ -166,14 +166,14 @@ assert_impl!(
     Item,
 );
 assert_not_impl!(
-    Checked: DerivedStruct<bool>,
+    Checkable: DerivedStruct<bool>,
     DerivedStruct<char>,
     DerivedEnum<bool>,
     DerivedEnum<NonZeroU32>,
     Shape<Vec<bool>>,
 );
 
-// Types without the attribute are checked automatically when their fields
+// Types without the attribute are checkable automatically when their fields
 // are; otherwise, the implementation does not apply, and the type compiles.
 
 #[derive(Epserde)]
@@ -200,21 +200,21 @@ struct WithBool {
     value: u8,
 }
 
-// Zero-copy enums are not checked even by value, as their tags are not
+// Zero-copy enums are not checkable even by value, as their tags are not
 // validated.
 assert_not_impl!(
-    Checked: NotChecked,
+    Checkable: NotChecked,
     ZeroCopyEnum,
     Vec<ZeroCopyEnum>,
     Option<ZeroCopyEnum>,
     WithBool,
 );
-assert_not_impl!(CheckedZeroCopy: ZeroCopyEnum, WithBool);
-assert_impl!(Checked: Item);
+assert_not_impl!(AnyBits: ZeroCopyEnum, WithBool);
+assert_impl!(Checkable: Item);
 
 // A structure with padding implements the trait, but the padding is detected
 // at compile time when it is used with a checked serialization method (see the
-// compile_fail doctests in the checked module), or by assert_checked!.
+// compile_fail doctests in the checked module), or by assert_checkable!.
 
 #[derive(Epserde, Clone, Copy)]
 #[repr(C)]
@@ -225,9 +225,9 @@ struct Padding {
     b: u32,
 }
 
-assert_impl!(Checked: Padding);
+assert_impl!(Checkable: Padding);
 
-epserde::assert_checked!(
+epserde::assert_checkable!(
     Point,
     Counters<0>,
     Counters<3>,
@@ -241,19 +241,19 @@ epserde::assert_checked!(
     Vec<Never>,
 );
 
-// An enum without variants is checked: deserialization always fails
+// An enum without variants is checkable: deserialization always fails
 #[derive(Epserde, Debug)]
 enum Never {}
 
 /// Serializes a value with the checked API into an aligned cursor.
-fn ser<T: Serialize + Checked>(value: &T) -> Result<AlignedCursor> {
+fn ser<T: Serialize + Checkable>(value: &T) -> Result<AlignedCursor> {
     let mut cursor = <AlignedCursor>::new();
     value.serialize_checked(&mut cursor)?;
     Ok(cursor)
 }
 
 /// Fully deserializes from (a copy of) the bytes with the checked API.
-fn full<T: Deserialize + Checked>(bytes: &[u8]) -> Result<T, Error> {
+fn full<T: Deserialize + Checkable>(bytes: &[u8]) -> Result<T, Error> {
     let mut reader = std::io::Cursor::new(bytes);
     T::deserialize_full_checked(&mut reader)
 }
@@ -269,7 +269,7 @@ fn corrupt_tail(cursor: &AlignedCursor, tail: &[u8]) -> AlignedCursor {
     corrupted
 }
 
-fn round_trip_full<T: Serialize + Deserialize + Checked + PartialEq + Debug>(
+fn round_trip_full<T: Serialize + Deserialize + Checkable + PartialEq + Debug>(
     value: T,
 ) -> Result<()> {
     let cursor = ser(&value)?;
@@ -563,7 +563,7 @@ fn test_files() -> Result<()> {
     Ok(())
 }
 
-// Types containing a structure with padding must compile (their Checked
+// Types containing a structure with padding must compile (their Checkable
 // implementations must not evaluate the padding assertion eagerly), work with
 // the unchecked methods, and be deserialized by the checked methods
 
@@ -684,7 +684,7 @@ fn test_empty_enum() -> Result<()> {
     Ok(())
 }
 
-// The deserialization types of checked types are checked, too, so ε-copy
+// The deserialization types of checkable types are checkable, too, so ε-copy
 // deserialized values can be serialized again with the checked methods,
 // yielding the same bytes
 
@@ -704,9 +704,9 @@ enum ReserEnum<T> {
     C,
 }
 
-fn reser<T: Serialize + Deserialize + Checked>(value: &T) -> Result<()>
+fn reser<T: Serialize + Deserialize + Checkable>(value: &T) -> Result<()>
 where
-    for<'a> DeserType<'a, T>: Serialize + Checked,
+    for<'a> DeserType<'a, T>: Serialize + Checkable,
 {
     let cursor = ser(value)?;
     let eps = T::deserialize_eps_checked(cursor.as_bytes())?;

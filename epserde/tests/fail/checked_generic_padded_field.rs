@@ -11,7 +11,7 @@ struct Padding {
 // The padding of the field type is reported at the definition, also by
 // cargo check, even if the type has parameters
 #[derive(Epserde)]
-#[epserde(checked)]
+#[epserde(checkable)]
 struct Holder<T> {
     v: Vec<Padding>,
     t: T,

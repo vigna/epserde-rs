@@ -104,19 +104,19 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   library
 - `schema`: Schema output for debugging (used only by the examples)
 - `checked`: safe (de)serialization via the `*_checked` methods of
-  `Serialize`/`Deserialize` (bounded `where Self: Checked`) for types
-  implementing the `Checked` marker (`epserde::checked`). The derive emits
-  `Checked` (and `CheckedZeroCopy` for zero-copy structs) for every type
+  `Serialize`/`Deserialize` (bounded `where Self: Checkable`) for types
+  implementing the `Checkable` marker (`epserde::checked`). The derive emits
+  `Checkable` (and `AnyBits` for zero-copy structs) for every type
   except zero-copy enums, with higher-ranked field bounds
-  (`for<'__epserde_checked> F: Checked`), so an impl whose field bound does
+  (`for<'__epserde_checked> F: Checkable`), so an impl whose field bound does
   not hold silently does not apply; the output goes through
-  `epserde::__checked_impls!`, which expands to nothing without the feature.
-  `#[epserde(checked)]` is an assertion: plain bounds spanned at field types
+  `epserde::__checkable_impls!`, which expands to nothing without the feature.
+  `#[epserde(checkable)]` is an assertion: plain bounds spanned at field types
   (errors point at the field) plus, for parameterless zero-copy structs, a
   `const _` that must contain only the padding assertion, so that an
   unsatisfied field bound is reported once, at the field;
-  `assert_checked!` evaluates `Checked::NO_PADDING` of given types in a
-  `const _`. The absence of padding is asserted by `Checked::NO_PADDING`, which
+  `assert_checkable!` evaluates `Checkable::NO_PADDING` of given types in a
+  `const _`. The absence of padding is asserted by `Checkable::NO_PADDING`, which
   chains the fields' constants and is evaluated only by the checked
   serialization methods (padding bytes accept every value, so checked
   deserialization of padded types is sound and must stay available: data
@@ -136,5 +136,5 @@ Every feature must compile in isolation with `--no-default-features`.
 
 - Zero-copy types must be `#[repr(C)]` and contain no references
 - Type hashes include alignment/padding info — mismatches cause deserialization errors
-- Serialization writes uninitialized padding bytes (unsafe); `Checked` types have no padding, so `Serialize::serialize_checked` is safe
+- Serialization writes uninitialized padding bytes (unsafe); `Checkable` types have no padding, so `Serialize::serialize_checked` is safe
 - A *replaceable parameter* is a type parameter occurring in bare form (as `T` itself, not inside `PhantomData` and not as a projection like `T::Assoc`) in a field's type. Every replaceable parameter of an unmarked field is ε-copy; the derive substitutes it with `<T as DeserInner>::DeserType<'_>` in the deserialization type. Marking a field with `#[epserde(force_full_copy)]` pins it to full-copy deserialization, keeps its type verbatim in the deserialization type, and excludes its replaceable parameters from the ε-copy set. Fields with no replaceable parameter default to full-copy as well, since they have nothing to substitute. The type-level `#[epserde(full_copy(T, ...))]` instead removes listed parameters from the *deserialization* substitution set only (`SerType` keeps substituting them, since σ-normalization is orthogonal to the ε/full witness): a field whose only replaceable parameters are forced is then full-copy deserialized. It is the declarative alternative to the `DeserFixedPoint` bound for resolving an ε-copy/full-copy mismatch, and is rejected on zero-copy types, const parameters, and unknown idents. Pinning is sound only when the field type actually holds the parameter full-copy (so its own `DeserType` keeps it verbatim); when a pinned parameter shares a field with an ε-copy parameter *and* the field type deserializes the pinned one ε-copy (e.g. `ControlFlow<F, E>`), the derive emits a `FullCopyConsistent` assertion that surfaces an actionable diagnostic instead of a raw slot mismatch. Because the broken case is syntactically indistinguishable from the legitimate one (`Inner<F>` holding `F` in a `force_full_copy` slot alongside an ε-copy `G` in the same field), the check is type-level: it stays silent when the field's real `DeserType` matches the emitted slot. The type-level `#[epserde(phantom(T, ...))]` makes the stronger claim that the listed parameters are phantom throughout the type: they are removed from the replaceable-parameter walk altogether, so *both* substitution sets leave them verbatim and no `SerInner`/`DeserInner` bounds are emitted for them, allowing instantiation with non-serializable types (e.g., `str`). It shares the `full_copy` rejections and is additionally mutually exclusive with `full_copy` on the same parameter. When transplanting a parameter's bounds onto its substituted forms, relaxed bounds (`?Sized`) are filtered out, as Rust permits them only on the item's own type parameters.

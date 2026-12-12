@@ -4,17 +4,17 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-//! Implementations of [`Checked`] and [`CheckedZeroCopy`] for standard types.
+//! Implementations of [`Checkable`] and [`AnyBits`] for standard types.
 //!
 //! Primitive numeric types accept every bit pattern and have no padding.
-//! Booleans, characters, and nonzero integers are [`Checked`] because they
+//! Booleans, characters, and nonzero integers are [`Checkable`] because they
 //! are deserialized by value and validated in checked mode, but they are not
-//! [`CheckedZeroCopy`]; strings are validated in checked mode.
+//! [`AnyBits`]; strings are validated in checked mode.
 //!
-//! The constant [`Checked::NO_PADDING`] of types with type parameters
+//! The constant [`Checkable::NO_PADDING`] of types with type parameters
 //! evaluates those of their parameters.
 
-use super::{Checked, CheckedElem, CheckedZeroCopy};
+use super::{AnyBits, Checkable, CheckableElem};
 use crate::impls::iter::SerIter;
 use crate::traits::{CopyType, Zero};
 use core::hash::BuildHasherDefault;
@@ -32,17 +32,17 @@ use alloc::{boxed::Box, rc::Rc, string::String, sync::Arc, vec::Vec};
 #[cfg(feature = "std")]
 use std::{rc::Rc, sync::Arc};
 
-macro_rules! impl_checked_zero_copy {
+macro_rules! impl_any_bits {
     ($($ty:ty),*) => {$(
-        unsafe impl Checked for $ty {
+        unsafe impl Checkable for $ty {
             const NO_PADDING: () = ();
         }
-        unsafe impl CheckedZeroCopy for $ty {}
+        unsafe impl AnyBits for $ty {}
     )*};
 }
 
 // Every bit pattern is valid and there is no padding
-impl_checked_zero_copy!(
+impl_any_bits!(
     isize,
     i8,
     i16,
@@ -61,30 +61,30 @@ impl_checked_zero_copy!(
     RangeFull
 );
 
-unsafe impl<T: ?Sized> Checked for PhantomData<T> {
+unsafe impl<T: ?Sized> Checkable for PhantomData<T> {
     const NO_PADDING: () = ();
 }
-unsafe impl<T: ?Sized> CheckedZeroCopy for PhantomData<T> {}
+unsafe impl<T: ?Sized> AnyBits for PhantomData<T> {}
 
 // Deprecated, but still zero-sized and serialized as nothing, as PhantomData
 
 #[allow(deprecated)]
-unsafe impl<T> Checked for crate::PhantomDeserData<T> {
+unsafe impl<T> Checkable for crate::PhantomDeserData<T> {
     const NO_PADDING: () = ();
 }
 #[allow(deprecated)]
-unsafe impl<T> CheckedZeroCopy for crate::PhantomDeserData<T> {}
+unsafe impl<T> AnyBits for crate::PhantomDeserData<T> {}
 
-macro_rules! impl_checked {
+macro_rules! impl_checkable {
     ($($ty:ty),*) => {$(
-        unsafe impl Checked for $ty {
+        unsafe impl Checkable for $ty {
             const NO_PADDING: () = ();
         }
     )*};
 }
 
 // Deserialized by value and validated in checked mode
-impl_checked!(
+impl_checkable!(
     bool,
     char,
     NonZeroIsize,
@@ -102,38 +102,40 @@ impl_checked!(
 );
 
 // Validated in checked mode
-impl_checked!(String, Box<str>, &str);
+impl_checkable!(String, Box<str>, &str);
 
 // Arrays have no padding between elements
 
-unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>, const N: usize> Checked for [T; N] {
-    const NO_PADDING: () = <T as Checked>::NO_PADDING;
+unsafe impl<T: CopyType + CheckableElem<<T as CopyType>::Copy>, const N: usize> Checkable
+    for [T; N]
+{
+    const NO_PADDING: () = <T as Checkable>::NO_PADDING;
 }
-// The bound on the copy type makes the compiler see that [T; N] is Checked,
-// as required by the supertrait, through the CheckedElem<Zero> implementation
-unsafe impl<T: CopyType<Copy = Zero> + CheckedZeroCopy, const N: usize> CheckedZeroCopy for [T; N] {}
+// The bound on the copy type makes the compiler see that [T; N] is Checkable,
+// as required by the supertrait, through the CheckableElem<Zero> implementation
+unsafe impl<T: CopyType<Copy = Zero> + AnyBits, const N: usize> AnyBits for [T; N] {}
 
 // Sequences
 
-macro_rules! impl_checked_seq {
+macro_rules! impl_checkable_seq {
     ($($ty:ty),*) => {$(
-        unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>> Checked for $ty {
-            const NO_PADDING: () = <T as Checked>::NO_PADDING;
+        unsafe impl<T: CopyType + CheckableElem<<T as CopyType>::Copy>> Checkable for $ty {
+            const NO_PADDING: () = <T as Checkable>::NO_PADDING;
         }
     )*};
 }
 
-impl_checked_seq!(Vec<T>, Box<[T]>, &[T], &mut [T]);
+impl_checkable_seq!(Vec<T>, Box<[T]>, &[T], &mut [T]);
 
 // Homogeneous tuples: if the size of the tuple is the sum of the sizes of
 // its elements, there is no padding, and every bit pattern is valid whatever
 // the order of the elements.
 
-macro_rules! impl_checked_tuples {
+macro_rules! impl_checkable_tuples {
     ($($t:ident),*) => {
-        unsafe impl<T: CheckedZeroCopy> Checked for ($($t,)*) {
+        unsafe impl<T: AnyBits> Checkable for ($($t,)*) {
             const NO_PADDING: () = {
-                let _ = <T as Checked>::NO_PADDING;
+                let _ = <T as Checkable>::NO_PADDING;
                 assert!(
                     core::mem::size_of::<Self>()
                         == (0_usize $( + { let _ = core::stringify!($t); 1_usize } )*)
@@ -142,27 +144,27 @@ macro_rules! impl_checked_tuples {
                 );
             };
         }
-        unsafe impl<T: CheckedZeroCopy> CheckedZeroCopy for ($($t,)*) {}
+        unsafe impl<T: AnyBits> AnyBits for ($($t,)*) {}
     };
 }
 
-macro_rules! impl_checked_tuples_muncher {
+macro_rules! impl_checkable_tuples_muncher {
     ($ty:ident, $($t:ident),*) => {
-        impl_checked_tuples!($ty, $($t),*);
-        impl_checked_tuples_muncher!($($t),*);
+        impl_checkable_tuples!($ty, $($t),*);
+        impl_checkable_tuples_muncher!($($t),*);
     };
     ($ty:ident) => {
-        impl_checked_tuples!($ty);
+        impl_checkable_tuples!($ty);
     };
 }
 
-impl_checked_tuples_muncher!(T, T, T, T, T, T, T, T, T, T, T, T);
+impl_checkable_tuples_muncher!(T, T, T, T, T, T, T, T, T, T, T, T);
 
 // Wrappers and references
 
-macro_rules! impl_checked_generic {
+macro_rules! impl_checkable_generic {
     ($($ty:ty => $($p:ident),+);* $(;)?) => {$(
-        unsafe impl<$($p: Checked),+> Checked for $ty {
+        unsafe impl<$($p: Checkable),+> Checkable for $ty {
             const NO_PADDING: () = {
                 $( let _ = $p::NO_PADDING; )+
             };
@@ -170,7 +172,7 @@ macro_rules! impl_checked_generic {
     )*};
 }
 
-impl_checked_generic!(
+impl_checkable_generic!(
     &T => T;
     &mut T => T;
     Box<T> => T;
@@ -180,7 +182,7 @@ impl_checked_generic!(
 
 // Standard library types; tags are validated
 
-impl_checked_generic!(
+impl_checkable_generic!(
     Option<T> => T;
     Bound<T> => T;
     Result<T, E> => T, E;
@@ -195,12 +197,12 @@ impl_checked_generic!(
 // Iterators are serialized exactly as vectors (and they cannot be
 // deserialized)
 
-unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>, I: ExactSizeIterator> Checked
+unsafe impl<T: CopyType + CheckableElem<<T as CopyType>::Copy>, I: ExactSizeIterator> Checkable
     for SerIter<T, I>
 {
-    const NO_PADDING: () = <T as Checked>::NO_PADDING;
+    const NO_PADDING: () = <T as Checkable>::NO_PADDING;
 }
 
-unsafe impl<H> Checked for BuildHasherDefault<H> {
+unsafe impl<H> Checkable for BuildHasherDefault<H> {
     const NO_PADDING: () = ();
 }

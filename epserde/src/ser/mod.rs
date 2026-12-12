@@ -30,7 +30,7 @@ pub use write::*;
 use std::{io::BufWriter, path::Path};
 
 #[cfg(feature = "checked")]
-use crate::checked::Checked;
+use crate::checked::Checkable;
 
 /// The result type for serialization, using the serialization [`Error`].
 pub type Result<T> = core::result::Result<T, Error>;
@@ -98,22 +98,20 @@ pub enum Error {
 /// It provides a convenience method [`Serialize::store`] that serializes the
 /// type to a file.
 ///
-/// With the feature `checked`, types implementing [`Checked`] have safe
+/// With the feature `checked`, types implementing [`Checkable`] have safe
 /// counterparts of the serialization methods, [`serialize_checked`] and
 /// [`store_checked`]: see the [`checked`] module.
 ///
 /// # Safety
 ///
-/// All serialization methods except for the checked ones are unsafe as they
-/// write padding bytes.
-/// Serializing such a type and then accessing the padding bytes of the output
-/// will lead to undefined behavior as padding bytes are uninitialized.
+/// All serialization methods except for the checked ones are unsafe, as they
+/// write the padding bytes of zero-copy types, which are uninitialized:
+/// accessing the padding bytes of the output is undefined behavior.
 ///
-/// If you are concerned about this issue, you must organize your structures so
-/// that they do not contain any padding (e.g., by creating explicit padding
-/// bytes). Traits like [`IntoBytes`] can provide this guarantee. Types
-/// implementing [`Checked`] can be serialized safely using the checked
-/// methods, which check at compile time that they contain no padding.
+/// Types implementing [`Checkable`] can be serialized safely using the checked
+/// methods, which check at compile time that they contain no padding. To make
+/// a zero-copy structure usable with the checked serialization methods, replace
+/// its padding with explicit fields.
 ///
 /// For example, this code reads a portion of the stack:
 ///
@@ -136,8 +134,7 @@ pub enum Error {
 /// }
 /// ```
 ///
-/// [`IntoBytes`]: https://docs.rs/zerocopy/latest/zerocopy/trait.IntoBytes.html
-/// [`Checked`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checked.html
+/// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
 /// [`store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
@@ -211,10 +208,10 @@ pub trait Serialize {
     #[cfg(feature = "checked")]
     fn serialize_checked(&self, backend: &mut impl WriteNoStd) -> Result<usize>
     where
-        Self: Checked,
+        Self: Checkable,
     {
-        const { <Self as Checked>::NO_PADDING };
-        // SAFETY: Checked types whose constant NO_PADDING evaluates
+        const { <Self as Checkable>::NO_PADDING };
+        // SAFETY: Checkable types whose constant NO_PADDING evaluates
         // successfully write only initialized bytes
         unsafe { self.serialize(backend) }
     }
@@ -231,10 +228,10 @@ pub trait Serialize {
     #[cfg(feature = "checked")]
     fn serialize_with_schema_checked(&self, backend: &mut impl WriteNoStd) -> Result<Schema>
     where
-        Self: Checked,
+        Self: Checkable,
     {
-        const { <Self as Checked>::NO_PADDING };
-        // SAFETY: Checked types whose constant NO_PADDING evaluates
+        const { <Self as Checkable>::NO_PADDING };
+        // SAFETY: Checkable types whose constant NO_PADDING evaluates
         // successfully write only initialized bytes
         unsafe { self.serialize_with_schema(backend) }
     }
@@ -248,7 +245,7 @@ pub trait Serialize {
     #[cfg(all(feature = "checked", feature = "std"))]
     fn store_checked(&self, path: impl AsRef<Path>) -> Result<()>
     where
-        Self: Checked,
+        Self: Checkable,
     {
         let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
         let mut buf_writer = BufWriter::new(file);

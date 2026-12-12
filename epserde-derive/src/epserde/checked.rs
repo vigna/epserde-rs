@@ -4,40 +4,40 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-//! Generation of the implementations of `Checked` and `CheckedZeroCopy`.
+//! Generation of the implementations of `Checkable` and `AnyBits`.
 
 use super::EpserdeContext;
 use quote::{quote, quote_spanned};
 use std::collections::HashSet;
 use syn::{Data, spanned::Spanned};
 
-/// Generates the implementation of `Checked` (and, for zero-copy structures,
-/// `CheckedZeroCopy`).
+/// Generates the implementation of `Checkable` (and, for zero-copy structures,
+/// `AnyBits`).
 ///
-/// The implementations are emitted for every type except zero-copy enums,
-/// whose tags have invalid bit patterns, and apply when the types of the
-/// fields implement `Checked` (deep-copy types) or `CheckedZeroCopy`
-/// (zero-copy structures). Deep-copy types are sound on arbitrary input in
-/// checked mode if the code of their fields is, as the derived code reads
-/// fields in order and validates enum tags. For zero-copy structures, the
-/// constant `Checked::NO_PADDING` asserts that the size of the structure is the
-/// sum of the sizes of its fields: since zero-copy types are repr(C), this
-/// happens if and only if there is no padding, which is necessary only for
-/// serialization. The constant chains those of the fields, so evaluating the
-/// constant of the top-level type (as the checked serialization methods do)
-/// evaluates the assertions of all types involved. The chaining goes through
-/// the hidden function `epserde::checked::__verify`, whose calls are evaluated
-/// only when the calling constant is, so a field type with padding is
-/// reported only when the type is used with a checked serialization method.
+/// The implementations are emitted for every type except zero-copy enums, whose
+/// tags have invalid bit patterns, and apply when the types of the fields
+/// implement `Checkable` (deep-copy types) or `AnyBits` (zero-copy structures).
+/// Deep-copy types are sound on arbitrary input in checked mode if the code of
+/// their fields is, as the derived code reads fields in order and validates
+/// enum tags. For zero-copy structures, the constant `Checkable::NO_PADDING`
+/// asserts that the size of the structure is the sum of the sizes of its
+/// fields: since zero-copy types are repr(C), this happens if and only if there
+/// is no padding, which is necessary only for serialization. The constant
+/// chains those of the fields, so evaluating the constant of the top-level type
+/// (as the checked serialization methods do) evaluates the assertions of all
+/// types involved. The chaining goes through the hidden function
+/// `epserde::checked::__verify`, whose calls are evaluated only when the
+/// calling constant is, so a field type with padding is reported only when the
+/// type is used with a checked serialization method.
 ///
 /// Bounds on field types are higher-ranked bounds with a dummy lifetime, so
 /// an implementation whose field bound does not hold (e.g., `Vec<bool>:
-/// Checked`) simply does not apply.
+/// Checkable`) simply does not apply.
 ///
-/// If the type is marked with `#[epserde(checked)]`, the bounds are plain
+/// If the type is marked with `#[epserde(checkable)]`, the bounds are plain
 /// bounds spanned at the field types, so the compiler reports at the
 /// definition (pointing at the field) any field whose type, not involving
-/// type parameters, is not checked. The constants of the fields are chained
+/// type parameters, is not checkable. The constants of the fields are chained
 /// directly, so the compiler evaluates at the definition those of field types
 /// not involving type parameters, reporting their padding. For zero-copy
 /// structures without parameters, a free constant asserts the absence of
@@ -45,15 +45,15 @@ use syn::{Data, spanned::Spanned};
 /// unsatisfied field bound is reported only at the field.
 ///
 /// The output is wrapped in a macro of epserde that expands to nothing (or to
-/// an error, if the type is marked with `#[epserde(checked)]`) if the feature
+/// an error, if the type is marked with `#[epserde(checkable)]`) if the feature
 /// `checked` is not enabled.
-pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream {
+pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream {
     let input = ctx.derive_input;
     let name = &input.ident;
     let name_str = name.to_string();
     let generics_for_impl = &ctx.generics_for_impl;
     let generics_for_type = &ctx.generics_for_type;
-    let assert = ctx.is_checked;
+    let assert = ctx.is_checkable;
 
     if ctx.is_zero_copy {
         if let Data::Enum(_) = &input.data {
@@ -63,7 +63,7 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
             return syn::Error::new_spanned(
                 name,
                 format!(
-                    "Enum {name_str} cannot be checked, as it is zero-copy, and its tags have invalid bit patterns; use #[epserde(deep_copy)] instead"
+                    "Zero-copy enum {name_str} cannot implement Checkable, as its tags have invalid bit patterns; use #[epserde(deep_copy)] instead"
                 ),
             )
             .to_compile_error();
@@ -95,9 +95,9 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
         .map(|ty| {
             let span = ty.span();
             let field_trait = if ctx.is_zero_copy {
-                quote_spanned!(span=> ::epserde::checked::CheckedZeroCopy)
+                quote_spanned!(span=> ::epserde::checked::AnyBits)
             } else {
-                quote_spanned!(span=> ::epserde::checked::Checked)
+                quote_spanned!(span=> ::epserde::checked::Checkable)
             };
             if assert {
                 quote_spanned! {span=> #ty: #field_trait }
@@ -128,7 +128,7 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
     let zero_copy_impl = if ctx.is_zero_copy {
         quote! {
             #[automatically_derived]
-            unsafe impl #generics_for_impl ::epserde::checked::CheckedZeroCopy for #name #generics_for_type
+            unsafe impl #generics_for_impl ::epserde::checked::AnyBits for #name #generics_for_type
             where
                 #(#bounds,)*
             {}
@@ -144,7 +144,7 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
     let chain = if assert {
         quote! {
             #(
-                let _ = <#field_types as ::epserde::checked::Checked>::NO_PADDING;
+                let _ = <#field_types as ::epserde::checked::Checkable>::NO_PADDING;
             )*
         }
     } else {
@@ -169,7 +169,7 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
 
     let items = quote! {
         #[automatically_derived]
-        unsafe impl #generics_for_impl ::epserde::checked::Checked for #name #generics_for_type
+        unsafe impl #generics_for_impl ::epserde::checked::Checkable for #name #generics_for_type
         where
             #(#bounds,)*
         {
@@ -185,8 +185,8 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
     };
 
     if assert {
-        quote! { ::epserde::__checked_assert! { #items } }
+        quote! { ::epserde::__checkable_assert! { #items } }
     } else {
-        quote! { ::epserde::__checked_impls! { #items } }
+        quote! { ::epserde::__checkable_impls! { #items } }
     }
 }

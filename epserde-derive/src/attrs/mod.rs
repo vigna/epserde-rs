@@ -37,8 +37,8 @@ pub(crate) struct EpserdeAttrs {
     pub(crate) is_zero_copy: bool,
     /// Whether `#[epserde(deep_copy)]` was specified.
     pub(crate) is_deep_copy: bool,
-    /// Whether `#[epserde(checked)]` was specified.
-    pub(crate) is_checked: bool,
+    /// Whether `#[epserde(checkable)]` was specified.
+    pub(crate) is_checkable: bool,
     /// Additional where-clause predicates for `DeserInner` impl.
     pub(crate) deser_bounds: Vec<WherePredicate>,
     /// Additional where-clause predicates for `SerInner` impl.
@@ -142,7 +142,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
 
     let mut is_zero_copy = false;
     let mut is_deep_copy = false;
-    let mut is_checked = false;
+    let mut is_checkable = false;
     let mut deser_bounds = Vec::new();
     let mut ser_bounds = Vec::new();
     let mut full_copy_params = Vec::new();
@@ -157,8 +157,8 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                 } else if meta.path.is_ident("deep_copy") {
                     is_deep_copy = true;
                     Ok(())
-                } else if meta.path.is_ident("checked") {
-                    is_checked = true;
+                } else if meta.path.is_ident("checkable") {
+                    is_checkable = true;
                     Ok(())
                 } else if meta.path.is_ident("bound") {
                     meta.parse_nested_meta(|inner| {
@@ -176,7 +176,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                     parse_param_list(&meta, "phantom", &mut phantom_params)
                 } else {
                     Err(meta.error(
-                        "expected \"zero_copy\", \"deep_copy\", \"checked\", \"bound\", \"full_copy\", or \"phantom\"",
+                        "expected \"zero_copy\", \"deep_copy\", \"checkable\", \"bound\", \"full_copy\", or \"phantom\"",
                     ))
                 }
             })?;
@@ -206,7 +206,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
         is_repr_c,
         is_zero_copy,
         is_deep_copy,
-        is_checked,
+        is_checkable,
         deser_bounds,
         ser_bounds,
         full_copy_params,

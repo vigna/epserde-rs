@@ -31,43 +31,43 @@ pub mod deser;
 // feature checked is enabled.
 
 /// Expands to its input if the feature `checked` is enabled, and to nothing
-/// otherwise. Used by the Epserde derive macro to implement `Checked`.
+/// otherwise. Used by the Epserde derive macro to implement `Checkable`.
 #[doc(hidden)]
 #[cfg(feature = "checked")]
 #[macro_export]
-macro_rules! __checked_impls {
+macro_rules! __checkable_impls {
     ($($tt:tt)*) => { $($tt)* };
 }
 
 /// Expands to its input if the feature `checked` is enabled, and to nothing
-/// otherwise. Used by the Epserde derive macro to implement `Checked`.
+/// otherwise. Used by the Epserde derive macro to implement `Checkable`.
 #[doc(hidden)]
 #[cfg(not(feature = "checked"))]
 #[macro_export]
-macro_rules! __checked_impls {
+macro_rules! __checkable_impls {
     ($($tt:tt)*) => {};
 }
 
 /// Expands to its input if the feature `checked` is enabled, and to an
 /// error otherwise. Used by the Epserde derive macro for types marked with
-/// `#[epserde(checked)]`.
+/// `#[epserde(checkable)]`.
 #[doc(hidden)]
 #[cfg(feature = "checked")]
 #[macro_export]
-macro_rules! __checked_assert {
+macro_rules! __checkable_assert {
     ($($tt:tt)*) => { $($tt)* };
 }
 
 /// Expands to its input if the feature `checked` is enabled, and to an
 /// error otherwise. Used by the Epserde derive macro for types marked with
-/// `#[epserde(checked)]`.
+/// `#[epserde(checkable)]`.
 #[doc(hidden)]
 #[cfg(not(feature = "checked"))]
 #[macro_export]
-macro_rules! __checked_assert {
+macro_rules! __checkable_assert {
     ($($tt:tt)*) => {
         ::core::compile_error!(
-            "the attribute #[epserde(checked)] requires the feature \"checked\" of epserde"
+            "the attribute #[epserde(checkable)] requires the feature \"checked\" of epserde"
         );
     };
 }
@@ -84,7 +84,7 @@ pub mod prelude {
     #[allow(deprecated)]
     pub use crate::PhantomDeserData;
     #[cfg(feature = "checked")]
-    pub use crate::checked::{Checked, CheckedZeroCopy};
+    pub use crate::checked::{AnyBits, Checkable};
     pub use crate::deser;
     pub use crate::deser::DeserHelper;
     pub use crate::deser::DeserInner;

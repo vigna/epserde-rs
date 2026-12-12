@@ -20,8 +20,8 @@ mod utils;
 ///
 /// It generates implementations for the traits `CopyType`, `TypeHash`,
 /// `AlignHash`, `SerInner`, and `DeserInner` (and `PadTo` for zero-copy
-/// types), and, with the feature `checked` of ε-serde, `Checked` (and
-/// `CheckedZeroCopy` for zero-copy structures).
+/// types), and, with the feature `checked` of ε-serde, `Checkable` (and
+/// `AnyBits` for zero-copy structures).
 ///
 /// Presently we do not support unions, where clauses on the original type,
 /// and lifetime generics.
@@ -56,13 +56,13 @@ mod utils;
 /// # Checked serialization and deserialization
 ///
 /// With the feature `checked` of ε-serde (enabled by default), the macro
-/// implements the marker trait `Checked`, which makes the safe [checked
+/// implements the marker trait `Checkable`, which makes the safe [checked
 /// methods] of `Serialize` and `Deserialize` available, for every type except
 /// zero-copy enums. The implementation applies when the types of the fields
-/// implement `Checked` (`CheckedZeroCopy`, for zero-copy structures, which then
-/// implement `CheckedZeroCopy`, too), so no annotation is necessary.
+/// implement `Checkable` (`AnyBits`, for zero-copy structures, which then
+/// implement `AnyBits`, too), so no annotation is necessary.
 ///
-/// The attribute `#[epserde(checked)]` asserts that the type can be used with
+/// The attribute `#[epserde(checkable)]` asserts that the type can be used with
 /// all checked methods: if the type of a field does not implement the
 /// required trait, the compiler reports an error at the definition of the
 /// type, pointing at the field. The absence of padding, which is necessary
