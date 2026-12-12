@@ -7,21 +7,20 @@
 - A new `checked` feature provides safe serialization and deserialization
   through new methods of `Serialize` and `Deserialize` whose names end with
   `_checked`, available for types implementing the marker trait `Checkable`.
-  Zero-copy data referenced in place by ε-copy deserialization must accept
-  every bit pattern (trait `AnyBits`); `bool`, `char`, and nonzero integers
-  are deserialized by value and validated in constant time, and strings are
+  Zero-copy data referenced in place by ε-copy deserialization must accept every
+  bit pattern (trait `AnyBits`); `bool`, `char`, and nonzero integers are
+  deserialized by value and validated in constant time, and strings are
   validated as UTF-8. To be serialized, zero-copy types must have no padding,
   which is checked at compile time: types with padding can be serialized only
   with the unchecked methods, but they can be deserialized with the checked
-  ones. The derive macro implements the traits
-  automatically whenever the types of the fields implement them; the
-  attribute `#[epserde(checkable)]` asserts that a type can be used with all
-  checked methods, and the macro `assert_checkable!` asserts it for given
-  types. Memory mapping a file remains
-  unsafe, but its only safety requirement is that the file is not modified.
-  The feature is enabled by default, and all examples (in the README and in
-  the examples directory, which now require the features `derive` and
-  `checked`) use the checked methods.
+  ones. The derive macro implements the traits automatically whenever the types
+  of the fields implement them; the attribute `#[epserde(checkable)]` asserts
+  that a type can be used with all checked methods, and the macro
+  `assert_checkable!` asserts it for given types. Memory mapping a file remains
+  unsafe, but its only safety requirement is that the file is not modified. The
+  feature is enabled by default, and all examples (in the README and in the
+  examples directory, which now require the features `derive` and `checked`) use
+  the checked methods.
 
 - `ReadWithPos` has a new provided method `is_checked`, and `deser::Error`
   has new variants `InvalidValue` and `InvalidUtf8`, reported by checked

@@ -99,10 +99,10 @@ impl<F: WriteNoStd> WriteNoStd for WriterWithPos<'_, F> {
     #[inline(always)]
     fn write_all(&mut self, buf: &[u8]) -> ser::Result<()> {
         self.backend.write_all(buf)?;
-        // Checkable: on a backend accepting more than usize::MAX bytes (e.g.,
-        // a stream sink on a 32-bit target) a wrapped position would corrupt
-        // padding computations, schema offsets, and the value returned by
-        // Serialize::serialize.
+        // Checked arithmetic: on a backend accepting more than usize::MAX
+        // bytes (e.g., a stream sink on a 32-bit target) a wrapped position
+        // would corrupt padding computations, schema offsets, and the value
+        // returned by Serialize::serialize.
         self.pos = self
             .pos
             .checked_add(buf.len())

@@ -21,7 +21,7 @@ struct Point {
 }
 
 // Generic zero-copy structures: the absence of padding is checked on each
-// instantiation used with a checked method.
+// instantiation used with a checked serialization method.
 
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
@@ -86,8 +86,8 @@ macro_rules! assert_not_impl {
 }
 
 // Values with a validity invariant are checked when read by value, but they
-// are not zero-copy checked, as sequences of them would be ε-copy
-// deserialized in place.
+// are not AnyBits, as sequences of them would be ε-copy deserialized in
+// place.
 assert_impl!(Checkable: bool, char, NonZeroU32, Option<bool>, Vec<Option<bool>>, Vec<Option<char>>);
 assert_not_impl!(AnyBits: bool, char, NonZeroU32);
 assert_not_impl!(
@@ -178,7 +178,7 @@ assert_not_impl!(
 
 #[derive(Epserde)]
 #[allow(dead_code)]
-struct NotChecked {
+struct NotCheckable {
     flags: Vec<bool>,
 }
 
@@ -203,7 +203,7 @@ struct WithBool {
 // Zero-copy enums are not checkable even by value, as their tags are not
 // validated.
 assert_not_impl!(
-    Checkable: NotChecked,
+    Checkable: NotCheckable,
     ZeroCopyEnum,
     Vec<ZeroCopyEnum>,
     Option<ZeroCopyEnum>,

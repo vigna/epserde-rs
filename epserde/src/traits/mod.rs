@@ -10,7 +10,7 @@
 //! If you use the procedural macro [`Epserde`], you do not need to worry about
 //! these traits, as they will be implemented for you.
 //!
-//! [`Epserde`]: epserde_derive::Epserde
+//! [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 
 pub mod type_info;
 pub use type_info::*;

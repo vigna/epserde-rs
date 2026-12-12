@@ -10,10 +10,10 @@ note: erroneous constant encountered
   |             const NO_PADDING: () = <T as Checkable>::NO_PADDING;
   |                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
 ...
-  | impl_checked_seq!(Vec<T>, Box<[T]>, &[T], &mut [T]);
-  | --------------------------------------------------- in this macro invocation
+  | impl_checkable_seq!(Vec<T>, Box<[T]>, &[T], &mut [T]);
+  | ----------------------------------------------------- in this macro invocation
   |
-  = note: this note originates in the macro `impl_checked_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
+  = note: this note originates in the macro `impl_checkable_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 note: erroneous constant encountered
   --> tests/fail/checked_generic_padded_field.rs:13:10

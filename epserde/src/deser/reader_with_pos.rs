@@ -54,8 +54,8 @@ impl<'a, F: ReadNoStd> ReaderWithPos<'a, F> {
 impl<F: ReadNoStd> ReadNoStd for ReaderWithPos<'_, F> {
     fn read_exact(&mut self, buf: &mut [u8]) -> deser::Result<()> {
         self.backend.read_exact(buf)?;
-        // Checkable: on a stream longer than usize::MAX bytes (e.g., a file on
-        // a 32-bit target) a wrapped position would corrupt padding
+        // Checked arithmetic: on a stream longer than usize::MAX bytes (e.g.,
+        // a file on a 32-bit target) a wrapped position would corrupt padding
         // computations, mirroring WriterWithPos.
         self.pos = self
             .pos

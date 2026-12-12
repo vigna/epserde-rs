@@ -89,7 +89,7 @@ impl CopySelector for Deep {
 /// The trait is unsafe because the user must guarantee that zero-copy types do
 /// not contain references, and this cannot be checked by the compiler.
 ///
-/// [derive macro]: epserde_derive::Epserde
+/// [derive macro]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [working around the bug that prevents the compiler from understanding that implementations for the two flavors of `CopySelector` are mutually exclusive]: https://github.com/rust-lang/rfcs/pull/1672#issuecomment-1405377983
 /// [copy type]: Copy
 pub unsafe trait CopyType: Sized {

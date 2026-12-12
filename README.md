@@ -53,7 +53,7 @@ which use the same format:
 
 - The _checked_ methods, whose names end with `_checked`, are safe: whatever
   the input, deserialization yields a valid value or an error. They are
-  available for types satisfying a few restrictions: zero-copy types must
+  available for types satisfying a few restrictions: zero-copy data must
   accept every bit pattern and, to be serialized, contain no padding, which is
   checked at compile time. Values with a validity invariant, such as `bool`,
   `char`, and nonzero integers, are checked in constant time when they are
@@ -126,7 +126,7 @@ These are the main limitations you should be aware of before choosing to use
 
 - Safe serialization and deserialization through the [checked
   methods](#checked-and-unchecked-methods) require types satisfying some
-  restrictions: in particular, zero-copy types must accept every bit pattern
+  restrictions: in particular, zero-copy data must accept every bit pattern
   and, to be serialized, contain no padding. The unchecked methods, available
   for all types, are `unsafe`, as they perform no validation and do not clean
   padding: if you use them to serialize data and distribute it, you must take
@@ -1675,18 +1675,19 @@ For standard types:
   [`AnyBits`]: they are checked in constant time when they are deserialized by
   value;
 
-- `Vec<T>`, `Box<[T]>`, `[T; N]`, and `&[T]` implement [`Checkable`] if `T` is
-  a zero-copy type implementing [`AnyBits`] or a deep-copy type
-  implementing [`Checkable`]; so, for example, `Vec<bool>` does not implement
-  [`Checkable`], as `bool` is zero-copy but not [`AnyBits`], whereas
-  `Vec<Option<bool>>` does, as `Option<bool>` is deep-copy and [`Checkable`];
+- `Vec<T>`, `Box<[T]>`, `[T; N]`, `&[T]`, `&mut [T]`, and `SerIter<T>` implement
+  [`Checkable`] if `T` is a zero-copy type implementing [`AnyBits`] or a
+  deep-copy type implementing [`Checkable`]; so, for example, `Vec<bool>` does
+  not implement [`Checkable`], as `bool` is zero-copy but not [`AnyBits`],
+  whereas `Vec<Option<bool>>` does, as `Option<bool>` is deep-copy and
+  [`Checkable`];
 
 - [`String`], `Box<str>`, and `&str` implement [`Checkable`]: strings are
   checked to be valid UTF-8 in linear time;
 
 - `Option<T>`, `Result<T, E>`, `Bound<T>`, `ControlFlow<B, C>`, ranges, and the
-  wrappers `Box<T>`, `Rc<T>`, and `Arc<T>` implement [`Checkable`] if their type
-  parameters do.
+  wrappers `&T`, `&mut T`, `Box<T>`, `Rc<T>`, and `Arc<T>` implement
+  [`Checkable`] if their type parameters do.
 
 For the standard types and for types deriving [`Epserde`], the deserialization
 type of a [`Checkable`] type is [`Checkable`], too, as the references, slices,
@@ -1695,15 +1696,14 @@ whenever the types they replace are. Thus, a value ε-copy deserialized from the
 output of a checked serialization can be serialized again with the checked
 methods, yielding the same bytes.
 
-Checked deserialization validates the values above and the tags of enums, and
-it never passes uninitialized memory to [`read_exact`]. It does not depend on
-the absence of padding, as padding bytes accept every value: types with
-padding can be serialized only with the unchecked methods, but they can be
-deserialized with the checked ones. The type and alignment
-hashes are checked as usual, but the soundness of checked deserialization does
-not depend on them. All checked methods are safe, except for
-[`Deserialize::mmap_checked`], whose only safety requirement is that the file
-is not modified while it is mapped.
+Checked deserialization validates the values above and the tags of enums, and it
+never passes uninitialized memory to [`read_exact`]. It does not depend on the
+absence of padding, as padding bytes accept every value: types with padding can
+be serialized only with the unchecked methods, but they can be deserialized with
+the checked ones. The type and alignment hashes are checked as usual, but the
+soundness of checked deserialization does not depend on them. All checked
+methods are safe, except for [`Deserialize::mmap_checked`], whose only safety
+requirement is that the file is not modified while it is mapped.
 
 Whether a type is checkable is verified at compile time, but where the compiler
 reports an error depends on how the verification is requested:
