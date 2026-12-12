@@ -1539,10 +1539,11 @@ types_ correspond:
   deserializes the ε-copy fields and full-copy deserializes the full-copy
   fields.
 
-Deserialization never changes the serialization type: the serialization type of
-`D::DeserType<'_>` is the same as that of `D`, as the references, slices, and
-string slices introduced by ε-copy deserialization have the same serialization
-type as the types they replace. Thus, a value deserialized from the output of a
+For the standard types and for types deriving [`Epserde`], deserialization never
+changes the serialization type: the serialization type of `D::DeserType<'_>` is
+the same as that of `D`, as the references, slices, and string slices
+introduced by ε-copy deserialization have the same serialization type as the
+types they replace. Thus, a value deserialized from the output of a
 serialization, full-copy or ε-copy, can be serialized again, yielding the same
 bytes, except possibly for the padding bytes of zero-copy structures.
 
@@ -1685,9 +1686,10 @@ For standard types:
   wrappers `Box<T>`, `Rc<T>`, and `Arc<T>` implement [`Checked`] if their type
   parameters do.
 
-The deserialization type of a [`Checked`] type is [`Checked`], too, as the
-references, slices, and string slices introduced by ε-copy deserialization are
-[`Checked`] whenever the types they replace are. Thus, a value ε-copy
+For the standard types and for types deriving [`Epserde`], the deserialization
+type of a [`Checked`] type is [`Checked`], too, as the references, slices, and
+string slices introduced by ε-copy deserialization are [`Checked`] whenever the
+types they replace are. Thus, a value ε-copy
 deserialized from the output of a checked serialization can be serialized
 again with the checked methods, yielding the same bytes.
 

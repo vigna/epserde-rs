@@ -44,7 +44,8 @@
 //! validation. The two families of methods use the same format, so data
 //! serialized by either can be deserialized by the other.
 //!
-//! The deserialization type of a [`Checked`] type is [`Checked`], too, as the
+//! For the standard types and for types deriving [`Epserde`], the
+//! deserialization type of a [`Checked`] type is [`Checked`], too, as the
 //! references, slices, and string slices introduced by ε-copy deserialization
 //! are [`Checked`] whenever the types they replace are. Thus, a value ε-copy
 //! deserialized from the output of a checked serialization can be serialized
@@ -227,8 +228,10 @@ use crate::traits::{CopySelector, Deep, Zero};
 /// parameters are evaluated at the definition, if one of these types has
 /// padding the compiler reports an error at the definition of the
 /// implementation. A type that cannot be deserialized in some way (e.g.,
-/// full-copy) must return an error (e.g., [`FullCopyUnsupported`]). See the
-/// [advanced example] in the README.
+/// full-copy) must return an error (e.g., [`FullCopyUnsupported`]). If the
+/// type implements [`DeserInner`], its deserialization type should implement
+/// this trait, too, so that ε-copy deserialized values can be serialized again
+/// with the checked methods. See the [advanced example] in the README.
 ///
 /// # Safety
 ///
@@ -255,6 +258,7 @@ use crate::traits::{CopySelector, Deep, Zero};
 /// [`ReadWithPos::is_checked`]: crate::deser::ReadWithPos::is_checked
 /// [`NO_PADDING`]: Checked::NO_PADDING
 /// [`FullCopyUnsupported`]: crate::deser::Error::FullCopyUnsupported
+/// [`DeserInner`]: crate::deser::DeserInner
 /// [advanced example]: https://github.com/vigna/epserde-rs#example-advanced-structures-containing-references
 #[diagnostic::on_unimplemented(
     message = "`{Self}` does not support checked (de)serialization",
