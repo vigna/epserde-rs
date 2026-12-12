@@ -78,7 +78,8 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
             .iter()
             .flat_map(|v| v.fields.iter().map(|f| &f.ty))
             .collect(),
-        Data::Union(_) => Vec::new(),
+        // Unions are rejected before generating any implementation
+        Data::Union(_) => unreachable!("union types are not supported"),
     };
     let mut seen = HashSet::new();
     let field_types: Vec<&syn::Type> = all_field_types
