@@ -55,13 +55,13 @@ which use the same format:
   the input, deserialization yields a valid value or an error. They are
   available for types satisfying a few restrictions: zero-copy types must
   accept every bit pattern and, to be serialized, contain no padding, which is
-  checked at compile time. Values with a validity invariant, such as `bool`, `char`, and nonzero
-  integers, are checked in constant time when they are deserialized by value
-  (e.g., as fields of deep-copy types), but they cannot be part of zero-copy
-  data (e.g., they cannot be the elements of a vector), and zero-copy enums
-  cannot be checked at all. Strings are checked to be valid UTF-8. Types
-  deriving [`Epserde`] are checked automatically when the types of their
-  fields are;
+  checked at compile time. Values with a validity invariant, such as `bool`,
+  `char`, and nonzero integers, are checked in constant time when they are
+  deserialized by value (e.g., as fields of deep-copy types), but they cannot
+  be part of zero-copy data (e.g., they cannot be the elements of a vector),
+  and zero-copy enums cannot be checked at all. Strings are checked to be
+  valid UTF-8. Types deriving [`Epserde`] are checked automatically when the
+  types of their fields are;
 
 - the _unchecked_ methods are available for all types, but they are `unsafe`,
   as they perform no validation: they must be used only on data coming from a
@@ -127,9 +127,10 @@ These are the main limitations you should be aware of before choosing to use
 - Safe serialization and deserialization through the [checked
   methods](#checked-and-unchecked-methods) require types satisfying some
   restrictions: in particular, zero-copy types must accept every bit pattern
-  and, to be serialized, contain no padding. The unchecked methods, available for all types, are
-  `unsafe`, as they perform no validation and do not clean padding: if you use
-  them to serialize data and distribute it, you must take care of these issues.
+  and, to be serialized, contain no padding. The unchecked methods, available
+  for all types, are `unsafe`, as they perform no validation and do not clean
+  padding: if you use them to serialize data and distribute it, you must take
+  care of these issues.
 
 - The serialized format is endianness-dependent.
 
@@ -1538,6 +1539,13 @@ types_ correspond:
   deserializes the ε-copy fields and full-copy deserializes the full-copy
   fields.
 
+Deserialization never changes the serialization type: the serialization type of
+`D::DeserType<'_>` is the same as that of `D`, as the references, slices, and
+string slices introduced by ε-copy deserialization have the same serialization
+type as the types they replace. Thus, a value deserialized from the output of a
+serialization, full-copy or ε-copy, can be serialized again, yielding the same
+bytes, except possibly for the padding bytes of zero-copy structures.
+
 Whichever method you invoke on `D`, deserialization will happen only if the type
 hash of [`D::SerType`] matches that of [`S::SerType`], and the same must happen
 for the alignment hash: otherwise, you will get an error. Note that the
@@ -1677,6 +1685,12 @@ For standard types:
   wrappers `Box<T>`, `Rc<T>`, and `Arc<T>` implement [`Checked`] if their type
   parameters do.
 
+The deserialization type of a [`Checked`] type is [`Checked`], too, as the
+references, slices, and string slices introduced by ε-copy deserialization are
+[`Checked`] whenever the types they replace are. Thus, a value ε-copy
+deserialized from the output of a checked serialization can be serialized
+again with the checked methods, yielding the same bytes.
+
 Checked deserialization validates the values above and the tags of enums, and
 it never passes uninitialized memory to [`read_exact`]. It does not depend on
 the absence of padding, as padding bytes accept every value: types with
@@ -1692,7 +1706,7 @@ reports an error depends on how the verification is requested:
 
 | Request | Error reported | Verified |
 |---------|----------------|----------|
-| calling a checked serialization method | at the call (`cargo build`) | everything |
+| calling a checked serialization method | at the call (padding only by `cargo build`) | everything |
 | calling a checked deserialization method | at the call (also `cargo check`) | everything except the absence of padding, which is not necessary |
 | `#[epserde(checked)]` | at the offending field (also `cargo check`) | what does not depend on type or const parameters, including the padding of the types of the fields; the padding of the type itself, if it has no parameters |
 | [`assert_checked!`] | at the macro (also `cargo check`) | everything |

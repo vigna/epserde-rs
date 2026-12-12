@@ -44,6 +44,12 @@
 //! validation. The two families of methods use the same format, so data
 //! serialized by either can be deserialized by the other.
 //!
+//! The deserialization type of a [`Checked`] type is [`Checked`], too, as the
+//! references, slices, and string slices introduced by ε-copy deserialization
+//! are [`Checked`] whenever the types they replace are. Thus, a value ε-copy
+//! deserialized from the output of a checked serialization can be serialized
+//! again with the checked methods, yielding the same bytes.
+//!
 //! # Structures with padding
 //!
 //! Padding bytes accept every value, so a zero-copy structure with padding
@@ -216,12 +222,13 @@ use crate::traits::{CopySelector, Deep, Zero};
 /// Types with hand-written (de)serialization code can implement this trait
 /// if their code satisfies the requirements below. The constant [`NO_PADDING`]
 /// must evaluate the constants of the types the serialization code relies
-/// upon (usually, the types of the fields), e.g., `<&[u8] as
-/// Checked>::NO_PADDING`: as constants of types without parameters are
-/// evaluated at the definition, if one of these types has padding the
-/// compiler reports an error at the definition of the implementation. A type that
-/// cannot be deserialized in some way (e.g., full-copy) must return an error
-/// (e.g., [`FullCopyUnsupported`]). See the [advanced example] in the README.
+/// upon (usually, the types of the fields), e.g.,
+/// `<&[u8] as Checked>::NO_PADDING`: as constants of types without
+/// parameters are evaluated at the definition, if one of these types has
+/// padding the compiler reports an error at the definition of the
+/// implementation. A type that cannot be deserialized in some way (e.g.,
+/// full-copy) must return an error (e.g., [`FullCopyUnsupported`]). See the
+/// [advanced example] in the README.
 ///
 /// # Safety
 ///
@@ -236,10 +243,10 @@ use crate::traits::{CopySelector, Deep, Zero};
 ///   it contains have no padding).
 ///
 /// The first guarantee must not depend on [`NO_PADDING`]. For the second
-/// guarantee, [`NO_PADDING`] must evaluate the constants of all implementations
-/// the serialization code relies upon, and code serializing values relying on
-/// this trait must evaluate [`NO_PADDING`], as the checked serialization methods
-/// do.
+/// guarantee, [`NO_PADDING`] must evaluate the constants of all
+/// implementations the serialization code relies upon, and code serializing
+/// values relying on this trait must evaluate [`NO_PADDING`], as the checked
+/// serialization methods do.
 ///
 /// [module documentation]: crate::checked
 /// [`Serialize`]: crate::ser::Serialize

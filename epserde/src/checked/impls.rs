@@ -138,7 +138,7 @@ macro_rules! impl_checked_tuples {
                     core::mem::size_of::<Self>()
                         == (0_usize $( + { let _ = core::stringify!($t); 1_usize } )*)
                             * core::mem::size_of::<T>(),
-                    "epserde: homogeneous tuple layout assumption violated by this compiler"
+                    "Homogeneous tuple has padding, so it cannot be serialized by checked methods"
                 );
             };
         }

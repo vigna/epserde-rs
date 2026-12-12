@@ -683,3 +683,72 @@ fn test_empty_enum() -> Result<()> {
     }
     Ok(())
 }
+
+// The deserialization types of checked types are checked, too, so ε-copy
+// deserialized values can be serialized again with the checked methods,
+// yielding the same bytes
+
+#[derive(Epserde, Debug, PartialEq)]
+struct Reser<P> {
+    points: P,
+    name: String,
+    closed: bool,
+    range: core::ops::Range<usize>,
+    label: Option<Box<str>>,
+}
+
+#[derive(Epserde, Debug, PartialEq)]
+enum ReserEnum<T> {
+    A(T),
+    B { s: String },
+    C,
+}
+
+fn reser<T: Serialize + Deserialize + Checked>(value: &T) -> Result<()>
+where
+    for<'a> DeserType<'a, T>: Serialize + Checked,
+{
+    let cursor = ser(value)?;
+    let eps = T::deserialize_eps_checked(cursor.as_bytes())?;
+    let again = ser(&eps)?;
+    assert_eq!(again.as_bytes(), cursor.as_bytes());
+    Ok(())
+}
+
+#[test]
+fn test_reserialize_eps() -> Result<()> {
+    let p = Point { x: 1, y: 2 };
+    reser(&Reser {
+        points: vec![p, p],
+        name: "a".to_string(),
+        closed: true,
+        range: 0..3,
+        label: Some("x".into()),
+    })?;
+    reser(&Reser {
+        points: [p; 2],
+        name: "b".to_string(),
+        closed: false,
+        range: 1..2,
+        label: None,
+    })?;
+    reser(&Reser {
+        points: vec!["c".to_string()].into_boxed_slice(),
+        name: "c".to_string(),
+        closed: false,
+        range: 2..2,
+        label: None,
+    })?;
+    reser(&vec![
+        ReserEnum::A(vec![1_u8]),
+        ReserEnum::B { s: "q".into() },
+        ReserEnum::C,
+    ])?;
+    reser(&(p, p))?;
+    reser(&Some(vec![vec![1_u64]]))?;
+    reser(&Box::new(7_u32))?;
+    reser(&std::rc::Rc::new([1_u16; 3]))?;
+    reser(&Ok::<char, Option<bool>>('x'))?;
+    reser(&NonZeroU32::new(5))?;
+    Ok(())
+}
