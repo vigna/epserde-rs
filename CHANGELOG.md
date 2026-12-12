@@ -7,8 +7,10 @@
 - A new `checked` feature provides safe serialization and deserialization
   through new methods of `Serialize` and `Deserialize` whose names end with
   `_checked`, available for types implementing the marker trait `Checked`.
-  Zero-copy types must accept every bit pattern and have no padding (trait
-  `CheckedZeroCopy`; the absence of padding is checked at compile time);
+  Zero-copy types must accept every bit pattern (trait `CheckedZeroCopy`)
+  and, to be serialized, have no padding, which is checked at compile time:
+  types with padding can be serialized only with the unchecked methods, but
+  they can be deserialized with the checked ones;
   `bool`, `char`, and nonzero integers are validated in constant time, and
   strings are validated as UTF-8. The derive macro implements the traits
   automatically whenever the types of the fields implement them; the

@@ -213,8 +213,8 @@ assert_not_impl!(CheckedZeroCopy: ZeroCopyEnum, WithBool);
 assert_impl!(Checked: Item);
 
 // A structure with padding implements the trait, but the padding is detected
-// at compile time when it is used with a checked method (see the compile_fail
-// doctests in the checked module), or by assert_checked!.
+// at compile time when it is used with a checked serialization method (see the
+// compile_fail doctests in the checked module), or by assert_checked!.
 
 #[derive(Epserde, Clone, Copy)]
 #[repr(C)]
@@ -564,8 +564,8 @@ fn test_files() -> Result<()> {
 }
 
 // Types containing a structure with padding must compile (their Checked
-// implementations must not evaluate the padding assertion eagerly) and work
-// with the unchecked methods
+// implementations must not evaluate the padding assertion eagerly), work with
+// the unchecked methods, and be deserialized by the checked methods
 
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
@@ -595,7 +595,7 @@ struct ZeroCopyWithPadded {
 }
 
 #[test]
-fn test_padded_fields_unchecked() -> Result<()> {
+fn test_padded_fields() -> Result<()> {
     let p = Padded { a: 1, b: 2 };
 
     let d = DeepWithPadded { v: vec![p, p] };
@@ -618,6 +618,39 @@ fn test_padded_fields_unchecked() -> Result<()> {
     unsafe { z.serialize(&mut cursor)? };
     let e = unsafe { <[ZeroCopyWithPadded; 1]>::deserialize_eps(cursor.as_bytes())? };
     assert_eq!(*e, z);
+    let e = <[ZeroCopyWithPadded; 1]>::deserialize_eps_checked(cursor.as_bytes())?;
+    assert_eq!(*e, z);
+    let f = <[ZeroCopyWithPadded; 1]>::deserialize_full_checked(&mut cursor.as_bytes())?;
+    assert_eq!(f, z);
+
+    let mut cursor = <AlignedCursor>::new();
+    unsafe { d.serialize(&mut cursor)? };
+    let e = <DeepWithPadded>::deserialize_eps_checked(cursor.as_bytes())?;
+    assert_eq!(e.v, d.v.as_slice());
+    let f = <DeepWithPadded>::deserialize_full_checked(&mut cursor.as_bytes())?;
+    assert_eq!(f, d);
+    Ok(())
+}
+
+#[test]
+fn test_padded_arbitrary_padding() -> Result<()> {
+    let v = vec![Padded { a: 1, b: 2 }, Padded { a: 3, b: 4 }];
+    let mut cursor = <AlignedCursor>::new();
+    unsafe { v.serialize(&mut cursor)? };
+    // The two elements are the last 16 bytes: fill them, padding included,
+    // with arbitrary values
+    let mut bytes = cursor.as_bytes().to_vec();
+    let len = bytes.len();
+    bytes[len - 16..].fill(0xAB);
+    let cursor = <AlignedCursor>::from_slice(&bytes);
+    let e = <Vec<Padded>>::deserialize_eps_checked(cursor.as_bytes())?;
+    let p = Padded {
+        a: 0xAB,
+        b: 0xABABABAB,
+    };
+    assert_eq!(e, [p, p]);
+    let f = <Vec<Padded>>::deserialize_full_checked(&mut bytes.as_slice())?;
+    assert_eq!(f, [p, p]);
     Ok(())
 }
 

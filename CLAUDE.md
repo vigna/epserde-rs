@@ -117,13 +117,15 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   unsatisfied field bound is reported once, at the field;
   `assert_checked!` evaluates `Checked::VERIFIED` of given types in a
   `const _`. The absence of padding is asserted by `Checked::VERIFIED`, which
-  chains the fields' constants and is evaluated by the checked methods, so
-  padding in a generic instantiation is reported by `cargo build`, not
-  `cargo check`. rustc evaluates eagerly (even in `cargo check`) any constant
+  chains the fields' constants and is evaluated only by the checked
+  serialization methods (padding bytes accept every value, so checked
+  deserialization of padded types is sound and must stay available: data
+  serialized unsafely can be loaded safely), so padding in a generic
+  instantiation is reported by `cargo build`, not `cargo check`. rustc evaluates eagerly (even in `cargo check`) any constant
   of a concrete type named in a compiled body, so automatic impls must chain
   fields through the generic const fn `checked::__verify::<F>()`, which
   defers evaluation: types containing a padded zero-copy struct must compile
-  when they are not used with checked methods; with the attribute, fields are
+  when they are not used with checked serialization methods; with the attribute, fields are
   chained directly, so
   padding in field types not involving parameters is reported at the
   definition also for generic types

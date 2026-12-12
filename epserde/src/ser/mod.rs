@@ -112,8 +112,8 @@ pub enum Error {
 /// If you are concerned about this issue, you must organize your structures so
 /// that they do not contain any padding (e.g., by creating explicit padding
 /// bytes). Traits like [`IntoBytes`] can provide this guarantee. Types
-/// implementing [`Checked`], which contain no padding, can be serialized
-/// safely using the checked methods.
+/// implementing [`Checked`] can be serialized safely using the checked
+/// methods, which check at compile time that they contain no padding.
 ///
 /// For example, this code reads a portion of the stack:
 ///
@@ -214,7 +214,8 @@ pub trait Serialize {
         Self: Checked,
     {
         const { <Self as Checked>::VERIFIED };
-        // SAFETY: Checked types write only initialized bytes
+        // SAFETY: Checked types whose constant VERIFIED evaluates
+        // successfully write only initialized bytes
         unsafe { self.serialize(backend) }
     }
 
@@ -233,7 +234,8 @@ pub trait Serialize {
         Self: Checked,
     {
         const { <Self as Checked>::VERIFIED };
-        // SAFETY: Checked types write only initialized bytes
+        // SAFETY: Checked types whose constant VERIFIED evaluates
+        // successfully write only initialized bytes
         unsafe { self.serialize_with_schema(backend) }
     }
 
@@ -248,9 +250,10 @@ pub trait Serialize {
     where
         Self: Checked,
     {
-        const { <Self as Checked>::VERIFIED };
-        // SAFETY: Checked types write only initialized bytes
-        unsafe { self.store(path) }
+        let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
+        let mut buf_writer = BufWriter::new(file);
+        self.serialize_checked(&mut buf_writer)?;
+        Ok(())
     }
 }
 

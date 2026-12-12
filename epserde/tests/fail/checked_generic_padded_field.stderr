@@ -1,4 +1,4 @@
-error[E0080]: evaluation panicked: Structure Padding has padding, so it is not checked (its size is not the sum of the sizes of its fields)
+error[E0080]: evaluation panicked: Structure Padding has padding, so it cannot be serialized by checked methods (its size is not the sum of the sizes of its fields)
  --> tests/fail/checked_generic_padded_field.rs:3:10
   |
 3 | #[derive(Epserde, Clone, Copy)]

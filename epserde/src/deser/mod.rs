@@ -820,7 +820,6 @@ pub trait Deserialize: DeserInner {
     where
         Self: Checked,
     {
-        const { <Self as Checked>::VERIFIED };
         let mut backend = ReaderWithPos::new_checked(backend);
         Self::__check_header(&mut backend)?;
         // SAFETY: Self is Checked and the backend is in checked mode
@@ -845,7 +844,6 @@ pub trait Deserialize: DeserInner {
     where
         Self: Checked,
     {
-        const { <Self as Checked>::VERIFIED };
         let mut backend = SliceWithPos::new_checked(backend);
         Self::__check_header(&mut backend)?;
         // SAFETY: Self is Checked and the backend is in checked mode

@@ -22,13 +22,13 @@ use syn::{Data, spanned::Spanned};
 /// fields in order and validates enum tags. For zero-copy structures, the
 /// constant `Checked::VERIFIED` asserts that the size of the structure is the
 /// sum of the sizes of its fields: since zero-copy types are repr(C), this
-/// happens if and only if there is no padding. The constant chains those of
-/// the fields, so evaluating the constant of the top-level type (as the
-/// checked methods do) evaluates the assertions of all types involved. The
-/// chaining goes through the hidden function `epserde::checked::__verify`,
-/// whose calls are evaluated only when the calling constant is, so a field
-/// type with padding is reported only when the type is used with a checked
-/// method.
+/// happens if and only if there is no padding, which is necessary only for
+/// serialization. The constant chains those of the fields, so evaluating the
+/// constant of the top-level type (as the checked serialization methods do)
+/// evaluates the assertions of all types involved. The chaining goes through
+/// the hidden function `epserde::checked::__verify`, whose calls are evaluated
+/// only when the calling constant is, so a field type with padding is
+/// reported only when the type is used with a checked serialization method.
 ///
 /// Bounds on field types are higher-ranked bounds with a dummy lifetime, so
 /// an implementation whose field bound does not hold (e.g., `Vec<bool>:
@@ -108,7 +108,7 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
         .collect();
 
     let padding_msg = format!(
-        "Structure {name_str} has padding, so it is not checked (its size is not the sum of the sizes of its fields)"
+        "Structure {name_str} has padding, so it cannot be serialized by checked methods (its size is not the sum of the sizes of its fields)"
     );
     let padding_assert = |ty: proc_macro2::TokenStream| {
         quote! {

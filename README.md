@@ -54,8 +54,8 @@ which use the same format:
 - the _checked_ methods, whose names end with `_checked`, are safe: whatever
   the input, deserialization yields a valid value or an error. They are
   available for types satisfying a few restrictions: zero-copy types must
-  accept every bit pattern and contain no padding, which is checked at compile
-  time. Values with a validity invariant, such as `bool`, `char`, and nonzero
+  accept every bit pattern and, to be serialized, contain no padding, which is
+  checked at compile time. Values with a validity invariant, such as `bool`, `char`, and nonzero
   integers, are checked in constant time when they are deserialized by value
   (e.g., as fields of deep-copy types), but they cannot be part of zero-copy
   data (e.g., they cannot be the elements of a vector), and zero-copy enums
@@ -126,8 +126,8 @@ These are the main limitations you should be aware of before choosing to use
 
 - Safe serialization and deserialization through the [checked
   methods](#checked-and-unchecked-methods) require types satisfying some
-  restrictions: in particular, zero-copy types must accept every bit pattern and
-  contain no padding. The unchecked methods, available for all types, are
+  restrictions: in particular, zero-copy types must accept every bit pattern
+  and, to be serialized, contain no padding. The unchecked methods, available for all types, are
   `unsafe`, as they perform no validation and do not clean padding: if you use
   them to serialize data and distribute it, you must take care of these issues.
 
@@ -324,8 +324,10 @@ assert_eq!(s, **u.uncase());
 
 The structure can be used with the checked methods because its fields accept
 every bit pattern, and it has no padding, which is checked at compile time: a
-structure with a `bool` field, or with padding between its fields, could be
-used only with the [unchecked methods](#example-checked-and-unchecked-methods).
+structure with a `bool` field could be used only with the [unchecked
+methods](#example-checked-and-unchecked-methods), and a structure with padding
+between its fields could be serialized only with the unchecked methods, but
+deserialized with the checked ones.
 
 If a type is not zero-copy, instead, vectors/boxed slices will be always
 deserialized into vectors/boxed slices.
@@ -683,6 +685,39 @@ assert_eq!(t, s);
 
 Data serialized with the checked methods can be deserialized with the unchecked
 ones, and vice versa.
+
+A zero-copy structure with padding, instead, can be serialized only with the
+unchecked methods, as serialization writes its padding bytes, which are
+uninitialized (and can thus in principle leak the previous content of the
+memory holding the structure): using it with a checked serialization method
+yields a compilation error naming the structure. However, padding bytes accept
+every value, so the structure can be deserialized with the checked methods:
+data containing such structures must be serialized with `unsafe` code, but it
+can be loaded safely. To serialize the structure safely, replace its padding
+with explicit fields.
+
+```rust
+# use epserde::prelude::*;
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+struct Padded {
+    a: u8,
+    b: u32,
+}
+
+let v = vec![Padded { a: 0, b: 1 }, Padded { a: 2, b: 3 }];
+
+let mut file = std::env::temp_dir();
+file.push("serialized_padded");
+// SAFETY: the padding bytes of the file are never accessed
+unsafe { v.store(&file)? };
+
+// No unsafe code, although the structure has padding
+let w = <Vec<Padded>>::load_full_checked(&file)?;
+assert_eq!(w, v);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
 
 Types deriving [`Epserde`] are checked automatically whenever possible. If
 you want to make sure that a type is checked, you can mark it with
@@ -1623,7 +1658,8 @@ For standard types:
   tuples of such types accept every bit pattern and have no padding, so they
   implement [`CheckedZeroCopy`], which is a subtrait of [`Checked`]; a
   user-defined zero-copy structure implements [`CheckedZeroCopy`] if the types
-  of its fields do, and the absence of padding is checked at compile time;
+  of its fields do, and the checked serialization methods check at compile
+  time that it has no padding;
 
 - `bool`, `char`, and nonzero integers implement [`Checked`], but not
   [`CheckedZeroCopy`]: they are checked in constant time when they are
@@ -1642,7 +1678,10 @@ For standard types:
   parameters do.
 
 Checked deserialization validates the values above and the tags of enums, and
-it never passes uninitialized memory to [`read_exact`]. The type and alignment
+it never passes uninitialized memory to [`read_exact`]. It does not depend on
+the absence of padding, as padding bytes accept every value: types with
+padding can be serialized only with the unchecked methods, but they can be
+deserialized with the checked ones. The type and alignment
 hashes are checked as usual, but the soundness of checked deserialization does
 not depend on them. All checked methods are safe, except for
 [`Deserialize::mmap_checked`], whose only safety requirement is that the file
@@ -1653,7 +1692,8 @@ reports an error depends on how the verification is requested:
 
 | Request | Error reported | Verified |
 |---------|----------------|----------|
-| calling a checked method | at the call (`cargo build`) | everything |
+| calling a checked serialization method | at the call (`cargo build`) | everything |
+| calling a checked deserialization method | at the call (also `cargo check`) | everything except the absence of padding, which is not necessary |
 | `#[epserde(checked)]` | at the offending field (also `cargo check`) | what does not depend on type or const parameters, including the padding of the types of the fields; the padding of the type itself, if it has no parameters |
 | [`assert_checked!`] | at the macro (also `cargo check`) | everything |
 
