@@ -30,6 +30,9 @@ pub struct SliceWithPos<'a> {
     /// The number of bytes already consumed from the start of the backing
     /// slice.
     pub(crate) pos: usize,
+    /// Whether the backend is in checked mode (see
+    /// [`ReadWithPos::is_checked`]).
+    pub(crate) checked: bool,
 }
 
 impl<'a> SliceWithPos<'a> {
@@ -39,6 +42,20 @@ impl<'a> SliceWithPos<'a> {
         Self {
             data: backend,
             pos: 0,
+            checked: false,
+        }
+    }
+
+    /// Returns a new [`SliceWithPos`] in checked mode reading from `backend`,
+    /// positioned at its start.
+    ///
+    /// See [`ReadWithPos::is_checked`].
+    #[cfg(feature = "checked")]
+    pub(crate) const fn new_checked(backend: &'a [u8]) -> Self {
+        Self {
+            data: backend,
+            pos: 0,
+            checked: true,
         }
     }
 
@@ -85,6 +102,11 @@ impl ReadNoStd for SliceWithPos<'_> {
 impl ReadWithPos for SliceWithPos<'_> {
     fn pos(&self) -> usize {
         self.pos
+    }
+
+    #[inline(always)]
+    fn is_checked(&self) -> bool {
+        self.checked
     }
 
     /// Pads the cursor to the correct alignment.

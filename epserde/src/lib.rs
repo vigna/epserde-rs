@@ -22,6 +22,8 @@ use crate::{
     traits::{AlignHash, CopyType, PadTo, TypeHash, Zero},
 };
 
+#[cfg(feature = "checked")]
+pub mod checked;
 pub mod deser;
 pub mod impls;
 pub mod ser;
@@ -35,6 +37,8 @@ pub mod utils;
 pub mod prelude {
     #[allow(deprecated)]
     pub use crate::PhantomDeserData;
+    #[cfg(feature = "checked")]
+    pub use crate::checked::{Checked, CheckedDeserialize, CheckedSerialize, CheckedZeroCopy};
     pub use crate::deser;
     pub use crate::deser::DeserHelper;
     pub use crate::deser::DeserInner;

@@ -103,6 +103,9 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   each other, as the `mem_dbg` derive macros emit code that needs the standard
   library
 - `schema`: Schema output for debugging (used only by the examples)
+- `checked`: safe (de)serialization (`epserde::checked`) for types
+  implementing the `Checked` marker (derive with `#[epserde(checked)]`);
+  pulls in `zerocopy`, whose `FromBytes`/`IntoBytes` certify zero-copy types
 
 Every feature must compile in isolation with `--no-default-features`.
 

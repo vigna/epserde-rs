@@ -20,13 +20,34 @@ pub struct ReaderWithPos<'a, F> {
     backend: &'a mut F,
     /// How many bytes we have read from the start
     pos: usize,
+    /// Whether the backend is in checked mode (see
+    /// [`ReadWithPos::is_checked`]).
+    checked: bool,
 }
 
 impl<'a, F: ReadNoStd> ReaderWithPos<'a, F> {
     /// Creates a new [`ReaderWithPos`] on top of a generic [`ReadNoStd`].
     #[inline(always)]
     pub const fn new(backend: &'a mut F) -> Self {
-        Self { backend, pos: 0 }
+        Self {
+            backend,
+            pos: 0,
+            checked: false,
+        }
+    }
+
+    /// Creates a new [`ReaderWithPos`] in checked mode on top of a generic
+    /// [`ReadNoStd`].
+    ///
+    /// See [`ReadWithPos::is_checked`].
+    #[inline(always)]
+    #[cfg(feature = "checked")]
+    pub(crate) const fn new_checked(backend: &'a mut F) -> Self {
+        Self {
+            backend,
+            pos: 0,
+            checked: true,
+        }
     }
 }
 
@@ -47,6 +68,11 @@ impl<F: ReadNoStd> ReadNoStd for ReaderWithPos<'_, F> {
 impl<F: ReadNoStd> ReadWithPos for ReaderWithPos<'_, F> {
     fn pos(&self) -> usize {
         self.pos
+    }
+
+    #[inline(always)]
+    fn is_checked(&self) -> bool {
+        self.checked
     }
 
     fn align<T: PadTo>(&mut self) -> deser::Result<()> {

@@ -55,6 +55,9 @@ impl DeserInner for String {
     check_covariance!();
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         let slice = unsafe { deser_full_vec_zero(backend) }?;
+        if backend.is_checked() {
+            return String::from_utf8(slice).map_err(|e| deser::Error::InvalidUtf8(e.utf8_error()));
+        }
         // SAFETY: the bytes are valid UTF-8 because the data comes from a
         // correct serialization (see the Deserialize contract).
         Ok(unsafe { String::from_utf8_unchecked(slice) })
@@ -66,6 +69,9 @@ impl DeserInner for String {
         backend: &mut SliceWithPos<'a>,
     ) -> deser::Result<Self::DeserType<'a>> {
         let slice = unsafe { deser_eps_slice_zero(backend) }?;
+        if backend.is_checked() {
+            return core::str::from_utf8(slice).map_err(deser::Error::InvalidUtf8);
+        }
         // SAFETY: the bytes are valid UTF-8 because the data comes from a
         // correct serialization (see the Deserialize contract).
         Ok({

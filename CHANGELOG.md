@@ -1,5 +1,24 @@
 # Change Log
 
+## [Unreleased]
+
+### New
+
+- A new `checked` feature provides safe serialization and deserialization
+  through the extension traits `CheckedSerialize` and `CheckedDeserialize`,
+  available for types implementing the marker trait `Checked`. Zero-copy
+  types must accept every bit pattern and have no padding (trait
+  `CheckedZeroCopy`, certified by the `FromBytes` and `IntoBytes` traits of
+  `zerocopy`, which is re-exported as `epserde::checked::zerocopy`); `bool`,
+  `char`, and nonzero integers are validated in constant time, and strings
+  are validated as UTF-8. The derive macro implements the traits for types
+  marked with `#[epserde(checked)]`. Memory mapping a file remains unsafe,
+  but its only safety requirement is that the file is not modified.
+
+- `ReadWithPos` has a new provided method `is_checked`, and `deser::Error`
+  has new variants `InvalidValue` and `InvalidUtf8`, reported by checked
+  deserialization.
+
 ## [0.13.2] - 2026-10-12
 
 ### New

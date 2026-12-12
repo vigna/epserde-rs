@@ -78,4 +78,19 @@ pub trait ReadWithPos: ReadNoStd + Sized {
 
     /// Pads the cursor to the next multiple of [`PadTo::pad_to`] of `T`.
     fn align<T: PadTo>(&mut self) -> deser::Result<()>;
+
+    /// Returns whether the backend is in checked mode.
+    ///
+    /// In checked mode, deserialization validates values whose type has a
+    /// validity invariant (e.g., [`bool`], [`char`], or [`str`]) and never
+    /// passes uninitialized memory to [`ReadNoStd::read_exact`]. Only the
+    /// methods of [`CheckedDeserialize`] use backends in checked mode.
+    ///
+    /// The default implementation returns false.
+    ///
+    /// [`CheckedDeserialize`]: https://docs.rs/epserde/latest/epserde/checked/trait.CheckedDeserialize.html
+    #[inline(always)]
+    fn is_checked(&self) -> bool {
+        false
+    }
 }

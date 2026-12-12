@@ -10,6 +10,7 @@
 //! [`Epserde`]: derive@crate::Epserde
 
 pub(crate) mod bounds;
+pub(crate) mod checked;
 pub(crate) mod checks;
 pub(crate) mod classify;
 pub(crate) mod enums;
@@ -24,6 +25,7 @@ use syn::{
 use crate::attrs::{parse_epserde_attrs, reject_epserde_attrs};
 use crate::type_info::type_info_derive_impl;
 use crate::utils::get_type_const_params;
+use checked::gen_checked_impl;
 use enums::gen_epserde_enum_impl;
 use structs::gen_epserde_struct_impl;
 
@@ -63,6 +65,8 @@ pub(crate) struct EpserdeContext<'a> {
     pub(crate) is_zero_copy: bool,
     /// Whether the type has `#[epserde(deep_copy)]`
     pub(crate) is_deep_copy: bool,
+    /// Whether the type has `#[epserde(checked)]`
+    pub(crate) is_checked: bool,
     /// Additional where-clause predicates for `DeserInner` impl from
     /// `#[epserde(bound(deser = "..."))]`.
     pub(crate) deser_bounds: Vec<WherePredicate>,
@@ -264,6 +268,7 @@ pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream 
         is_repr_c: attrs.is_repr_c,
         is_zero_copy: attrs.is_zero_copy,
         is_deep_copy: attrs.is_deep_copy,
+        is_checked: attrs.is_checked,
         deser_bounds: attrs.deser_bounds,
         ser_bounds: attrs.ser_bounds,
     };
@@ -278,6 +283,10 @@ pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream 
         }
     }
     .into();
+
+    if ctx.is_checked {
+        out.extend(proc_macro::TokenStream::from(gen_checked_impl(&ctx)));
+    }
 
     // Automatically derive type info
     out.extend(type_info_derive_impl(

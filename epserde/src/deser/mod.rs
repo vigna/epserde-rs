@@ -130,6 +130,15 @@ pub enum Error {
     /// A tag is wrong (e.g., for [`Option`]).
     #[error("Invalid tag: 0x{0:02x}")]
     InvalidTag(usize),
+    /// A value violates the validity invariant of its type (e.g., a [`bool`]
+    /// byte different from `0` and `1`). Only checked deserialization detects
+    /// this error.
+    #[error("Invalid value for type {0}")]
+    InvalidValue(&'static str),
+    /// A string is not valid UTF-8. Only checked deserialization detects this
+    /// error.
+    #[error("Invalid UTF-8 string: {0}")]
+    InvalidUtf8(#[source] core::str::Utf8Error),
     /// The type hash is wrong. Probably the user is trying to deserialize a
     /// file with the wrong type.
     #[error(
@@ -282,6 +291,215 @@ impl<S: DeserInner> Drop for BackendGuard<S> {
     }
 }
 
+/// Reads data from a reader into heap-allocated memory and deserializes a
+/// data structure from it using `deser`, returning a [`MemCase`] containing
+/// the data structure and the memory.
+///
+/// If `zeroed` is true, the memory is zeroed before being passed to
+/// [`ReadNoStd::read_exact`].
+///
+/// See [`Deserialize::read_mem`].
+///
+/// # Safety
+///
+/// `deser` must be sound on the bytes read from `read`.
+pub(crate) unsafe fn read_mem_with<S: DeserInner>(
+    mut read: impl ReadNoStd,
+    size: usize,
+    zeroed: bool,
+    deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
+) -> anyhow::Result<MemCase<S>> {
+    let pad_to = align_of::<MemoryAlignment>();
+    if align_of::<S>() > pad_to {
+        return Err(Error::AlignmentError.into());
+    }
+    // Round up to MemoryAlignment size; the maximum with pad_to
+    // guarantees a nonzero allocation size even when size is zero.
+    let capacity = size
+        .checked_add(crate::pad_align_to(size, pad_to))
+        .ok_or_else(|| anyhow::anyhow!("Size too large: adding alignment padding overflows usize"))?
+        .max(pad_to);
+    let layout = core::alloc::Layout::from_size_align(capacity, pad_to)?;
+
+    let mut uninit: MaybeUninit<MemCase<S>> = MaybeUninit::uninit();
+    let ptr = uninit.as_mut_ptr();
+
+    // SAFETY: the first size bytes of the vector will be filled by
+    // read_exact (which errors out on short reads), and the remaining
+    // bytes are zeroed explicitly below. If zeroed is true, the memory is
+    // initialized also before read_exact is called.
+    #[allow(invalid_value)]
+    let mut aligned_vec = unsafe {
+        #[cfg(not(feature = "std"))]
+        let alloc_func = if zeroed {
+            alloc::alloc::alloc_zeroed
+        } else {
+            alloc::alloc::alloc
+        };
+        #[cfg(feature = "std")]
+        let alloc_func = if zeroed {
+            std::alloc::alloc_zeroed
+        } else {
+            std::alloc::alloc
+        };
+        #[cfg(not(feature = "std"))]
+        let handle_alloc_error_func = alloc::alloc::handle_alloc_error;
+        #[cfg(feature = "std")]
+        let handle_alloc_error_func = std::alloc::handle_alloc_error;
+
+        let raw = alloc_func(layout);
+        if raw.is_null() {
+            handle_alloc_error_func(layout);
+        }
+
+        <Vec<MemoryAlignment>>::from_raw_parts(
+            raw as *mut MemoryAlignment,
+            capacity / pad_to,
+            capacity / pad_to,
+        )
+    };
+
+    let bytes =
+        unsafe { core::slice::from_raw_parts_mut(aligned_vec.as_mut_ptr() as *mut u8, capacity) };
+
+    read.read_exact(&mut bytes[..size])?;
+    // Fixes the last few bytes to guarantee zero-extension semantics
+    // for bit vectors and full-vector initialization.
+    bytes[size..].fill(0);
+
+    let backend = MemBackend::Memory(AliasableBox::from(aligned_vec.into_boxed_slice()));
+
+    // store the backend inside the MemCase
+    unsafe {
+        addr_of_mut!((*ptr).1).write(backend);
+    }
+    // From here on the backend is dropped if deserialization errors or
+    // panics, so it cannot leak.
+    let guard = BackendGuard(ptr);
+    // deserialize the data structure
+    let mem = unsafe { (*ptr).1.as_bytes().unwrap() };
+    let s = deser(mem)?;
+    core::mem::forget(guard);
+    // write the deserialized struct in the MemCase
+    unsafe {
+        addr_of_mut!((*ptr).0).write(MaybeDangling::new(s));
+    }
+    // finish init
+    Ok(unsafe { uninit.assume_init() })
+}
+
+/// Reads data from a reader into `mmap()`-allocated memory and deserializes
+/// a data structure from it using `deser`, returning a [`MemCase`] containing
+/// the data structure and the memory.
+///
+/// See [`Deserialize::read_mmap`].
+///
+/// # Safety
+///
+/// `deser` must be sound on the bytes read from `read`.
+#[cfg(feature = "mmap")]
+pub(crate) unsafe fn read_mmap_with<S: DeserInner>(
+    mut read: impl ReadNoStd,
+    size: usize,
+    flags: Flags,
+    deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
+) -> anyhow::Result<MemCase<S>> {
+    // The maximum with 16 guarantees a nonzero mapping size even when
+    // size is zero.
+    let capacity = size
+        .checked_add(crate::pad_align_to(size, 16))
+        .ok_or_else(|| anyhow::anyhow!("Size too large: adding alignment padding overflows usize"))?
+        .max(16);
+
+    let mut uninit: MaybeUninit<MemCase<S>> = MaybeUninit::uninit();
+    let ptr = uninit.as_mut_ptr();
+
+    let mut mmap = mmap_rs::MmapOptions::new(capacity)?
+        .with_flags(flags.mmap_flags())
+        .map_mut()?;
+    read.read_exact(&mut mmap[..size])?;
+    // Fixes the last few bytes to guarantee zero-extension semantics
+    // for bit vectors.
+    mmap[size..].fill(0);
+
+    let backend = MemBackend::Mmap(mmap.make_read_only().map_err(|(_, err)| err)?);
+
+    // store the backend inside the MemCase
+    unsafe {
+        addr_of_mut!((*ptr).1).write(backend);
+    }
+    // From here on the backend is dropped if deserialization errors or
+    // panics, so it cannot leak.
+    let guard = BackendGuard(ptr);
+    // deserialize the data structure
+    let mem = unsafe { (*ptr).1.as_bytes().unwrap() };
+    let s = deser(mem)?;
+    core::mem::forget(guard);
+    // write the deserialized struct in the MemCase
+    unsafe {
+        addr_of_mut!((*ptr).0).write(MaybeDangling::new(s));
+    }
+    // finish init
+    Ok(unsafe { uninit.assume_init() })
+}
+
+/// Memory maps a file and deserializes a data structure from it using
+/// `deser`, returning a [`MemCase`] containing the data structure and the
+/// memory mapping.
+///
+/// See [`Deserialize::mmap`].
+///
+/// # Safety
+///
+/// `deser` must be sound on the content of the file, and the file must not
+/// be modified while it is mapped.
+#[cfg(all(feature = "mmap", feature = "std"))]
+pub(crate) unsafe fn mmap_with<S: DeserInner>(
+    path: impl AsRef<Path>,
+    flags: Flags,
+    deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
+) -> anyhow::Result<MemCase<S>> {
+    let file_len = path
+        .as_ref()
+        .metadata()
+        .map_err(Error::FileOpenError)?
+        .len();
+    anyhow::ensure!(
+        file_len <= isize::MAX as u64,
+        "File too large for the current architecture (longer than isize::MAX)"
+    );
+    let file_len = file_len as usize;
+    let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+
+    let mut uninit: MaybeUninit<MemCase<S>> = MaybeUninit::uninit();
+    let ptr = uninit.as_mut_ptr();
+
+    let mmap = unsafe {
+        mmap_rs::MmapOptions::new(file_len)?
+            .with_flags(flags.mmap_flags())
+            .with_file(&file, 0)
+            .map()?
+    };
+
+    // store the backend inside the MemCase
+    unsafe {
+        addr_of_mut!((*ptr).1).write(MemBackend::Mmap(mmap));
+    }
+    // From here on the backend is dropped if deserialization errors or
+    // panics, so it cannot leak.
+    let guard = BackendGuard(ptr);
+    let mmap = unsafe { (*ptr).1.as_bytes().unwrap() };
+    // deserialize the data structure
+    let s = deser(mmap)?;
+    core::mem::forget(guard);
+    // write the deserialized struct in the MemCase
+    unsafe {
+        addr_of_mut!((*ptr).0).write(MaybeDangling::new(s));
+    }
+    // finish init
+    Ok(unsafe { uninit.assume_init() })
+}
+
 /// Main deserialization trait. It is separated from [`DeserInner`] to avoid
 /// that the user modify its behavior, and hide internal serialization methods.
 ///
@@ -420,78 +638,9 @@ pub trait Deserialize: DeserInner {
     /// [alignment error]: Error::AlignmentError
     /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem
     /// [trait documentation]: Deserialize
-    unsafe fn read_mem(mut read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
-        let pad_to = align_of::<MemoryAlignment>();
-        if align_of::<Self>() > pad_to {
-            return Err(Error::AlignmentError.into());
-        }
-        // Round up to MemoryAlignment size; the maximum with pad_to
-        // guarantees a nonzero allocation size even when size is zero.
-        let capacity = size
-            .checked_add(crate::pad_align_to(size, pad_to))
-            .ok_or_else(|| {
-                anyhow::anyhow!("Size too large: adding alignment padding overflows usize")
-            })?
-            .max(pad_to);
-        let layout = core::alloc::Layout::from_size_align(capacity, pad_to)?;
-
-        let mut uninit: MaybeUninit<MemCase<Self>> = MaybeUninit::uninit();
-        let ptr = uninit.as_mut_ptr();
-
-        // SAFETY: the first size bytes of the vector will be filled by
-        // read_exact (which errors out on short reads), and the remaining
-        // bytes are zeroed explicitly below.
-        #[allow(invalid_value)]
-        let mut aligned_vec = unsafe {
-            #[cfg(not(feature = "std"))]
-            let alloc_func = alloc::alloc::alloc;
-            #[cfg(feature = "std")]
-            let alloc_func = std::alloc::alloc;
-            #[cfg(not(feature = "std"))]
-            let handle_alloc_error_func = alloc::alloc::handle_alloc_error;
-            #[cfg(feature = "std")]
-            let handle_alloc_error_func = std::alloc::handle_alloc_error;
-
-            let raw = alloc_func(layout);
-            if raw.is_null() {
-                handle_alloc_error_func(layout);
-            }
-
-            <Vec<MemoryAlignment>>::from_raw_parts(
-                raw as *mut MemoryAlignment,
-                capacity / pad_to,
-                capacity / pad_to,
-            )
-        };
-
-        let bytes = unsafe {
-            core::slice::from_raw_parts_mut(aligned_vec.as_mut_ptr() as *mut u8, capacity)
-        };
-
-        read.read_exact(&mut bytes[..size])?;
-        // Fixes the last few bytes to guarantee zero-extension semantics
-        // for bit vectors and full-vector initialization.
-        bytes[size..].fill(0);
-
-        let backend = MemBackend::Memory(AliasableBox::from(aligned_vec.into_boxed_slice()));
-
-        // store the backend inside the MemCase
-        unsafe {
-            addr_of_mut!((*ptr).1).write(backend);
-        }
-        // From here on the backend is dropped if deserialization errors or
-        // panics, so it cannot leak.
-        let guard = BackendGuard(ptr);
-        // deserialize the data structure
-        let mem = unsafe { (*ptr).1.as_bytes().unwrap() };
-        let s = unsafe { Self::deserialize_eps(mem) }?;
-        core::mem::forget(guard);
-        // write the deserialized struct in the MemCase
-        unsafe {
-            addr_of_mut!((*ptr).0).write(MaybeDangling::new(s));
-        }
-        // finish init
-        Ok(unsafe { uninit.assume_init() })
+    unsafe fn read_mem(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
+        // SAFETY: the caller guarantees the Deserialize contract
+        unsafe { read_mem_with(read, size, false, |mem| Self::deserialize_eps(mem)) }
     }
 
     /// Loads a file into heap-allocated memory and ε-copy deserializes a data
@@ -564,49 +713,12 @@ pub trait Deserialize: DeserInner {
     /// [trait documentation]: Deserialize
     #[cfg(feature = "mmap")]
     unsafe fn read_mmap(
-        mut read: impl ReadNoStd,
+        read: impl ReadNoStd,
         size: usize,
         flags: Flags,
     ) -> anyhow::Result<MemCase<Self>> {
-        // The maximum with 16 guarantees a nonzero mapping size even when
-        // size is zero.
-        let capacity = size
-            .checked_add(crate::pad_align_to(size, 16))
-            .ok_or_else(|| {
-                anyhow::anyhow!("Size too large: adding alignment padding overflows usize")
-            })?
-            .max(16);
-
-        let mut uninit: MaybeUninit<MemCase<Self>> = MaybeUninit::uninit();
-        let ptr = uninit.as_mut_ptr();
-
-        let mut mmap = mmap_rs::MmapOptions::new(capacity)?
-            .with_flags(flags.mmap_flags())
-            .map_mut()?;
-        read.read_exact(&mut mmap[..size])?;
-        // Fixes the last few bytes to guarantee zero-extension semantics
-        // for bit vectors.
-        mmap[size..].fill(0);
-
-        let backend = MemBackend::Mmap(mmap.make_read_only().map_err(|(_, err)| err)?);
-
-        // store the backend inside the MemCase
-        unsafe {
-            addr_of_mut!((*ptr).1).write(backend);
-        }
-        // From here on the backend is dropped if deserialization errors or
-        // panics, so it cannot leak.
-        let guard = BackendGuard(ptr);
-        // deserialize the data structure
-        let mem = unsafe { (*ptr).1.as_bytes().unwrap() };
-        let s = unsafe { Self::deserialize_eps(mem) }?;
-        core::mem::forget(guard);
-        // write the deserialized struct in the MemCase
-        unsafe {
-            addr_of_mut!((*ptr).0).write(MaybeDangling::new(s));
-        }
-        // finish init
-        Ok(unsafe { uninit.assume_init() })
+        // SAFETY: the caller guarantees the Deserialize contract
+        unsafe { read_mmap_with(read, size, flags, |mem| Self::deserialize_eps(mem)) }
     }
 
     /// Loads a file into `mmap()`-allocated memory and ε-copy deserializes a
@@ -660,45 +772,9 @@ pub trait Deserialize: DeserInner {
     /// [mmap's `with_file`'s documentation]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapOptions.html#method.with_file
     #[cfg(all(feature = "mmap", feature = "std"))]
     unsafe fn mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
-        let file_len = path
-            .as_ref()
-            .metadata()
-            .map_err(Error::FileOpenError)?
-            .len();
-        anyhow::ensure!(
-            file_len <= isize::MAX as u64,
-            "File too large for the current architecture (longer than isize::MAX)"
-        );
-        let file_len = file_len as usize;
-        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
-
-        let mut uninit: MaybeUninit<MemCase<Self>> = MaybeUninit::uninit();
-        let ptr = uninit.as_mut_ptr();
-
-        let mmap = unsafe {
-            mmap_rs::MmapOptions::new(file_len)?
-                .with_flags(flags.mmap_flags())
-                .with_file(&file, 0)
-                .map()?
-        };
-
-        // store the backend inside the MemCase
-        unsafe {
-            addr_of_mut!((*ptr).1).write(MemBackend::Mmap(mmap));
-        }
-        // From here on the backend is dropped if deserialization errors or
-        // panics, so it cannot leak.
-        let guard = BackendGuard(ptr);
-        let mmap = unsafe { (*ptr).1.as_bytes().unwrap() };
-        // deserialize the data structure
-        let s = unsafe { Self::deserialize_eps(mmap) }?;
-        core::mem::forget(guard);
-        // write the deserialized struct in the MemCase
-        unsafe {
-            addr_of_mut!((*ptr).0).write(MaybeDangling::new(s));
-        }
-        // finish init
-        Ok(unsafe { uninit.assume_init() })
+        // SAFETY: the caller guarantees the Deserialize contract and the
+        // requirements of memory mapping
+        unsafe { mmap_with(path, flags, |mem| Self::deserialize_eps(mem)) }
     }
 }
 

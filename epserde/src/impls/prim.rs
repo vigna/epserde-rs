@@ -116,9 +116,14 @@ macro_rules! impl_nonzero_ser_des {
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<$ty> {
                 let mut buf = [0; size_of::<$ty>()];
                 backend.read_exact(&mut buf)?;
+                let value = <$base>::from_ne_bytes(buf);
+                if backend.is_checked() {
+                    return <$ty>::new(value)
+                        .ok_or(deser::Error::InvalidValue(stringify!($ty)));
+                }
                 // SAFETY: the value is nonzero because the data comes from a
                 // correct serialization (see the Deserialize contract).
-                Ok(unsafe { <$ty>::new_unchecked(<$base>::from_ne_bytes(buf)) })
+                Ok(unsafe { <$ty>::new_unchecked(value) })
             }
             #[inline(always)]
             unsafe fn _deser_eps_inner<'a>(
@@ -130,9 +135,14 @@ macro_rules! impl_nonzero_ser_des {
                     .ok_or(deser::Error::ReadError)?
                     .try_into()
                     .map_err(|_| deser::Error::ReadError)?;
-                // SAFETY: the value is nonzero because the data comes from a
-                // correct serialization (see the Deserialize contract).
-                let res = unsafe { <$ty>::new_unchecked(<$base>::from_ne_bytes(bytes)) };
+                let value = <$base>::from_ne_bytes(bytes);
+                let res = if backend.is_checked() {
+                    <$ty>::new(value).ok_or(deser::Error::InvalidValue(stringify!($ty)))?
+                } else {
+                    // SAFETY: the value is nonzero because the data comes from
+                    // a correct serialization (see the Deserialize contract).
+                    unsafe { <$ty>::new_unchecked(value) }
+                };
                 backend.skip(size_of::<$ty>())?;
                 Ok(res)
             }
@@ -192,9 +202,14 @@ impl DeserInner for bool {
     // unchecked-conversion contract explicit: no validation happens here.
     #[allow(clippy::transmute_int_to_bool)]
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<bool> {
-        // SAFETY: the byte is 0 or 1 because the data comes from a correct
-        // serialization (see the Deserialize contract).
-        Ok(unsafe { core::mem::transmute::<u8, bool>(u8::_deser_full_inner(backend)?) })
+        let byte = unsafe { u8::_deser_full_inner(backend)? };
+        if backend.is_checked() && byte > 1 {
+            return Err(deser::Error::InvalidValue("bool"));
+        }
+        // SAFETY: the byte is 0 or 1 because we checked it or because the
+        // data comes from a correct serialization (see the Deserialize
+        // contract).
+        Ok(unsafe { core::mem::transmute::<u8, bool>(byte) })
     }
     type DeserType<'a> = Self;
     #[inline(always)]
@@ -205,8 +220,12 @@ impl DeserInner for bool {
     ) -> deser::Result<Self::DeserType<'a>> {
         let byte = *backend.data.first().ok_or(deser::Error::ReadError)?;
         backend.skip(1)?;
-        // SAFETY: the byte is 0 or 1 because the data comes from a correct
-        // serialization (see the Deserialize contract).
+        if backend.is_checked() && byte > 1 {
+            return Err(deser::Error::InvalidValue("bool"));
+        }
+        // SAFETY: the byte is 0 or 1 because we checked it or because the
+        // data comes from a correct serialization (see the Deserialize
+        // contract).
         Ok(unsafe { core::mem::transmute::<u8, bool>(byte) })
     }
 }
@@ -227,18 +246,26 @@ impl DeserInner for char {
     check_covariance!();
     #[inline(always)]
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+        let value = unsafe { u32::_deser_full_inner(backend)? };
+        if backend.is_checked() {
+            return char::from_u32(value).ok_or(deser::Error::InvalidValue("char"));
+        }
         // SAFETY: the value is a valid char because the data comes from a
         // correct serialization (see the Deserialize contract).
-        Ok(unsafe { char::from_u32_unchecked(u32::_deser_full_inner(backend)?) })
+        Ok(unsafe { char::from_u32_unchecked(value) })
     }
     type DeserType<'a> = Self;
     #[inline(always)]
     unsafe fn _deser_eps_inner<'a>(
         backend: &mut SliceWithPos<'a>,
     ) -> deser::Result<Self::DeserType<'a>> {
+        let value = unsafe { u32::_deser_eps_inner(backend)? };
+        if backend.is_checked() {
+            return char::from_u32(value).ok_or(deser::Error::InvalidValue("char"));
+        }
         // SAFETY: the value is a valid char because the data comes from a
         // correct serialization (see the Deserialize contract).
-        Ok(unsafe { char::from_u32_unchecked(u32::_deser_eps_inner(backend)?) })
+        Ok(unsafe { char::from_u32_unchecked(value) })
     }
 }
 

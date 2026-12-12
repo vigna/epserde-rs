@@ -19,6 +19,26 @@ use crate::deser::DeserType;
 #[cfg(not(feature = "std"))]
 use alloc::vec::Vec;
 
+/// The maximum number of bytes preallocated in checked mode on the basis of
+/// a length read from the input.
+const CHECKED_PREALLOC_BYTES: usize = 1 << 16;
+
+/// Returns the number of elements of type `T` to preallocate in checked mode
+/// for a sequence of `len` elements, so that at most
+/// [`CHECKED_PREALLOC_BYTES`] bytes (but at least one element) are
+/// preallocated.
+const fn checked_prealloc_len<T>(len: usize) -> usize {
+    let size = core::mem::size_of::<T>();
+    let max = if size == 0 {
+        usize::MAX
+    } else if CHECKED_PREALLOC_BYTES / size == 0 {
+        1
+    } else {
+        CHECKED_PREALLOC_BYTES / size
+    };
+    if len < max { len } else { max }
+}
+
 /// Full-copy deserialize a zero-copy structure.
 ///
 /// # Safety
@@ -29,7 +49,12 @@ use alloc::vec::Vec;
 pub unsafe fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<T> {
     backend.align::<T>()?;
     unsafe {
-        let mut buf: MaybeUninit<T> = MaybeUninit::uninit();
+        // In checked mode read_exact must not see uninitialized memory
+        let mut buf: MaybeUninit<T> = if backend.is_checked() {
+            MaybeUninit::zeroed()
+        } else {
+            MaybeUninit::uninit()
+        };
         let slice = core::slice::from_raw_parts_mut(
             &mut buf as *mut MaybeUninit<T> as *mut u8,
             core::mem::size_of::<T>(),
@@ -61,6 +86,33 @@ pub unsafe fn deser_full_vec_zero<T: ZeroCopy>(
         .checked_mul(core::mem::size_of::<T>())
         .ok_or(deser::Error::CapacityOverflow)?;
     let mut res: Vec<T> = Vec::new();
+    if backend.is_checked() && num_bytes != 0 {
+        // In checked mode read_exact must not see uninitialized memory, so
+        // we have to zero the memory before reading. To keep memory usage
+        // proportional to the length of the input, rather than to a length
+        // read from the input, we read in chunks.
+        let chunk_len = checked_prealloc_len::<T>(len);
+        let mut remaining = len;
+        while remaining != 0 {
+            let n = remaining.min(chunk_len);
+            res.try_reserve(n)
+                .map_err(|_| deser::Error::CapacityOverflow)?;
+            let spare = res.spare_capacity_mut();
+            let chunk_bytes = n * core::mem::size_of::<T>();
+            // SAFETY: the spare capacity contains at least n elements, that
+            // is, chunk_bytes bytes, and MaybeUninit<T> has the same layout
+            // as T. The bytes are zeroed before the slice is created.
+            let bytes = unsafe {
+                core::ptr::write_bytes(spare.as_mut_ptr() as *mut u8, 0, chunk_bytes);
+                core::slice::from_raw_parts_mut(spare.as_mut_ptr() as *mut u8, chunk_bytes)
+            };
+            backend.read_exact(bytes)?;
+            // SAFETY: read_exact filled n more elements.
+            unsafe { res.set_len(res.len() + n) };
+            remaining -= n;
+        }
+        return Ok(res);
+    }
     res.try_reserve_exact(len)
         .map_err(|_| deser::Error::CapacityOverflow)?;
     // Read into the spare capacity, so no reference to uninitialized values
@@ -91,7 +143,14 @@ pub unsafe fn deser_full_vec_deep<T: DeepCopy + DeserInner>(
 ) -> deser::Result<Vec<T>> {
     let len = unsafe { usize::_deser_full_inner(backend)? };
     let mut res = Vec::new();
-    res.try_reserve_exact(len)
+    // In checked mode the length comes from untrusted input, so we limit
+    // preallocation and let the vector grow as elements are read.
+    let prealloc = if backend.is_checked() {
+        checked_prealloc_len::<T>(len)
+    } else {
+        len
+    };
+    res.try_reserve_exact(prealloc)
         .map_err(|_| deser::Error::CapacityOverflow)?;
     for _ in 0..len {
         res.push(unsafe { T::_deser_full_inner(backend)? });
@@ -169,7 +228,14 @@ pub unsafe fn deser_eps_vec_deep<'a, T: DeepCopy + DeserInner>(
 ) -> deser::Result<Vec<DeserType<'a, T>>> {
     let len = unsafe { usize::_deser_full_inner(backend)? };
     let mut res = Vec::new();
-    res.try_reserve_exact(len)
+    // In checked mode the length comes from untrusted input, so we limit
+    // preallocation and let the vector grow as elements are read.
+    let prealloc = if backend.is_checked() {
+        checked_prealloc_len::<DeserType<'a, T>>(len)
+    } else {
+        len
+    };
+    res.try_reserve_exact(prealloc)
         .map_err(|_| deser::Error::CapacityOverflow)?;
     for _ in 0..len {
         res.push(unsafe { T::_deser_eps_inner(backend)? });

@@ -97,7 +97,12 @@ impl<T: ZeroCopy, const N: usize> DeserHelper<Zero> for [T; N] {
     type DeserType<'a> = &'a [T; N];
 
     unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        let mut res = MaybeUninit::<[T; N]>::uninit();
+        // In checked mode read_exact must not see uninitialized memory
+        let mut res = if backend.is_checked() {
+            MaybeUninit::<[T; N]>::zeroed()
+        } else {
+            MaybeUninit::<[T; N]>::uninit()
+        };
         backend.align::<T>()?;
         // SAFETY: we read exactly size_of::<[T; N]>() bytes into res, and
         // read_exact guarantees that the array will be filled with data.
