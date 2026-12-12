@@ -72,9 +72,9 @@ jobs:
         with:
           components: miri
       - name: Run Miri tests (Tree Borrows)
-        run: MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test --no-default-features --features std,derive
+        run: MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test --no-default-features --features std,derive,checked
       - name: Run Miri tests (Stacked Borrows)
-        run: MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test --no-default-features --features std,derive
+        run: MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test --no-default-features --features std,derive,checked
 
   coverage:
     needs: build
