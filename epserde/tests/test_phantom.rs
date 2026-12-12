@@ -238,6 +238,40 @@ fn test_deser_phantom_zero_copy() -> anyhow::Result<()> {
     Ok(())
 }
 
+// Types containing PhantomDeserData are checked, too
+#[cfg(feature = "checked")]
+epserde::assert_checked!(
+    DataWithPhantomDeserData<Vec<i32>>,
+    DataZeroWithPhantomDeserData<[i32; 4]>,
+    Vec<DataZeroWithPhantomDeserData<[i32; 4]>>,
+);
+
+#[cfg(feature = "checked")]
+#[test]
+fn test_deser_phantom_deser_data_checked() -> anyhow::Result<()> {
+    let obj = DataWithPhantomDeserData {
+        data: vec![1, 2, 3, 4],
+        phantom: PhantomDeserData(PhantomData),
+    };
+    let mut cursor = <AlignedCursor<Aligned16>>::new();
+    obj.serialize_checked(&mut cursor)?;
+    cursor.set_position(0);
+    let full = <DataWithPhantomDeserData<Vec<i32>>>::deserialize_full_checked(&mut cursor)?;
+    assert_eq!(full, obj);
+    let eps = <DataWithPhantomDeserData<Vec<i32>>>::deserialize_eps_checked(cursor.as_bytes())?;
+    assert_eq!(eps.data, obj.data.as_slice());
+
+    let obj = DataZeroWithPhantomDeserData {
+        data: [1, 2, 3, 4],
+        phantom: PhantomDeserData(PhantomData),
+    };
+    let mut cursor = <AlignedCursor<Aligned16>>::new();
+    obj.serialize_checked(&mut cursor)?;
+    let eps = <DataZeroWithPhantomDeserData<[i32; 4]>>::deserialize_eps_checked(cursor.as_bytes())?;
+    assert_eq!(*eps, obj);
+    Ok(())
+}
+
 #[derive(Epserde, Debug, PartialEq, Eq, Clone, Default)]
 struct DataWithPhantomData<T> {
     data: T,

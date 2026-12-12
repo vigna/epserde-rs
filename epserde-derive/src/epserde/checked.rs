@@ -24,7 +24,11 @@ use syn::{Data, spanned::Spanned};
 /// sum of the sizes of its fields: since zero-copy types are repr(C), this
 /// happens if and only if there is no padding. The constant chains those of
 /// the fields, so evaluating the constant of the top-level type (as the
-/// checked methods do) evaluates the assertions of all types involved.
+/// checked methods do) evaluates the assertions of all types involved. The
+/// chaining goes through the hidden function `epserde::checked::__verify`, as
+/// the compiler evaluates eagerly the constants of concrete types referred to
+/// directly: otherwise, a field type with padding would make the definition
+/// fail, even if the type is never used with a checked method.
 ///
 /// Bounds on field types are written as higher-ranked bounds with a dummy
 /// lifetime, as otherwise a bound not involving type parameters that does
@@ -34,9 +38,11 @@ use syn::{Data, spanned::Spanned};
 /// If the type is marked with `#[epserde(checked)]`, the bounds are instead
 /// emitted as plain bounds spanned at the field types, so that the compiler
 /// reports at the definition (pointing at the field) any field whose type,
-/// not involving type parameters, is not checked; moreover, for types without
-/// parameters, the constant is evaluated at the definition, so padding is
-/// reported, too.
+/// not involving type parameters, is not checked; moreover, the constants of
+/// the fields are referred to directly, so padding in field types not
+/// involving type parameters is reported at the definition, and, for types
+/// without parameters, the constant of the type itself is evaluated at the
+/// definition, so its own padding is reported, too.
 ///
 /// The output is wrapped in a macro of epserde that expands to nothing (or to
 /// an error, if the type is marked with `#[epserde(checked)]`) if the feature
@@ -127,6 +133,24 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
         quote!()
     };
 
+    // With the attribute, the constants of the fields are referred to
+    // directly, so the compiler evaluates at the definition those of field
+    // types not involving parameters; otherwise, a const function defers the
+    // evaluation to that of the constant of the type
+    let chain = if assert {
+        quote! {
+            #(
+                let _ = <#field_types as ::epserde::checked::Checked>::VERIFIED;
+            )*
+        }
+    } else {
+        quote! {
+            #(
+                ::epserde::checked::__verify::<#field_types>();
+            )*
+        }
+    };
+
     // Errors at the definition for types without parameters
     let early_check = if assert && input.generics.params.is_empty() {
         quote! {
@@ -143,9 +167,7 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
             #(#bounds,)*
         {
             const VERIFIED: () = {
-                #(
-                    let _ = <#field_types as ::epserde::checked::Checked>::VERIFIED;
-                )*
+                #chain
                 #padding_check
             };
         }

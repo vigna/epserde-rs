@@ -1021,8 +1021,10 @@ impl<'a> DeserInner for S<'a> {
         proof
     }
 
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        unimplemented!();
+    unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+        // There is no type with an owned inner field to return
+        let name = core::any::type_name::<Self>();
+        Err(deser::Error::FullCopyUnsupported(name))
     }
 
     unsafe fn _deser_eps_inner<'c>(
@@ -1034,7 +1036,8 @@ impl<'a> DeserInner for S<'a> {
 
 // SAFETY: serialization writes a slice of bytes, and ε-copy deserialization
 // references a slice of bytes, which accepts every bit pattern; full-copy
-// deserialization panics. The constant evaluates the one of the field type.
+// deserialization returns an error. The constant evaluates the one of the
+// field type.
 unsafe impl Checked for S<'_> {
     const VERIFIED: () = <&[u8] as Checked>::VERIFIED;
 }
@@ -1047,17 +1050,20 @@ v.store_checked(&file)?;
 let b = std::fs::read(&file)?;
 let w = <S>::deserialize_eps_checked(&b)?;
 assert_eq!(v.0, w.0);
+// Full-copy deserialization is not supported
+assert!(<S>::deserialize_full_checked(&mut b.as_slice()).is_err());
 #     Ok(())
 # }
 ```
 
 The code above follows closely the derive-generated implementation you could
 obtain if the inner type was `Vec<u8>`, just replacing the inner type where
-necessary, and keeping full-copy deserialization unimplemented, as there is no
-type with an owned inner field to return. Implementing by hand the unsafe
+necessary, and returning an error on full-copy deserialization, as there is
+no type with an owned inner field to return. Implementing by hand the unsafe
 marker trait [`Checked`] makes the checked methods available: this is possible
 because the code is sound on every input, as it only references a slice of
-bytes.
+bytes, and returns an error, rather than panicking, when it cannot
+deserialize.
 
 ## More Examples
 
@@ -1649,7 +1655,7 @@ reports an error depends on how the verification is requested:
 | Request | Error reported | Verified |
 |---------|----------------|----------|
 | calling a checked method | at the call (`cargo build`) | everything |
-| `#[epserde(checked)]` | at the offending field (also `cargo check`) | what does not depend on type or const parameters; padding, if there are no parameters |
+| `#[epserde(checked)]` | at the offending field (also `cargo check`) | what does not depend on type or const parameters, including the padding of the types of the fields; the padding of the type itself, if it has no parameters |
 | [`assert_checked!`] | at the macro (also `cargo check`) | everything |
 
 In particular, the absence of padding in a zero-copy structure with type or

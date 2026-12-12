@@ -117,7 +117,13 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   types. The absence of padding is asserted by `Checked::VERIFIED`, which
   chains the fields' constants and is evaluated by the checked methods, so
   padding in a generic instantiation is reported by `cargo build`, not
-  `cargo check`
+  `cargo check`. rustc evaluates eagerly (even in `cargo check`) any constant
+  of a concrete type named in a compiled body, so automatic impls chain
+  fields through the generic const fn `checked::__verify::<F>()`, which
+  defers evaluation (otherwise any type containing a padded zero-copy struct
+  would fail to compile); with the attribute, fields are chained directly, so
+  padding in field types not involving parameters is reported at the
+  definition also for generic types
 
 Every feature must compile in isolation with `--no-default-features`.
 

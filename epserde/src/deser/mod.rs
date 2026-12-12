@@ -142,6 +142,10 @@ pub enum Error {
     /// error.
     #[error("Invalid UTF-8 string: {0}")]
     InvalidUtf8(#[source] core::str::Utf8Error),
+    /// The type does not support full-copy deserialization (e.g., because it
+    /// contains references, so there is no owned value to return).
+    #[error("The type {0} does not support full-copy deserialization")]
+    FullCopyUnsupported(&'static str),
     /// The type hash is wrong. Probably the user is trying to deserialize a
     /// file with the wrong type.
     #[error(

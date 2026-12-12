@@ -12,8 +12,8 @@
 //! field to return. The trait implementations must be written by hand, as the
 //! derive code does not at this time handle lifetimes. They follow closely the
 //! derive-generated code one would obtain if the inner type was `Vec<u8>`, just
-//! replacing the inner type where necessary, and keeping full-copy
-//! deserialization unimplemented. Implementing the marker trait [`Checked`]
+//! replacing the inner type where necessary, and returning an error on
+//! full-copy deserialization. Implementing the marker trait [`Checked`]
 //! by hand makes the safe (checked) methods available.
 //!
 //! [`Checked`]: epserde::checked::Checked
@@ -64,8 +64,9 @@ impl DeserInner for S<'_> {
     }
 
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        // There is no type with an owned inner field to return.
-        unimplemented!();
+        // There is no type with an owned inner field to return
+        let name = core::any::type_name::<Self>();
+        Err(deser::Error::FullCopyUnsupported(name))
     }
 
     unsafe fn _deser_eps_inner<'c>(
@@ -77,7 +78,8 @@ impl DeserInner for S<'_> {
 
 // SAFETY: serialization writes a slice of bytes, and ε-copy deserialization
 // references a slice of bytes, which accepts every bit pattern; full-copy
-// deserialization panics. The constant evaluates the one of the field type.
+// deserialization returns an error. The constant evaluates the one of the
+// field type.
 unsafe impl Checked for S<'_> {
     const VERIFIED: () = <&[u8] as Checked>::VERIFIED;
 }
@@ -114,6 +116,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     println!("Value: {:x?}", eps);
     assert_eq!(eps.0, v.0);
+
+    // Full-copy deserialization returns an error
+    let err = <S>::deserialize_full_checked(&mut cursor.as_bytes()).err();
+    println!("Full-copy deserialization: {}", err.ok_or("no error")?);
 
     #[cfg(not(feature = "schema"))]
     println!("\nPlease compile with the \"schema\" feature to see the schema output");

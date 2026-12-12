@@ -66,6 +66,15 @@ unsafe impl<T: ?Sized> Checked for PhantomData<T> {
 }
 unsafe impl<T: ?Sized> CheckedZeroCopy for PhantomData<T> {}
 
+// Deprecated, but still zero-sized and serialized as nothing, as PhantomData
+
+#[allow(deprecated)]
+unsafe impl<T> Checked for crate::PhantomDeserData<T> {
+    const VERIFIED: () = ();
+}
+#[allow(deprecated)]
+unsafe impl<T> CheckedZeroCopy for crate::PhantomDeserData<T> {}
+
 macro_rules! impl_checked {
     ($($ty:ty),*) => {$(
         unsafe impl Checked for $ty {

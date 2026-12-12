@@ -21,7 +21,8 @@
 
 - `ReadWithPos` has a new provided method `is_checked`, and `deser::Error`
   has new variants `InvalidValue` and `InvalidUtf8`, reported by checked
-  deserialization.
+  deserialization, and `FullCopyUnsupported`, which hand-written code can
+  return for types that cannot be full-copy deserialized.
 
 ## [0.13.2] - 2026-10-12
 

@@ -556,3 +556,61 @@ fn test_files() -> Result<()> {
     std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
+
+// Types containing a structure with padding must compile (their Checked
+// implementations must not evaluate the padding assertion eagerly) and work
+// with the unchecked methods
+
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+struct Padded {
+    a: u8,
+    b: u32,
+}
+
+#[derive(Epserde, Debug, PartialEq)]
+struct DeepWithPadded {
+    v: Vec<Padded>,
+}
+
+#[derive(Epserde, Debug, PartialEq)]
+struct GenericWithPadded<T> {
+    v: Vec<Padded>,
+    t: T,
+}
+
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+struct ZeroCopyWithPadded {
+    p: Padded,
+    x: u64,
+}
+
+#[test]
+fn test_padded_fields_unchecked() -> Result<()> {
+    let p = Padded { a: 1, b: 2 };
+
+    let d = DeepWithPadded { v: vec![p, p] };
+    let mut cursor = <AlignedCursor>::new();
+    unsafe { d.serialize(&mut cursor)? };
+    let e = unsafe { <DeepWithPadded>::deserialize_eps(cursor.as_bytes())? };
+    assert_eq!(e.v, d.v.as_slice());
+
+    let g = GenericWithPadded {
+        v: vec![p],
+        t: 3_u32,
+    };
+    let mut cursor = <AlignedCursor>::new();
+    unsafe { g.serialize(&mut cursor)? };
+    let f = unsafe { <GenericWithPadded<u32>>::deserialize_full(&mut cursor.as_bytes())? };
+    assert_eq!(f, g);
+
+    let z = [ZeroCopyWithPadded { p, x: 4 }];
+    let mut cursor = <AlignedCursor>::new();
+    unsafe { z.serialize(&mut cursor)? };
+    let e = unsafe { <[ZeroCopyWithPadded; 1]>::deserialize_eps(cursor.as_bytes())? };
+    assert_eq!(*e, z);
+    Ok(())
+}
