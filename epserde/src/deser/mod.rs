@@ -528,7 +528,10 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 ///
 /// # Safety
 ///
-/// All deserialization methods are unsafe.
+/// All deserialization methods are unsafe. Types implementing [`Checked`]
+/// can be deserialized safely using the methods of [`CheckedDeserialize`]
+/// (feature `checked`), which validate the deserialized values and address
+/// the first two issues below.
 ///
 /// - No validation is performed on deserialized values, whether the
 ///   deserialization is full-copy or ε-copy. Types with a validity invariant
@@ -543,20 +546,23 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 ///   unknown values.
 ///
 /// - The code assumes that the [`read_exact`] method of the backend does not
-///   read the buffer. If the method reads the buffer, it will cause undefined
-///   behavior. This is a general issue with Rust as the I/O traits were written
-///   before [`MaybeUninit`] was stabilized.
+///   read the buffer, which might be uninitialized. If the method reads the
+///   buffer, it will cause undefined behavior. This is a general issue with
+///   Rust as the I/O traits were written before [`MaybeUninit`] was
+///   stabilized: the documentation of [`Read::read`] does not allow passing
+///   an uninitialized buffer, even if in practice the readers of the
+///   standard library do not read it.
 ///
 /// - Malicious [`TypeHash`]/[`AlignHash`] implementations may lead to reading
-///   incompatible structures using the same code, or cause undefined behavior
-///   by loading data with an incorrect alignment. A wrong [`PadTo`]
-///   implementation similarly desynchronizes the stream with respect to
-///   serialization, causing wrong values or errors.
+///   incompatible structures using the same code. Insufficient alignment is
+///   always detected, as explained in the [alignment section](#alignment). A
+///   wrong [`PadTo`] implementation similarly desynchronizes the stream with
+///   respect to serialization, causing wrong values or errors.
 ///
-/// - Memory-mapped files might be modified externally.
-///
-/// The first problem can be solved by traits like [`FromBytes`]. The second
-/// issue is a non-problem with the standard library.
+/// - Memory-mapped files might be modified externally. For this reason,
+///   memory mapping a file is unsafe also with [`CheckedDeserialize`], but
+///   the only safety requirement is that the file is not modified while it is
+///   mapped.
 ///
 /// The last two issues are more an issue of security than undefined behavior,
 /// but that is in the eye of the beholder.
@@ -567,7 +573,9 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// [`Deserialize::read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap
 /// [`Deserialize::load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap
 /// [`read_exact`]: ReadNoStd::read_exact
-/// [`FromBytes`]: https://docs.rs/zerocopy/latest/zerocopy/trait.FromBytes.html
+/// [`Read::read`]: https://doc.rust-lang.org/std/io/trait.Read.html#tymethod.read
+/// [`Checked`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checked.html
+/// [`CheckedDeserialize`]: https://docs.rs/epserde/latest/epserde/checked/trait.CheckedDeserialize.html
 /// [`Deserialize::load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full
 /// [`Deserialize::load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem
 /// [`Deserialize::mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap

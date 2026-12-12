@@ -103,7 +103,9 @@ pub enum Error {
 ///
 /// If you are concerned about this issue, you must organize your structures so
 /// that they do not contain any padding (e.g., by creating explicit padding
-/// bytes). Traits like [`FromBytes`] can provide this guarantee.
+/// bytes). Traits like [`IntoBytes`] can provide this guarantee. Types
+/// implementing [`Checked`], which contain no padding, can be serialized
+/// safely using the methods of [`CheckedSerialize`] (feature `checked`).
 ///
 /// For example, this code reads a portion of the stack:
 ///
@@ -126,7 +128,9 @@ pub enum Error {
 /// }
 /// ```
 ///
-/// [`FromBytes`]: https://docs.rs/zerocopy/latest/zerocopy/trait.FromBytes.html
+/// [`IntoBytes`]: https://docs.rs/zerocopy/latest/zerocopy/trait.IntoBytes.html
+/// [`Checked`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checked.html
+/// [`CheckedSerialize`]: https://docs.rs/epserde/latest/epserde/checked/trait.CheckedSerialize.html
 /// [`Serialize::store`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store
 pub trait Serialize {
     /// Serializes the type using the given backend, returning the number of

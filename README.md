@@ -46,6 +46,31 @@ references to the deserialized instance it contains. Moreover, a [`MemCase`] can
 also contain an owned instance, making it possible to use the same code for both
 owned and, say, memory-mapped instances.
 
+## Checked and unchecked methods
+
+ε-serde provides two families of serialization and deserialization methods,
+which use the same format:
+
+- the _checked_ methods of [`CheckedSerialize`] and [`CheckedDeserialize`]
+  (feature `checked`) are safe: whatever the input, deserialization yields a
+  valid value or an error. They are available for types satisfying a few
+  restrictions: zero-copy types must accept every bit pattern and contain no
+  padding, properties certified by the [`FromBytes`] and [`IntoBytes`] traits
+  of [zerocopy]. Values with a validity invariant, such as `bool`, `char`, and
+  nonzero integers, are checked in constant time when they are deserialized by
+  value (e.g., as fields of deep-copy types), but they cannot be part of
+  zero-copy data (e.g., they cannot be the elements of a vector). Strings are
+  checked to be valid UTF-8;
+
+- the _unchecked_ methods of [`Serialize`] and [`Deserialize`] are available for
+  all types, but they are `unsafe`, as they perform no validation: they must be
+  used only on data coming from a correct serialization.
+
+Memory mapping a file is `unsafe` also with the checked methods, as the file
+might be modified while it is mapped, but that is the only safety requirement.
+See the [example](#example-checked-serialization-and-deserialization) and the
+[specification](#checked-serialization-and-deserialization) for the details.
+
 ## Who
 
 Tommaso Fontana, while working at INRIA under the supervision of Stefano
@@ -92,9 +117,12 @@ These are the main limitations you should be aware of before choosing to use
   get a field of type `&[T]` after deserialization, so you must write your code
   in a way that works for both types (e.g., by using `AsRef<[T]>`).
 
-- No validation or padding cleaning is performed on (de)serialized instances. If
-  you plan to serialize data and distribute it, you must take care of these
-  issues.
+- Safe serialization and deserialization through the [checked
+  methods](#checked-and-unchecked-methods) require types satisfying some
+  restrictions: in particular, zero-copy types must accept every bit pattern and
+  contain no padding. The unchecked methods, available for all types, are
+  `unsafe`, as they perform no validation and do not clean padding: if you use
+  them to serialize data and distribute it, you must take care of these issues.
 
 - The serialized format is endianness-dependent.
 
@@ -563,6 +591,76 @@ assert!(unsafe { <Enum>::load_full(&file) }.is_err());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+## Example: Checked serialization and deserialization
+
+With the `checked` feature, types marked with `#[epserde(checked)]` can be
+serialized and deserialized using safe methods. A zero-copy type must also
+implement the [`FromBytes`] and [`IntoBytes`] traits of [zerocopy], which
+certify that every bit pattern is valid and that there is no padding; the
+attribute `#[zerocopy(crate = "epserde::checked::zerocopy")]` makes it possible
+to use the [zerocopy] derive macros re-exported by ε-serde:
+
+```rust
+# #[cfg(feature = "checked")]
+# fn main() -> Result<(), Box<dyn std::error::Error>> {
+use epserde::checked::zerocopy::{FromBytes, IntoBytes};
+use epserde::prelude::*;
+
+#[derive(Epserde, FromBytes, IntoBytes, Debug, PartialEq, Clone, Copy)]
+#[zerocopy(crate = "epserde::checked::zerocopy")]
+#[repr(C)]
+#[epserde(zero_copy, checked)]
+struct Point {
+    x: u32,
+    y: u32,
+}
+
+#[derive(Epserde, Debug, PartialEq)]
+#[epserde(checked)]
+struct Shape<P> {
+    points: P,
+    name: String,
+    closed: bool,
+}
+
+let s = Shape {
+    points: vec![Point { x: 0, y: 0 }, Point { x: 1, y: 2 }],
+    name: "segment".to_string(),
+    closed: false,
+};
+
+// Serialize it: no unsafe code is needed
+let mut file = std::env::temp_dir();
+file.push("serialized_checked");
+s.store_checked(&file)?;
+
+// Load it in memory and ε-copy deserialize it: points is a &[Point]
+let m = <Shape<Vec<Point>>>::load_mem_checked(&file)?;
+let t = m.uncase();
+assert_eq!(t.points, s.points.as_slice());
+assert_eq!(t.name, s.name);
+
+// This is a traditional deserialization instead
+let u = <Shape<Vec<Point>>>::load_full_checked(&file)?;
+assert_eq!(u, s);
+
+// Corrupting the last byte, which is the bool field, yields an error
+let mut b = std::fs::read(&file)?;
+*b.last_mut().unwrap() = 2;
+assert!(<Shape<Vec<Point>>>::deserialize_full_checked(&mut b.as_slice()).is_err());
+# Ok(())
+# }
+# #[cfg(not(feature = "checked"))]
+# fn main() {}
+```
+
+The `bool` field is checked in constant time, and the `String` field is
+checked to be valid UTF-8. A `Shape<Vec<bool>>`, instead, cannot be used with
+the checked methods, as its vector would be ε-copy deserialized as a slice
+referencing the serialized data, which might contain invalid values: you will
+get a compilation error. Data serialized with the checked methods can be
+deserialized with the unchecked ones, and vice versa.
+
 ## Example: (Structures containing references to) slices
 
 For convenience, ε-serde can serialize references to slices, and will
@@ -1024,6 +1122,10 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
 - `schema`: used only by the examples to print the [schema] of the serialized
   data.
 
+- `checked`: the safe [checked methods](#checked-and-unchecked-methods) for
+  types implementing [`Checked`]; it depends on the [zerocopy] crate, which is
+  re-exported as `epserde::checked::zerocopy`.
+
 ## MemDbg / MemSize
 
 All ε-serde structures implement the [`MemDbg`] and [`MemSize`] traits if the
@@ -1441,13 +1543,51 @@ the deserializing type: for example, if you serialized a `Vec<T>`, you can
 deserialize it fully as a `Box<[T]>`, or an `Rc<Box<[T]>>`, or ε-copy
 deserialize it as an `Arc<&[T]>`.
 
+### Checked serialization and deserialization
+
+The checked methods of [`CheckedSerialize`] and [`CheckedDeserialize`] are
+available for types implementing the marker trait [`Checked`], which the
+procedural macro [`Epserde`] implements for types marked with
+`#[epserde(checked)]` whose fields have types implementing [`Checked`]. For
+standard types:
+
+- primitive numeric types, `()`, `RangeFull`, `PhantomData<T>`, and arrays and
+  tuples of such types accept every bit pattern and have no padding, so they
+  implement both [`Checked`] and [`CheckedZeroCopy`]; a user-defined zero-copy
+  type implements both traits if it is marked with `#[epserde(checked)]` and
+  implements the [`FromBytes`] and [`IntoBytes`] traits of [zerocopy];
+
+- `bool`, `char`, and nonzero integers implement [`Checked`], but not
+  [`CheckedZeroCopy`]: they are checked in constant time when they are
+  deserialized by value;
+
+- `Vec<T>`, `Box<[T]>`, `[T; N]`, and `&[T]` implement [`Checked`] if `T`
+  implements [`CheckedZeroCopy`] (when `T` is zero-copy) or [`Checked`] (when
+  `T` is deep-copy), so, for example, `Vec<bool>` does not implement
+  [`Checked`], but `Vec<Option<bool>>` does;
+
+- [`String`], `Box<str>`, and `&str` implement [`Checked`]: strings are checked
+  to be valid UTF-8 in linear time;
+
+- `Option<T>`, `Result<T, E>`, `Bound<T>`, `ControlFlow<B, C>`, ranges, and the
+  wrappers `Box<T>`, `Rc<T>`, and `Arc<T>` implement [`Checked`] if their type
+  parameters do.
+
+Checked deserialization validates the values above and the tags of enums, and
+it never passes uninitialized memory to [`read_exact`]. The type and alignment
+hashes are checked as usual, but the soundness of checked deserialization does
+not depend on them. All checked methods are safe, except for
+[`CheckedDeserialize::mmap_checked`], whose only safety requirement is that the
+file is not modified while it is mapped.
+
 ## Derived and hand-made implementations
 
 We strongly suggest using the procedural macro [`Epserde`] to make your own
 types serializable and deserializable. Just invoking the macro on your structure
 will make it fully functional with ε-serde. The attribute `#[epserde(zero_copy)]`
 can be used to make a structure zero-copy, albeit it must satisfy [a few
-prerequisites].
+prerequisites]. The attribute `#[epserde(checked)]` makes a type usable with the
+[checked methods](#checked-and-unchecked-methods).
 
 The macro provides also an `#[epserde(bound(ser = ..., deser = ...))]` attribute,
 which can be used to add trait bounds to the generated code (see the example
@@ -1537,3 +1677,11 @@ European Union nor the Italian MUR can be held responsible for them.
 [`CopyType::Copy`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html#associatedtype.Copy
 [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
 [this example]: #example-advanced-structures-containing-references
+[`Checked`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checked.html
+[`CheckedZeroCopy`]: https://docs.rs/epserde/latest/epserde/checked/trait.CheckedZeroCopy.html
+[`CheckedSerialize`]: https://docs.rs/epserde/latest/epserde/checked/trait.CheckedSerialize.html
+[`CheckedDeserialize`]: https://docs.rs/epserde/latest/epserde/checked/trait.CheckedDeserialize.html
+[`CheckedDeserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/checked/trait.CheckedDeserialize.html#tymethod.mmap_checked
+[`FromBytes`]: https://docs.rs/zerocopy/latest/zerocopy/trait.FromBytes.html
+[`IntoBytes`]: https://docs.rs/zerocopy/latest/zerocopy/trait.IntoBytes.html
+[zerocopy]: https://crates.io/crates/zerocopy
