@@ -29,13 +29,12 @@ thiserror = { version = "2.0.16", default-features = false }
 sealed = "0.6.0"
 aliasable = "0.1.3"
 maybe-dangling = "0.1.2"
-zerocopy = { version = "0.8", default-features = false, features = ["derive"], optional = true }
 
 [dev-dependencies]
 trybuild = "1.0.111"
 
 [features]
-default = ["std", "mmap", "derive"]
+default = ["std", "mmap", "derive", "checked"]
 # Procedural macros
 derive = ["epserde-derive"]
 # Standard library support; without it, the crate is no_std (with alloc).
@@ -49,4 +48,66 @@ mem_dbg = ["dep:mem_dbg", "std"]
 schema = []
 # Safe (checked) serialization and deserialization of types satisfying
 # stricter requirements (see the checked module)
-checked = ["dep:zerocopy"]
+checked = []
+
+# The examples use the safe (checked) methods
+
+[[example]]
+name = "array"
+required-features = ["derive", "checked"]
+
+[[example]]
+name = "array_inner"
+required-features = ["derive", "checked"]
+
+[[example]]
+name = "enum"
+required-features = ["derive", "checked"]
+
+[[example]]
+name = "internal_param_deep"
+required-features = ["derive", "checked"]
+
+[[example]]
+name = "internal_param_zero"
+required-features = ["derive", "checked"]
+
+[[example]]
+name = "iter"
+required-features = ["derive", "checked"]
+
+[[example]]
+name = "nested"
+required-features = ["derive", "checked"]
+
+[[example]]
+name = "nested_file"
+required-features = ["derive", "checked"]
+
+[[example]]
+name = "newtype_zero_copy"
+required-features = ["derive", "checked"]
+
+[[example]]
+name = "onetuple_zero_copy"
+required-features = ["derive", "checked"]
+
+[[example]]
+name = "opt_vec"
+required-features = ["derive", "checked"]
+
+[[example]]
+name = "slice"
+required-features = ["derive", "checked"]
+
+[[example]]
+name = "struct_with_ref"
+required-features = ["derive", "checked"]
+
+[[example]]
+name = "vec_str"
+required-features = ["derive", "checked"]
+
+[[example]]
+name = "vec_struct"
+required-features = ["derive", "checked"]

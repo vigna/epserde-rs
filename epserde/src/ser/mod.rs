@@ -29,6 +29,9 @@ pub use write::*;
 #[cfg(feature = "std")]
 use std::{io::BufWriter, path::Path};
 
+#[cfg(feature = "checked")]
+use crate::checked::Checked;
+
 /// The result type for serialization, using the serialization [`Error`].
 pub type Result<T> = core::result::Result<T, Error>;
 
@@ -95,9 +98,14 @@ pub enum Error {
 /// It provides a convenience method [`Serialize::store`] that serializes the
 /// type to a file.
 ///
+/// With the feature `checked`, types implementing [`Checked`] have safe
+/// counterparts of the serialization methods, [`serialize_checked`] and
+/// [`store_checked`]: see the [`checked`] module.
+///
 /// # Safety
 ///
-/// All serialization methods are unsafe as they write padding bytes.
+/// All serialization methods except for the checked ones are unsafe as they
+/// write padding bytes.
 /// Serializing such a type and then accessing the padding bytes of the output
 /// will lead to undefined behavior as padding bytes are uninitialized.
 ///
@@ -105,7 +113,7 @@ pub enum Error {
 /// that they do not contain any padding (e.g., by creating explicit padding
 /// bytes). Traits like [`IntoBytes`] can provide this guarantee. Types
 /// implementing [`Checked`], which contain no padding, can be serialized
-/// safely using the methods of [`CheckedSerialize`] (feature `checked`).
+/// safely using the checked methods.
 ///
 /// For example, this code reads a portion of the stack:
 ///
@@ -130,7 +138,9 @@ pub enum Error {
 ///
 /// [`IntoBytes`]: https://docs.rs/zerocopy/latest/zerocopy/trait.IntoBytes.html
 /// [`Checked`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checked.html
-/// [`CheckedSerialize`]: https://docs.rs/epserde/latest/epserde/checked/trait.CheckedSerialize.html
+/// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
+/// [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
+/// [`store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
 /// [`Serialize::store`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store
 pub trait Serialize {
     /// Serializes the type using the given backend, returning the number of
@@ -188,6 +198,59 @@ pub trait Serialize {
         let mut buf_writer = BufWriter::new(file);
         unsafe { self.serialize(&mut buf_writer)? };
         Ok(())
+    }
+
+    /// Safely serializes the type using the given backend, returning the
+    /// number of bytes written.
+    ///
+    /// This is the checked version of [`serialize`]: see the [`checked`]
+    /// module.
+    ///
+    /// [`serialize`]: Self::serialize
+    /// [`checked`]: crate::checked
+    #[cfg(feature = "checked")]
+    fn serialize_checked(&self, backend: &mut impl WriteNoStd) -> Result<usize>
+    where
+        Self: Checked,
+    {
+        const { <Self as Checked>::VERIFIED };
+        // SAFETY: Checked types write only initialized bytes
+        unsafe { self.serialize(backend) }
+    }
+
+    /// Safely serializes the type using the given backend and returns a
+    /// [schema] describing the data that has been written.
+    ///
+    /// This is the checked version of [`serialize_with_schema`]: see the
+    /// [`checked`] module.
+    ///
+    /// [schema]: Schema
+    /// [`serialize_with_schema`]: Self::serialize_with_schema
+    /// [`checked`]: crate::checked
+    #[cfg(feature = "checked")]
+    fn serialize_with_schema_checked(&self, backend: &mut impl WriteNoStd) -> Result<Schema>
+    where
+        Self: Checked,
+    {
+        const { <Self as Checked>::VERIFIED };
+        // SAFETY: Checked types write only initialized bytes
+        unsafe { self.serialize_with_schema(backend) }
+    }
+
+    /// Convenience method to safely serialize to a file.
+    ///
+    /// This is the checked version of [`store`]: see the [`checked`] module.
+    ///
+    /// [`store`]: Self::store
+    /// [`checked`]: crate::checked
+    #[cfg(all(feature = "checked", feature = "std"))]
+    fn store_checked(&self, path: impl AsRef<Path>) -> Result<()>
+    where
+        Self: Checked,
+    {
+        const { <Self as Checked>::VERIFIED };
+        // SAFETY: Checked types write only initialized bytes
+        unsafe { self.store(path) }
     }
 }
 

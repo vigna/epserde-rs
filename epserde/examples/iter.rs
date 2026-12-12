@@ -35,18 +35,18 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     #[cfg(feature = "schema")]
     {
         let i = a.clone().into_iter();
-        let schema = unsafe { SerIter::from(i).serialize_with_schema(&mut cursor)? };
+        let schema = SerIter::from(i).serialize_with_schema_checked(&mut cursor)?;
         println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
         println!();
     }
     #[cfg(not(feature = "schema"))]
     {
         let i = a.clone().into_iter();
-        let _bytes_written = unsafe { SerIter::from(i).serialize(&mut cursor)? };
+        let _bytes_written = SerIter::from(i).serialize_checked(&mut cursor)?;
     }
 
     cursor.set_position(0);
-    let full = unsafe { <Vec<i32>>::deserialize_full(&mut cursor)? };
+    let full = <Vec<i32>>::deserialize_full_checked(&mut cursor)?;
     println!(
         "Full-copy deserialization: returns the deserializing type {}",
         core::any::type_name::<Vec<i32>>(),
@@ -56,7 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!();
 
     cursor.set_position(0);
-    let full = unsafe { <Box<[i32]>>::deserialize_full(&mut cursor)? };
+    let full = <Box<[i32]>>::deserialize_full_checked(&mut cursor)?;
     println!(
         "Full-copy deserialization: returns the deserializing type {}",
         core::any::type_name::<Box<[i32]>>()
@@ -65,7 +65,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!();
 
-    let eps = unsafe { <Vec<i32>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = <Vec<i32>>::deserialize_eps_checked(cursor.as_bytes())?;
     println!(
         "ε-copy deserialization: returns the associated deserialization type {}",
         core::any::type_name::<DeserType<'_, Vec<i32>>>(),
@@ -94,15 +94,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     #[cfg(feature = "schema")]
     {
-        let schema = unsafe { d.serialize_with_schema(&mut cursor)? };
+        let schema = d.serialize_with_schema_checked(&mut cursor)?;
         println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
         println!();
     }
     #[cfg(not(feature = "schema"))]
-    let _bytes_written = unsafe { d.serialize(&mut cursor)? };
+    let _bytes_written = d.serialize_checked(&mut cursor)?;
 
     cursor.set_position(0);
-    let full = unsafe { <Data<Vec<i32>>>::deserialize_full(&mut cursor)? };
+    let full = <Data<Vec<i32>>>::deserialize_full_checked(&mut cursor)?;
     println!(
         "Full-copy deserialization: returns the deserializing type {}",
         core::any::type_name::<Data<Vec<i32>>>(),
@@ -112,7 +112,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!();
 
     cursor.set_position(0);
-    let full = unsafe { <Data<Box<[i32]>>>::deserialize_full(&mut cursor)? };
+    let full = <Data<Box<[i32]>>>::deserialize_full_checked(&mut cursor)?;
     println!(
         "Full-copy deserialization: returns the deserializing type {}",
         core::any::type_name::<Data<Box<[i32]>>>(),
@@ -121,7 +121,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     println!();
 
-    let eps = unsafe { <Data<Vec<i32>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = <Data<Vec<i32>>>::deserialize_eps_checked(cursor.as_bytes())?;
     println!(
         "ε-copy deserialization: returns the associated deserialization type {}",
         core::any::type_name::<DeserType<'_, Data<Vec<i32>>>>(),

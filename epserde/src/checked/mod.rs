@@ -6,16 +6,16 @@
 
 //! Safe serialization and deserialization.
 //!
-//! The methods of [`CheckedSerialize`] and [`CheckedDeserialize`] are safe
-//! counterparts of the methods of [`Serialize`] and [`Deserialize`]: arbitrary
-//! input bytes cannot cause undefined behavior, but at most an error or a
-//! value different from the one that was serialized. They are available for
-//! types implementing the marker trait [`Checked`], which certifies that
+//! The _checked_ methods of [`Serialize`] and [`Deserialize`] (whose names end
+//! with `_checked`) are safe: arbitrary input bytes cannot cause undefined
+//! behavior, but at most an error or a value different from the one that was
+//! serialized. They are available for types implementing the marker trait
+//! [`Checked`], which certifies that
 //!
 //! - every zero-copy type involved accepts every bit pattern and has no
 //!   padding (see [`CheckedZeroCopy`]), so ε-copy deserialization can safely
 //!   reference the input bytes and serialization writes only initialized
-//!   bytes;
+//!   bytes; the absence of padding is checked at compile time;
 //!
 //! - values whose type has a validity invariant, such as [`bool`], [`char`],
 //!   or the nonzero integer types, are deserialized by value and checked in
@@ -31,47 +31,87 @@
 //! are detected as errors; however, the soundness of checked deserialization
 //! does not depend on the header, but only on the guarantees above.
 //!
-//! Memory mapping a file ([`CheckedDeserialize::mmap_checked`]) is still
-//! unsafe, as the file might be modified while it is mapped; its only safety
-//! requirement is that this does not happen. The other methods loading from
-//! a file copy it into private memory, and are safe.
+//! Memory mapping a file ([`Deserialize::mmap_checked`]) is still unsafe, as
+//! the file might be modified while it is mapped; its only safety requirement
+//! is that this does not happen. The other methods loading from a file copy
+//! it into private memory, and are safe.
 //!
-//! Types that do not satisfy the requirements above can be (de)serialized
-//! using the unsafe methods of [`Serialize`] and [`Deserialize`], which
-//! perform no validation. The two families of methods use the same format, so
-//! data serialized by either can be deserialized by the other.
+//! The other (unchecked) methods of [`Serialize`] and [`Deserialize`] are
+//! available for all types, but they are unsafe, as they perform no
+//! validation. The two families of methods use the same format, so data
+//! serialized by either can be deserialized by the other.
 //!
-//! # Deriving
+//! # Derived types
 //!
-//! The [`Epserde`] derive macro implements [`Checked`] when the type is
-//! marked with `#[epserde(checked)]`, provided that the types of all its
-//! fields implement [`Checked`]. For zero-copy types, it additionally
-//! implements [`CheckedZeroCopy`], and requires the type to implement the
-//! [`FromBytes`] and [`IntoBytes`] traits of the [`zerocopy`] crate, which
-//! verify the absence of invalid bit patterns and of padding. The [`zerocopy`]
-//! crate is re-exported by this module, so that its derive macros can be used
-//! with `#[zerocopy(crate = "epserde::checked::zerocopy")]` without depending
-//! on it directly.
+//! The [`Epserde`] derive macro implements [`Checked`] for every type whose
+//! fields have types implementing [`Checked`]: no annotation is necessary.
+//! For zero-copy structures, the types of the fields must implement
+//! [`CheckedZeroCopy`], in which case the structure implements
+//! [`CheckedZeroCopy`], too, and the size of the structure must be the sum of
+//! the sizes of its fields: since zero-copy types are `repr(C)`, this happens
+//! if and only if the structure has no padding. Zero-copy enums are never
+//! [`Checked`], as their tags have invalid bit patterns and are not
+//! validated: deep-copy enums are [`Checked`] when the types of their fields
+//! are, as their tags are validated.
+//!
+//! The absence of padding is checked at compile time on the concrete types
+//! used with a checked method, so the check works also for generic
+//! structures, but a structure with padding is reported by `cargo build`, and
+//! not by `cargo check`.
+//!
+//! The attribute `#[epserde(checked)]` asserts that a type is [`Checked`]:
+//! if the type of a field does not implement [`Checked`] (or
+//! [`CheckedZeroCopy`], for zero-copy structures), the compiler reports an
+//! error at the definition of the type, pointing at the field. For types
+//! without type or const parameters, the absence of padding is checked at the
+//! definition, too. The attribute is also a way for library authors to
+//! promise that a type will remain [`Checked`]. The macro [`assert_checked!`]
+//! makes the same assertion on given types, such as specific instantiations
+//! of a generic type.
+//!
+//! # Why is my type not checked?
+//!
+//! If a checked method is not available for your type, the compiler error
+//! will name the type that is not [`Checked`] (or [`CheckedZeroCopy`]). The
+//! possible reasons are:
+//!
+//! - a vector, boxed slice, array, tuple, or zero-copy structure contains
+//!   [`bool`], [`char`], or nonzero integers, which have invalid bit patterns
+//!   (store them as integers, or in a deep-copy structure, where they are
+//!   deserialized by value and checked);
+//!
+//! - the type contains a zero-copy enum (make it deep-copy with
+//!   `#[epserde(deep_copy)]`);
+//!
+//! - a zero-copy structure has padding (add explicit padding fields);
+//!
+//! - a type has hand-written (de)serialization code, or comes from a crate
+//!   that does not derive [`Epserde`];
+//!
+//! - the feature `checked` of ε-serde is not enabled.
+//!
+//! The compiler might not show the full chain of types leading to the
+//! offending one: in that case, mark your type with `#[epserde(checked)]`,
+//! and the compiler will point at the offending field; if the type of the
+//! field is one of yours, repeat the process on that type. Alternatively,
+//! use [`assert_checked!`] on the types you are interested in.
 //!
 //! # Examples
 //!
 //! ```rust
 //! # #[cfg(all(feature = "derive", feature = "std"))]
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
-//! use epserde::checked::zerocopy::{FromBytes, IntoBytes};
 //! use epserde::prelude::*;
 //!
-//! #[derive(Epserde, FromBytes, IntoBytes, Debug, PartialEq, Clone, Copy)]
-//! #[zerocopy(crate = "epserde::checked::zerocopy")]
+//! #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 //! #[repr(C)]
-//! #[epserde(zero_copy, checked)]
+//! #[epserde(zero_copy)]
 //! struct Point {
 //!     x: u32,
 //!     y: u32,
 //! }
 //!
 //! #[derive(Epserde, Debug, PartialEq)]
-//! #[epserde(checked)]
 //! struct Shape<P> {
 //!     points: P,
 //!     name: String,
@@ -105,32 +145,20 @@
 //!
 //! [`Serialize`]: crate::ser::Serialize
 //! [`Deserialize`]: crate::deser::Deserialize
+//! [`Deserialize::mmap_checked`]: crate::deser::Deserialize::mmap_checked
 //! [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
-//! [`FromBytes`]: zerocopy::FromBytes
-//! [`IntoBytes`]: zerocopy::IntoBytes
+//! [`assert_checked!`]: crate::assert_checked
 
 mod impls;
 
-pub use zerocopy;
+use crate::traits::{CopySelector, Deep, Zero};
 
-#[cfg(feature = "mmap")]
-use crate::deser::Flags;
-use crate::deser::{
-    self, DeserInner, DeserType, MemCase, ReadNoStd, ReaderWithPos, SliceWithPos, check_header,
-    read_mem_with,
-};
-use crate::ser::{self, SerInner, Serialize, WriteNoStd};
-use crate::traits::{AlignHash, CopySelector, Deep, TypeHash, Zero};
-
-#[cfg(feature = "std")]
-use std::{io::BufReader, path::Path};
-
-/// Marker trait for types supporting safe serialization and deserialization
-/// through [`CheckedSerialize`] and [`CheckedDeserialize`].
+/// Marker trait for types supporting the safe (checked) methods of
+/// [`Serialize`] and [`Deserialize`].
 ///
 /// See the [module documentation] for the guarantees this trait provides.
-/// You should not implement this trait manually, but rather use
-/// `#[epserde(checked)]` with the [`Epserde`] derive macro.
+/// The [`Epserde`] derive macro implements this trait automatically whenever
+/// possible, and you should not implement it manually.
 ///
 /// # Safety
 ///
@@ -143,28 +171,56 @@ use std::{io::BufReader, path::Path};
 ///   mode (see [`ReadWithPos::is_checked`]) is sound for every input, that
 ///   is, it either returns a valid value or an error.
 ///
+/// These guarantees, and those of [`CheckedZeroCopy`] if the type implements
+/// it, may depend on compile-time checks performed by the evaluation of
+/// [`VERIFIED`], which must evaluate the constants of all implementations the
+/// guarantees rely upon: they hold only if the evaluation of [`VERIFIED`]
+/// succeeds. Code relying on this trait must thus evaluate [`VERIFIED`], as
+/// the checked methods do.
+///
 /// [module documentation]: crate::checked
+/// [`Serialize`]: crate::ser::Serialize
+/// [`Deserialize`]: crate::deser::Deserialize
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [`ReadWithPos::is_checked`]: crate::deser::ReadWithPos::is_checked
-pub unsafe trait Checked {}
+/// [`VERIFIED`]: Checked::VERIFIED
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` does not support checked (de)serialization",
+    label = "`{Self}` is not `Checked`",
+    note = "types deriving `Epserde` are `Checked` when the types of all their fields are, except for zero-copy enums; types with hand-written (de)serialization code are not",
+    note = "to find which field is not `Checked`, mark a type containing it with `#[epserde(checked)]`, or use `epserde::assert_checked!` on it",
+    note = "see https://docs.rs/epserde/latest/epserde/checked/ for more information"
+)]
+pub unsafe trait Checked {
+    /// A constant whose evaluation performs the compile-time checks
+    /// certifying the guarantees of this trait, failing if they do not hold.
+    const VERIFIED: ();
+}
 
-/// Marker trait for zero-copy types supporting safe serialization and
-/// deserialization.
+/// Marker trait for zero-copy types that can be referenced in place by
+/// checked methods.
 ///
-/// You should not implement this trait manually, but rather use
-/// `#[epserde(zero_copy, checked)]` with the [`Epserde`] derive macro, which
-/// requires the type to implement [`FromBytes`] and [`IntoBytes`].
+/// The [`Epserde`] derive macro implements this trait automatically for
+/// zero-copy structures whose fields have types implementing this trait, and
+/// you should not implement it manually.
 ///
 /// # Safety
 ///
 /// The type must be zero-copy, every bit pattern of [`size_of::<Self>()`]
 /// bytes must be a valid value of the type, and the type must have no
-/// padding bytes.
+/// padding bytes. As explained in the documentation of [`Checked`], which
+/// the type must implement, too, these guarantees may depend on compile-time
+/// checks performed by the evaluation of [`Checked::VERIFIED`].
 ///
 /// [`size_of::<Self>()`]: core::mem::size_of
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
-/// [`FromBytes`]: zerocopy::FromBytes
-/// [`IntoBytes`]: zerocopy::IntoBytes
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be referenced in place by checked methods",
+    label = "`{Self}` is not `CheckedZeroCopy`",
+    note = "vectors, boxed slices, arrays, tuples, and zero-copy structures are referenced in place, so their elements and fields must accept every bit pattern: `bool`, `char`, and nonzero integers do not",
+    note = "to find which field is not `CheckedZeroCopy`, mark a type containing it with `#[epserde(checked)]`, or use `epserde::assert_checked!` on it",
+    note = "see https://docs.rs/epserde/latest/epserde/checked/ for more information"
+)]
 pub unsafe trait CheckedZeroCopy {}
 
 /// Selects the requirement for the elements of a sequence (vector, boxed
@@ -179,236 +235,291 @@ pub unsafe trait CheckedZeroCopy {}
 /// # Safety
 ///
 /// The implementations for [`Zero`] must satisfy the requirements of
-/// [`CheckedZeroCopy`]; those for [`Deep`] must satisfy the requirements of
-/// [`Checked`].
-pub unsafe trait CheckedElem<C: CopySelector> {}
+/// [`CheckedZeroCopy`].
+pub unsafe trait CheckedElem<C: CopySelector>: Checked {}
 
-unsafe impl<T: CheckedZeroCopy> CheckedElem<Zero> for T {}
+unsafe impl<T: CheckedZeroCopy + Checked> CheckedElem<Zero> for T {}
 
 unsafe impl<T: Checked> CheckedElem<Deep> for T {}
 
-/// Safe serialization of [`Checked`] types.
+/// Asserts at compile time that the given types are [`Checked`].
 ///
-/// The methods of this trait are safe counterparts of those of
-/// [`Serialize`]: since [`Checked`] types contain no padding, serialization
-/// writes only initialized bytes. See the [module documentation]. Types that
-/// do not implement [`Checked`] can be serialized using the unsafe methods of
-/// [`Serialize`].
+/// The assertion is checked by `cargo check`, too, and includes the absence
+/// of padding in zero-copy structures, so it is useful to check specific
+/// instantiations of generic types. If a type is not [`Checked`], the
+/// compiler reports which of the types it contains is the culprit.
 ///
-/// [module documentation]: crate::checked
-pub trait CheckedSerialize: Serialize {
-    /// Serializes the type using the given backend, returning the number of
-    /// bytes written.
-    ///
-    /// See [`Serialize::serialize`].
-    fn serialize_checked(&self, backend: &mut impl WriteNoStd) -> ser::Result<usize>;
-
-    /// Convenience method to serialize to a file.
-    ///
-    /// See [`Serialize::store`].
-    #[cfg(feature = "std")]
-    fn store_checked(&self, path: impl AsRef<Path>) -> ser::Result<()>;
-}
-
-impl<T: SerInner<SerType: TypeHash + AlignHash> + Checked> CheckedSerialize for T {
-    fn serialize_checked(&self, backend: &mut impl WriteNoStd) -> ser::Result<usize> {
-        // SAFETY: Checked types write only initialized bytes
-        unsafe { self.serialize(backend) }
-    }
-
-    #[cfg(feature = "std")]
-    fn store_checked(&self, path: impl AsRef<Path>) -> ser::Result<()> {
-        // SAFETY: Checked types write only initialized bytes
-        unsafe { self.store(path) }
-    }
-}
-
-/// Safe deserialization of [`Checked`] types.
+/// # Examples
 ///
-/// The methods of this trait are safe counterparts of those of
-/// [`Deserialize`]: arbitrary input bytes cause at most an error or a value
-/// different from the one that was serialized. See the [module
-/// documentation]. Types that do not implement [`Checked`] can be
-/// deserialized using the unsafe methods of [`Deserialize`], which perform no
-/// validation.
+/// ```
+/// # #[cfg(feature = "derive")]
+/// # {
+/// use epserde::prelude::*;
 ///
-/// [`Deserialize`]: crate::deser::Deserialize
-/// [module documentation]: crate::checked
-pub trait CheckedDeserialize: crate::deser::Deserialize {
-    /// Fully deserializes a structure of this type from the given backend.
-    ///
-    /// See [`Deserialize::deserialize_full`].
-    ///
-    /// [`Deserialize::deserialize_full`]: crate::deser::Deserialize::deserialize_full
-    fn deserialize_full_checked(backend: &mut impl ReadNoStd) -> deser::Result<Self>;
-
-    /// ε-copy deserializes a structure of this type from the given backend.
-    ///
-    /// The backend must be suitably aligned: see the [alignment section] of
-    /// the documentation of [`Deserialize`]. Insufficient alignment is
-    /// reported as an error.
-    ///
-    /// See [`Deserialize::deserialize_eps`].
-    ///
-    /// [alignment section]: crate::deser::Deserialize#alignment
-    /// [`Deserialize`]: crate::deser::Deserialize
-    /// [`Deserialize::deserialize_eps`]: crate::deser::Deserialize::deserialize_eps
-    fn deserialize_eps_checked(backend: &'_ [u8]) -> deser::Result<DeserType<'_, Self>>;
-
-    /// Convenience method to fully deserialize from a file.
-    ///
-    /// See [`Deserialize::load_full`].
-    ///
-    /// [`Deserialize::load_full`]: crate::deser::Deserialize::load_full
-    #[cfg(feature = "std")]
-    fn load_full_checked(path: impl AsRef<Path>) -> anyhow::Result<Self>;
-
-    /// Reads data from a reader into heap-allocated memory and ε-copy
-    /// deserializes a data structure from it, returning a [`MemCase`]
-    /// containing the data structure and the memory.
-    ///
-    /// See [`Deserialize::read_mem`].
-    ///
-    /// [`Deserialize::read_mem`]: crate::deser::Deserialize::read_mem
-    fn read_mem_checked(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>>;
-
-    /// Loads a file into heap-allocated memory and ε-copy deserializes a data
-    /// structure from it, returning a [`MemCase`] containing the data
-    /// structure and the memory.
-    ///
-    /// See [`Deserialize::load_mem`].
-    ///
-    /// [`Deserialize::load_mem`]: crate::deser::Deserialize::load_mem
-    #[cfg(feature = "std")]
-    fn load_mem_checked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>>;
-
-    /// Reads data from a reader into `mmap()`-allocated memory and ε-copy
-    /// deserializes a data structure from it, returning a [`MemCase`]
-    /// containing the data structure and the memory.
-    ///
-    /// See [`Deserialize::read_mmap`].
-    ///
-    /// [`Deserialize::read_mmap`]: crate::deser::Deserialize::read_mmap
-    #[cfg(feature = "mmap")]
-    fn read_mmap_checked(
-        read: impl ReadNoStd,
-        size: usize,
-        flags: Flags,
-    ) -> anyhow::Result<MemCase<Self>>;
-
-    /// Loads a file into `mmap()`-allocated memory and ε-copy deserializes a
-    /// data structure from it, returning a [`MemCase`] containing the data
-    /// structure and the memory.
-    ///
-    /// See [`Deserialize::load_mmap`].
-    ///
-    /// [`Deserialize::load_mmap`]: crate::deser::Deserialize::load_mmap
-    #[cfg(all(feature = "mmap", feature = "std"))]
-    fn load_mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>>;
-
-    /// Memory maps a file and ε-copy deserializes a data structure from it,
-    /// returning a [`MemCase`] containing the data structure and the memory
-    /// mapping.
-    ///
-    /// See [`Deserialize::mmap`].
-    ///
-    /// # Safety
-    ///
-    /// This is the only requirement: the content of the file is checked as
-    /// in [`deserialize_eps_checked`], but the file must not be modified or
-    /// truncated (by this or any other process) for as long as the returned
-    /// [`MemCase`] exists, as the deserialized structure references the
-    /// mapped memory (see [mmap's `with_file`'s documentation]). If this
-    /// cannot be guaranteed, use [`load_mmap_checked`] or
-    /// [`load_mem_checked`], which copy the file into private memory.
-    ///
-    /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
-    /// [`load_mmap_checked`]: Self::load_mmap_checked
-    /// [`load_mem_checked`]: Self::load_mem_checked
-    ///
-    /// [`Deserialize::mmap`]: crate::deser::Deserialize::mmap
-    /// [mmap's `with_file`'s documentation]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapOptions.html#method.with_file
-    #[cfg(all(feature = "mmap", feature = "std"))]
-    unsafe fn mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>>;
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy)]
+/// struct Counters<const N: usize> {
+///     absolute: u32,
+///     relative: [u32; N],
+/// }
+///
+/// epserde::assert_checked!(Counters<4>, Vec<Counters<8>>, Option<String>);
+/// # }
+/// ```
+#[macro_export]
+macro_rules! assert_checked {
+    ($($ty:ty),+ $(,)?) => {
+        $(
+            const _: () = <$ty as $crate::checked::Checked>::VERIFIED;
+        )+
+    };
 }
 
-impl<T: SerInner<SerType: TypeHash + AlignHash> + DeserInner + Checked> CheckedDeserialize for T {
-    fn deserialize_full_checked(backend: &mut impl ReadNoStd) -> deser::Result<Self> {
-        let mut backend = ReaderWithPos::new_checked(backend);
-        check_header::<Self>(&mut backend)?;
-        // SAFETY: Self is Checked and the backend is in checked mode
-        unsafe { Self::_deser_full_inner(&mut backend) }
-    }
-
-    fn deserialize_eps_checked(backend: &'_ [u8]) -> deser::Result<DeserType<'_, Self>> {
-        let mut backend = SliceWithPos::new_checked(backend);
-        check_header::<Self>(&mut backend)?;
-        // SAFETY: Self is Checked and the backend is in checked mode
-        unsafe { Self::_deser_eps_inner(&mut backend) }
-    }
-
-    #[cfg(feature = "std")]
-    fn load_full_checked(path: impl AsRef<Path>) -> anyhow::Result<Self> {
-        let file = std::fs::File::open(path).map_err(deser::Error::FileOpenError)?;
-        let mut buf_reader = BufReader::new(file);
-        Self::deserialize_full_checked(&mut buf_reader).map_err(|e| e.into())
-    }
-
-    fn read_mem_checked(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
-        // SAFETY: the memory is zeroed before being passed to the reader, and
-        // checked deserialization is sound on every input
-        unsafe { read_mem_with(read, size, true, |mem| Self::deserialize_eps_checked(mem)) }
-    }
-
-    #[cfg(feature = "std")]
-    fn load_mem_checked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
-        let (file, file_len) = open_with_len(path)?;
-        Self::read_mem_checked(file, file_len)
-    }
-
-    #[cfg(feature = "mmap")]
-    fn read_mmap_checked(
-        read: impl ReadNoStd,
-        size: usize,
-        flags: Flags,
-    ) -> anyhow::Result<MemCase<Self>> {
-        // SAFETY: anonymous memory mappings are zero-initialized, and checked
-        // deserialization is sound on every input
-        unsafe {
-            crate::deser::read_mmap_with(read, size, flags, |mem| {
-                Self::deserialize_eps_checked(mem)
-            })
-        }
-    }
-
-    #[cfg(all(feature = "mmap", feature = "std"))]
-    fn load_mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
-        let (file, file_len) = open_with_len(path)?;
-        Self::read_mmap_checked(file, file_len, flags)
-    }
-
-    #[cfg(all(feature = "mmap", feature = "std"))]
-    unsafe fn mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
-        // SAFETY: checked deserialization is sound on every input, and the
-        // caller guarantees that the file is not modified or truncated while
-        // mapped
-        unsafe { crate::deser::mmap_with(path, flags, |mem| Self::deserialize_eps_checked(mem)) }
-    }
-}
-
-/// Opens a file, returning it with its length, and checking that the length
-/// fits the current architecture.
-#[cfg(feature = "std")]
-fn open_with_len(path: impl AsRef<Path>) -> anyhow::Result<(std::fs::File, usize)> {
-    let file_len = path
-        .as_ref()
-        .metadata()
-        .map_err(deser::Error::FileOpenError)?
-        .len();
-    anyhow::ensure!(
-        file_len <= isize::MAX as u64,
-        "File too large for the current architecture (longer than isize::MAX)"
-    );
-    let file = std::fs::File::open(path).map_err(deser::Error::FileOpenError)?;
-    Ok((file, file_len as usize))
-}
+/// Compile-time checks.
+///
+/// Some checks are performed at compile time, after monomorphization, so
+/// they cannot be tested with trybuild, which runs `cargo check`; the
+/// `compile_fail` doctests below run a full compilation instead. Since stable
+/// rustdoc does not check error codes, every `compile_fail` doctest is paired
+/// with a compiling twin that differs only in the property being tested.
+///
+/// A non-generic structure with padding marked with `#[epserde(checked)]` is
+/// rejected at the definition:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy, checked)]
+/// struct NoPadding { a: u32, b: u32 }
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy, checked)]
+/// struct Padding { a: u8, b: u32 }
+/// ```
+///
+/// Trailing padding introduced by alignment is rejected, too:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C, align(4))]
+/// #[epserde(zero_copy, checked)]
+/// struct Aligned { a: u32 }
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C, align(8))]
+/// #[epserde(zero_copy, checked)]
+/// struct OverAligned { a: u32 }
+/// ```
+///
+/// An instantiation with padding of a generic structure is rejected when it
+/// is serialized, also through a deep-copy structure and a vector:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy, checked)]
+/// struct Pair<A: ZeroCopy, B: ZeroCopy> { a: A, b: B }
+///
+/// #[derive(Epserde)]
+/// #[epserde(checked)]
+/// struct Holder<P> { p: P }
+///
+/// let h = Holder { p: vec![Pair { a: 1_u32, b: 2_u32 }] };
+/// let _ = h.serialize_checked(&mut <AlignedCursor>::new());
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy, checked)]
+/// struct Pair<A: ZeroCopy, B: ZeroCopy> { a: A, b: B }
+///
+/// #[derive(Epserde)]
+/// #[epserde(checked)]
+/// struct Holder<P> { p: P }
+///
+/// let h = Holder { p: vec![Pair { a: 1_u8, b: 2_u32 }] };
+/// let _ = h.serialize_checked(&mut <AlignedCursor>::new());
+/// ```
+///
+/// The same happens when it is ε-copy deserialized, for example in a boxed
+/// slice:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy, checked)]
+/// struct Pair<A: ZeroCopy, B: ZeroCopy> { a: A, b: B }
+///
+/// let _ = <Box<[Pair<u32, u32>]>>::deserialize_eps_checked(&[]);
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy, checked)]
+/// struct Pair<A: ZeroCopy, B: ZeroCopy> { a: A, b: B }
+///
+/// let _ = <Box<[Pair<u8, u32>]>>::deserialize_eps_checked(&[]);
+/// ```
+///
+/// Or when it is fully deserialized, for example in an array inside an
+/// option:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy, checked)]
+/// struct Pair<A: ZeroCopy, B: ZeroCopy> { a: A, b: B }
+///
+/// let _ = <Option<[Pair<u16, u16>; 2]>>::deserialize_full_checked(&mut [].as_slice());
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy, checked)]
+/// struct Pair<A: ZeroCopy, B: ZeroCopy> { a: A, b: B }
+///
+/// let _ = <Option<[Pair<u8, u16>; 2]>>::deserialize_full_checked(&mut [].as_slice());
+/// ```
+///
+/// Zero-copy enums cannot be checked, as their tags have invalid bit
+/// patterns:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(deep_copy, checked)]
+/// enum Tag { A, B }
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy, checked)]
+/// enum Tag { A, B }
+/// ```
+///
+/// Without the attribute, a structure with padding compiles, but it cannot be
+/// used with checked methods:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy)]
+/// struct Padding { a: u8, b: u32 }
+///
+/// let _ = unsafe { [Padding { a: 0, b: 0 }].serialize(&mut <AlignedCursor>::new()) };
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy)]
+/// struct Padding { a: u8, b: u32 }
+///
+/// let _ = [Padding { a: 0, b: 0 }].serialize_checked(&mut <AlignedCursor>::new());
+/// ```
+///
+/// A type marked with `#[epserde(checked)]` whose fields are not checked is
+/// rejected at the definition:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde)]
+/// #[epserde(checked)]
+/// struct Flags<T> { flags: Vec<u8>, t: T }
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde)]
+/// #[epserde(checked)]
+/// struct Flags<T> { flags: Vec<bool>, t: T }
+/// ```
+///
+/// Without the attribute, the type compiles, but it cannot be used with
+/// checked methods:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde)]
+/// struct Flags { flags: Vec<bool> }
+///
+/// let _ = unsafe { Flags { flags: vec![] }.serialize(&mut <AlignedCursor>::new()) };
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde)]
+/// struct Flags { flags: Vec<bool> }
+///
+/// let _ = Flags { flags: vec![] }.serialize_checked(&mut <AlignedCursor>::new());
+/// ```
+///
+/// [`assert_checked!`] rejects an instantiation that is not checked:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy)]
+/// struct Pair<A: ZeroCopy, B: ZeroCopy> { a: A, b: B }
+///
+/// epserde::assert_checked!(Pair<u32, u32>, Vec<Pair<u16, u16>>);
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy)]
+/// struct Pair<A: ZeroCopy, B: ZeroCopy> { a: A, b: B }
+///
+/// epserde::assert_checked!(Pair<u32, u32>, Vec<Pair<u8, u16>>);
+/// ```
+///
+/// [`assert_checked!`]: crate::assert_checked
+#[cfg(all(doctest, feature = "derive", feature = "std"))]
+pub struct CompileChecks;

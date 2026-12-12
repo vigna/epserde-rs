@@ -65,7 +65,8 @@ pub(crate) struct EpserdeContext<'a> {
     pub(crate) is_zero_copy: bool,
     /// Whether the type has `#[epserde(deep_copy)]`
     pub(crate) is_deep_copy: bool,
-    /// Whether the type has `#[epserde(checked)]`
+    /// Whether the type has `#[epserde(checked)]`, which asserts that the
+    /// type is `Checked`.
     pub(crate) is_checked: bool,
     /// Additional where-clause predicates for `DeserInner` impl from
     /// `#[epserde(bound(deser = "..."))]`.
@@ -284,9 +285,7 @@ pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream 
     }
     .into();
 
-    if ctx.is_checked {
-        out.extend(proc_macro::TokenStream::from(gen_checked_impl(&ctx)));
-    }
+    out.extend(proc_macro::TokenStream::from(gen_checked_impl(&ctx)));
 
     // Automatically derive type info
     out.extend(type_info_derive_impl(

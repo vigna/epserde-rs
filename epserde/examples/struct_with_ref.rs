@@ -13,7 +13,10 @@
 //! derive code does not at this time handle lifetimes. They follow closely the
 //! derive-generated code one would obtain if the inner type was `Vec<u8>`, just
 //! replacing the inner type where necessary, and keeping full-copy
-//! deserialization unimplemented.
+//! deserialization unimplemented. Implementing the marker trait [`Checked`]
+//! by hand makes the safe (checked) methods available.
+//!
+//! [`Checked`]: epserde::checked::Checked
 //!
 //! Please compile with the "schema" feature to see the schema output.
 
@@ -72,6 +75,13 @@ impl DeserInner for S<'_> {
     }
 }
 
+// SAFETY: serialization writes a slice of bytes, and ε-copy deserialization
+// references a slice of bytes, which accepts every bit pattern; full-copy
+// deserialization panics. The constant evaluates the one of the field type.
+unsafe impl Checked for S<'_> {
+    const VERIFIED: () = <&[u8] as Checked>::VERIFIED;
+}
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Serializing type: {}", core::any::type_name::<S>());
     println!(
@@ -88,16 +98,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Serialize
     #[cfg(feature = "schema")]
     {
-        let schema = unsafe { v.serialize_with_schema(&mut cursor)? };
+        let schema = v.serialize_with_schema_checked(&mut cursor)?;
         println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
         println!();
     }
     #[cfg(not(feature = "schema"))]
-    let _bytes_written = unsafe { v.serialize(&mut cursor)? };
+    let _bytes_written = v.serialize_checked(&mut cursor)?;
 
     // Do an ε-copy deserialization, which returns the structure with the field
     // borrowing the serialized bytes. Full-copy deserialization is not possible.
-    let eps = unsafe { <S>::deserialize_eps(cursor.as_bytes())? };
+    let eps = <S>::deserialize_eps_checked(cursor.as_bytes())?;
     println!(
         "ε-copy deserialization: returns the associated deserialization type {}",
         core::any::type_name::<DeserType<'_, S>>(),

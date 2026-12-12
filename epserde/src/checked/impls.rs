@@ -10,8 +10,12 @@
 //! Booleans, characters, and nonzero integers are [`Checked`] because they
 //! are deserialized by value and validated in checked mode, but they are not
 //! [`CheckedZeroCopy`]; strings are validated in checked mode.
+//!
+//! The constant [`Checked::VERIFIED`] of types with type parameters
+//! evaluates those of their parameters.
 
 use super::{Checked, CheckedElem, CheckedZeroCopy};
+use crate::impls::iter::SerIter;
 use crate::traits::CopyType;
 use core::hash::BuildHasherDefault;
 use core::marker::PhantomData;
@@ -30,7 +34,9 @@ use std::{rc::Rc, sync::Arc};
 
 macro_rules! impl_checked_zero_copy {
     ($($ty:ty),*) => {$(
-        unsafe impl Checked for $ty {}
+        unsafe impl Checked for $ty {
+            const VERIFIED: () = ();
+        }
         unsafe impl CheckedZeroCopy for $ty {}
     )*};
 }
@@ -55,12 +61,16 @@ impl_checked_zero_copy!(
     RangeFull
 );
 
-unsafe impl<T: ?Sized> Checked for PhantomData<T> {}
+unsafe impl<T: ?Sized> Checked for PhantomData<T> {
+    const VERIFIED: () = ();
+}
 unsafe impl<T: ?Sized> CheckedZeroCopy for PhantomData<T> {}
 
 macro_rules! impl_checked {
     ($($ty:ty),*) => {$(
-        unsafe impl Checked for $ty {}
+        unsafe impl Checked for $ty {
+            const VERIFIED: () = ();
+        }
     )*};
 }
 
@@ -87,24 +97,40 @@ impl_checked!(String, Box<str>, &str);
 
 // Arrays have no padding between elements
 
-unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>, const N: usize> Checked for [T; N] {}
+unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>, const N: usize> Checked for [T; N] {
+    const VERIFIED: () = <T as Checked>::VERIFIED;
+}
 unsafe impl<T: CheckedZeroCopy, const N: usize> CheckedZeroCopy for [T; N] {}
 
 // Sequences
 
-unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>> Checked for Vec<T> {}
-unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>> Checked for Box<[T]> {}
-unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>> Checked for &[T] {}
-unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>> Checked for &mut [T] {}
+macro_rules! impl_checked_seq {
+    ($($ty:ty),*) => {$(
+        unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>> Checked for $ty {
+            const VERIFIED: () = <T as Checked>::VERIFIED;
+        }
+    )*};
+}
 
-// Homogeneous tuples: the (de)serialization methods assert at compile time
-// that the size of the tuple is the sum of the sizes of its elements, so
-// there is no padding, and every bit pattern is valid whatever the order of
-// the elements.
+impl_checked_seq!(Vec<T>, Box<[T]>, &[T], &mut [T]);
+
+// Homogeneous tuples: if the size of the tuple is the sum of the sizes of
+// its elements, there is no padding, and every bit pattern is valid whatever
+// the order of the elements.
 
 macro_rules! impl_checked_tuples {
     ($($t:ident),*) => {
-        unsafe impl<T: CheckedZeroCopy> Checked for ($($t,)*) {}
+        unsafe impl<T: CheckedZeroCopy + Checked> Checked for ($($t,)*) {
+            const VERIFIED: () = {
+                let _ = <T as Checked>::VERIFIED;
+                assert!(
+                    core::mem::size_of::<Self>()
+                        == (0_usize $( + { let _ = core::stringify!($t); 1_usize } )*)
+                            * core::mem::size_of::<T>(),
+                    "epserde: homogeneous tuple layout assumption violated by this compiler"
+                );
+            };
+        }
         unsafe impl<T: CheckedZeroCopy> CheckedZeroCopy for ($($t,)*) {}
     };
 }
@@ -123,21 +149,47 @@ impl_checked_tuples_muncher!(T, T, T, T, T, T, T, T, T, T, T, T);
 
 // Wrappers and references
 
-unsafe impl<T: Checked> Checked for &T {}
-unsafe impl<T: Checked> Checked for &mut T {}
-unsafe impl<T: Checked> Checked for Box<T> {}
-unsafe impl<T: Checked> Checked for Rc<T> {}
-unsafe impl<T: Checked> Checked for Arc<T> {}
+macro_rules! impl_checked_generic {
+    ($($ty:ty => $($p:ident),+);* $(;)?) => {$(
+        unsafe impl<$($p: Checked),+> Checked for $ty {
+            const VERIFIED: () = {
+                $( let _ = $p::VERIFIED; )+
+            };
+        }
+    )*};
+}
+
+impl_checked_generic!(
+    &T => T;
+    &mut T => T;
+    Box<T> => T;
+    Rc<T> => T;
+    Arc<T> => T;
+);
 
 // Standard library types; tags are validated
 
-unsafe impl<T: Checked> Checked for Option<T> {}
-unsafe impl<T: Checked> Checked for Bound<T> {}
-unsafe impl<T: Checked, E: Checked> Checked for Result<T, E> {}
-unsafe impl<B: Checked, C: Checked> Checked for ControlFlow<B, C> {}
-unsafe impl<Idx: Checked> Checked for Range<Idx> {}
-unsafe impl<Idx: Checked> Checked for RangeFrom<Idx> {}
-unsafe impl<Idx: Checked> Checked for RangeInclusive<Idx> {}
-unsafe impl<Idx: Checked> Checked for RangeTo<Idx> {}
-unsafe impl<Idx: Checked> Checked for RangeToInclusive<Idx> {}
-unsafe impl<H> Checked for BuildHasherDefault<H> {}
+impl_checked_generic!(
+    Option<T> => T;
+    Bound<T> => T;
+    Result<T, E> => T, E;
+    ControlFlow<B, C> => B, C;
+    Range<Idx> => Idx;
+    RangeFrom<Idx> => Idx;
+    RangeInclusive<Idx> => Idx;
+    RangeTo<Idx> => Idx;
+    RangeToInclusive<Idx> => Idx;
+);
+
+// Iterators are serialized exactly as vectors (and they cannot be
+// deserialized)
+
+unsafe impl<T: CopyType + CheckedElem<<T as CopyType>::Copy>, I: ExactSizeIterator> Checked
+    for SerIter<T, I>
+{
+    const VERIFIED: () = <T as Checked>::VERIFIED;
+}
+
+unsafe impl<H> Checked for BuildHasherDefault<H> {
+    const VERIFIED: () = ();
+}

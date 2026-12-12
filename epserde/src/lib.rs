@@ -25,6 +25,52 @@ use crate::{
 #[cfg(feature = "checked")]
 pub mod checked;
 pub mod deser;
+
+// The Epserde derive macro emits the implementations of the traits of the
+// checked module through these macros, as it cannot know whether the
+// feature checked is enabled.
+
+/// Expands to its input if the feature `checked` is enabled, and to nothing
+/// otherwise. Used by the Epserde derive macro to implement `Checked`.
+#[doc(hidden)]
+#[cfg(feature = "checked")]
+#[macro_export]
+macro_rules! __checked_impls {
+    ($($tt:tt)*) => { $($tt)* };
+}
+
+/// Expands to its input if the feature `checked` is enabled, and to nothing
+/// otherwise. Used by the Epserde derive macro to implement `Checked`.
+#[doc(hidden)]
+#[cfg(not(feature = "checked"))]
+#[macro_export]
+macro_rules! __checked_impls {
+    ($($tt:tt)*) => {};
+}
+
+/// Expands to its input if the feature `checked` is enabled, and to an
+/// error otherwise. Used by the Epserde derive macro for types marked with
+/// `#[epserde(checked)]`.
+#[doc(hidden)]
+#[cfg(feature = "checked")]
+#[macro_export]
+macro_rules! __checked_assert {
+    ($($tt:tt)*) => { $($tt)* };
+}
+
+/// Expands to its input if the feature `checked` is enabled, and to an
+/// error otherwise. Used by the Epserde derive macro for types marked with
+/// `#[epserde(checked)]`.
+#[doc(hidden)]
+#[cfg(not(feature = "checked"))]
+#[macro_export]
+macro_rules! __checked_assert {
+    ($($tt:tt)*) => {
+        ::core::compile_error!(
+            "the attribute #[epserde(checked)] requires the feature \"checked\" of epserde"
+        );
+    };
+}
 pub mod impls;
 pub mod ser;
 pub mod traits;
@@ -38,7 +84,7 @@ pub mod prelude {
     #[allow(deprecated)]
     pub use crate::PhantomDeserData;
     #[cfg(feature = "checked")]
-    pub use crate::checked::{Checked, CheckedDeserialize, CheckedSerialize, CheckedZeroCopy};
+    pub use crate::checked::{Checked, CheckedZeroCopy};
     pub use crate::deser;
     pub use crate::deser::DeserHelper;
     pub use crate::deser::DeserInner;

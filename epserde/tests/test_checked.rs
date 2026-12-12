@@ -9,17 +9,34 @@
 use anyhow::Result;
 use core::fmt::Debug;
 use core::num::NonZeroU32;
-use epserde::checked::zerocopy::{FromBytes, IntoBytes};
 use epserde::deser::Error;
 use epserde::prelude::*;
 
-#[derive(Epserde, FromBytes, IntoBytes, Debug, PartialEq, Clone, Copy)]
-#[zerocopy(crate = "epserde::checked::zerocopy")]
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
 #[epserde(zero_copy, checked)]
 struct Point {
     x: u32,
     y: u32,
+}
+
+// Generic zero-copy structures: the absence of padding is checked on each
+// instantiation used with a checked method.
+
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+struct Counters<const N: usize> {
+    absolute: u32,
+    relative: [u32; N],
+}
+
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+struct Pair<A: ZeroCopy, B: ZeroCopy> {
+    a: A,
+    b: B,
 }
 
 #[derive(Epserde, Debug, PartialEq, Clone)]
@@ -33,7 +50,6 @@ struct Shape<P> {
 }
 
 #[derive(Epserde, Debug, PartialEq, Clone)]
-#[epserde(checked)]
 enum Item {
     Flag(bool),
     Named { name: String, id: NonZeroU32 },
@@ -90,7 +106,19 @@ assert_not_impl!(
 );
 
 // Types accepting every bit pattern, without padding
-assert_impl!(CheckedZeroCopy: u8, u64, f64, usize, (), [u32; 4], (u16, u16), Point, [Point; 2]);
+assert_impl!(
+    CheckedZeroCopy: u8,
+    u64,
+    f64,
+    usize,
+    (),
+    [u32; 4],
+    (u16, u16),
+    Point,
+    [Point; 2],
+    Counters<3>,
+    Pair<u32, f32>,
+);
 assert_impl!(
     Checked: Vec<u32>,
     Box<[f32]>,
@@ -119,7 +147,6 @@ struct DerivedStruct<T> {
 }
 
 #[derive(Epserde)]
-#[epserde(checked)]
 #[allow(dead_code)]
 enum DerivedEnum<T> {
     A,
@@ -146,15 +173,81 @@ assert_not_impl!(
     Shape<Vec<bool>>,
 );
 
+// Types without the attribute are checked automatically when their fields
+// are; otherwise, the implementation does not apply, and the type compiles.
+
+#[derive(Epserde)]
+#[allow(dead_code)]
+struct NotChecked {
+    flags: Vec<bool>,
+}
+
+#[derive(Epserde, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+#[allow(dead_code)]
+enum ZeroCopyEnum {
+    A,
+    B,
+}
+
+#[derive(Epserde, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+#[allow(dead_code)]
+struct WithBool {
+    flag: bool,
+    value: u8,
+}
+
+// Zero-copy enums are not checked even by value, as their tags are not
+// validated.
+assert_not_impl!(
+    Checked: NotChecked,
+    ZeroCopyEnum,
+    Vec<ZeroCopyEnum>,
+    Option<ZeroCopyEnum>,
+    WithBool,
+);
+assert_not_impl!(CheckedZeroCopy: ZeroCopyEnum, WithBool);
+assert_impl!(Checked: Item);
+
+// A structure with padding implements the trait, but the padding is detected
+// at compile time when it is used with a checked method (see the compile_fail
+// doctests in the checked module), or by assert_checked!.
+
+#[derive(Epserde, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+#[allow(dead_code)]
+struct Padding {
+    a: u8,
+    b: u32,
+}
+
+assert_impl!(Checked: Padding);
+
+epserde::assert_checked!(
+    Point,
+    Counters<0>,
+    Counters<3>,
+    Pair<u8, u8>,
+    Vec<Pair<u32, f32>>,
+    Shape<Vec<Point>>,
+    Shape<Box<[Counters<2>]>>,
+    Item,
+    (Pair<u16, u16>, Pair<u16, u16>),
+);
+
 /// Serializes a value with the checked API into an aligned cursor.
-fn ser<T: CheckedSerialize>(value: &T) -> Result<AlignedCursor> {
+fn ser<T: Serialize + Checked>(value: &T) -> Result<AlignedCursor> {
     let mut cursor = <AlignedCursor>::new();
     value.serialize_checked(&mut cursor)?;
     Ok(cursor)
 }
 
 /// Fully deserializes from (a copy of) the bytes with the checked API.
-fn full<T: CheckedDeserialize>(bytes: &[u8]) -> Result<T, Error> {
+fn full<T: Deserialize + Checked>(bytes: &[u8]) -> Result<T, Error> {
     let mut reader = std::io::Cursor::new(bytes);
     T::deserialize_full_checked(&mut reader)
 }
@@ -170,7 +263,7 @@ fn corrupt_tail(cursor: &AlignedCursor, tail: &[u8]) -> AlignedCursor {
     corrupted
 }
 
-fn round_trip_full<T: CheckedSerialize + CheckedDeserialize + PartialEq + Debug>(
+fn round_trip_full<T: Serialize + Deserialize + Checked + PartialEq + Debug>(
     value: T,
 ) -> Result<()> {
     let cursor = ser(&value)?;
@@ -247,6 +340,44 @@ fn test_derived() -> Result<()> {
         <Vec<Item>>::deserialize_eps_checked(cursor.as_bytes())?,
         items
     );
+    Ok(())
+}
+
+#[test]
+fn test_generic_zero_copy() -> Result<()> {
+    let counters = vec![
+        Counters {
+            absolute: 1,
+            relative: [2, 3, 4],
+        },
+        Counters {
+            absolute: 5,
+            relative: [6, 7, 8],
+        },
+    ];
+    round_trip_full(counters.clone())?;
+    let cursor = ser(&counters)?;
+    assert_eq!(
+        <Vec<Counters<3>>>::deserialize_eps_checked(cursor.as_bytes())?,
+        counters.as_slice()
+    );
+
+    let shape = Shape {
+        points: vec![Pair { a: 1_u16, b: 2_u16 }, Pair { a: 3, b: 4 }].into_boxed_slice(),
+        origin: Point { x: 0, y: 0 },
+        name: "pairs".to_string(),
+        closed: false,
+        tags: vec![],
+    };
+    round_trip_full(shape.clone())?;
+    let cursor = ser(&shape)?;
+    let eps = <Shape<Box<[Pair<u16, u16>]>>>::deserialize_eps_checked(cursor.as_bytes())?;
+    assert_eq!(eps.points, &*shape.points);
+
+    round_trip_full(Pair {
+        a: [1_u8; 4],
+        b: 2_u32,
+    })?;
     Ok(())
 }
 

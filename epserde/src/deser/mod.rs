@@ -40,6 +40,9 @@ use alloc::{
 #[cfg(feature = "std")]
 use std::{io::BufReader, path::Path};
 
+#[cfg(feature = "checked")]
+use crate::checked::Checked;
+
 /// The result type for deserialization, using the deserialization [`Error`].
 pub type Result<T> = core::result::Result<T, Error>;
 
@@ -526,12 +529,16 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 ///
 /// Full-copy deserialization from a reader has no alignment requirement.
 ///
+/// # Checked deserialization
+///
+/// With the feature `checked`, types implementing [`Checked`] have safe
+/// counterparts of the deserialization methods, whose names end with
+/// `_checked`: they validate the deserialized values and address the first
+/// two issues of the next section. See the [`checked`] module.
+///
 /// # Safety
 ///
-/// All deserialization methods are unsafe. Types implementing [`Checked`]
-/// can be deserialized safely using the methods of [`CheckedDeserialize`]
-/// (feature `checked`), which validate the deserialized values and address
-/// the first two issues below.
+/// All deserialization methods except for the checked ones are unsafe.
 ///
 /// - No validation is performed on deserialized values, whether the
 ///   deserialization is full-copy or ε-copy. Types with a validity invariant
@@ -560,8 +567,8 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 ///   respect to serialization, causing wrong values or errors.
 ///
 /// - Memory-mapped files might be modified externally. For this reason,
-///   memory mapping a file is unsafe also with [`CheckedDeserialize`], but
-///   the only safety requirement is that the file is not modified while it is
+///   memory mapping a file is unsafe also with [`mmap_checked`], but the
+///   only safety requirement is that the file is not modified while it is
 ///   mapped.
 ///
 /// The last two issues are more an issue of security than undefined behavior,
@@ -575,7 +582,8 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// [`read_exact`]: ReadNoStd::read_exact
 /// [`Read::read`]: https://doc.rust-lang.org/std/io/trait.Read.html#tymethod.read
 /// [`Checked`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checked.html
-/// [`CheckedDeserialize`]: https://docs.rs/epserde/latest/epserde/checked/trait.CheckedDeserialize.html
+/// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
+/// [`mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
 /// [`Deserialize::load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full
 /// [`Deserialize::load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem
 /// [`Deserialize::mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap
@@ -784,6 +792,206 @@ pub trait Deserialize: DeserInner {
         // requirements of memory mapping
         unsafe { mmap_with(path, flags, |mem| Self::deserialize_eps(mem)) }
     }
+
+    /// Checks the header of serialized data.
+    ///
+    /// This method is used by the checked methods, and it is overridden by
+    /// the blanket implementation of this trait. The soundness of checked
+    /// deserialization does not depend on the header.
+    #[doc(hidden)]
+    fn __check_header(_backend: &mut impl ReadWithPos) -> Result<()> {
+        Ok(())
+    }
+
+    /// Safely and fully deserializes a structure of this type from the given
+    /// backend.
+    ///
+    /// This is the checked version of [`deserialize_full`]: see the
+    /// [`checked`] module.
+    ///
+    /// [`deserialize_full`]: Self::deserialize_full
+    /// [`checked`]: crate::checked
+    #[cfg(feature = "checked")]
+    fn deserialize_full_checked(backend: &mut impl ReadNoStd) -> Result<Self>
+    where
+        Self: Checked,
+    {
+        const { <Self as Checked>::VERIFIED };
+        let mut backend = ReaderWithPos::new_checked(backend);
+        Self::__check_header(&mut backend)?;
+        // SAFETY: Self is Checked and the backend is in checked mode
+        unsafe { Self::_deser_full_inner(&mut backend) }
+    }
+
+    /// Safely ε-copy deserializes a structure of this type from the given
+    /// backend.
+    ///
+    /// The backend must be suitably aligned: see the [alignment section] of
+    /// the trait documentation. Insufficient alignment is reported as an
+    /// error.
+    ///
+    /// This is the checked version of [`deserialize_eps`]: see the
+    /// [`checked`] module.
+    ///
+    /// [alignment section]: Deserialize#alignment
+    /// [`deserialize_eps`]: Self::deserialize_eps
+    /// [`checked`]: crate::checked
+    #[cfg(feature = "checked")]
+    fn deserialize_eps_checked(backend: &'_ [u8]) -> Result<Self::DeserType<'_>>
+    where
+        Self: Checked,
+    {
+        const { <Self as Checked>::VERIFIED };
+        let mut backend = SliceWithPos::new_checked(backend);
+        Self::__check_header(&mut backend)?;
+        // SAFETY: Self is Checked and the backend is in checked mode
+        unsafe { Self::_deser_eps_inner(&mut backend) }
+    }
+
+    /// Convenience method to safely and fully deserialize from a file.
+    ///
+    /// This is the checked version of [`load_full`]: see the [`checked`]
+    /// module.
+    ///
+    /// [`load_full`]: Self::load_full
+    /// [`checked`]: crate::checked
+    #[cfg(all(feature = "checked", feature = "std"))]
+    fn load_full_checked(path: impl AsRef<Path>) -> anyhow::Result<Self>
+    where
+        Self: Checked,
+    {
+        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+        let mut buf_reader = BufReader::new(file);
+        Self::deserialize_full_checked(&mut buf_reader).map_err(|e| e.into())
+    }
+
+    /// Reads data from a reader into heap-allocated memory and safely ε-copy
+    /// deserializes a data structure from it, returning a [`MemCase`]
+    /// containing the data structure and the memory.
+    ///
+    /// This is the checked version of [`read_mem`]: see the [`checked`]
+    /// module.
+    ///
+    /// [`read_mem`]: Self::read_mem
+    /// [`checked`]: crate::checked
+    #[cfg(feature = "checked")]
+    fn read_mem_checked(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>>
+    where
+        Self: Checked,
+    {
+        // SAFETY: the memory is zeroed before being passed to the reader, and
+        // checked deserialization is sound on every input
+        unsafe { read_mem_with(read, size, true, |mem| Self::deserialize_eps_checked(mem)) }
+    }
+
+    /// Loads a file into heap-allocated memory and safely ε-copy deserializes
+    /// a data structure from it, returning a [`MemCase`] containing the data
+    /// structure and the memory.
+    ///
+    /// This is the checked version of [`load_mem`]: see the [`checked`]
+    /// module.
+    ///
+    /// [`load_mem`]: Self::load_mem
+    /// [`checked`]: crate::checked
+    #[cfg(all(feature = "checked", feature = "std"))]
+    fn load_mem_checked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>>
+    where
+        Self: Checked,
+    {
+        let (file, file_len) = open_with_len(path)?;
+        Self::read_mem_checked(file, file_len)
+    }
+
+    /// Reads data from a reader into `mmap()`-allocated memory and safely
+    /// ε-copy deserializes a data structure from it, returning a [`MemCase`]
+    /// containing the data structure and the memory.
+    ///
+    /// This is the checked version of [`read_mmap`]: see the [`checked`]
+    /// module.
+    ///
+    /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap
+    /// [`checked`]: crate::checked
+    #[cfg(all(feature = "checked", feature = "mmap"))]
+    fn read_mmap_checked(
+        read: impl ReadNoStd,
+        size: usize,
+        flags: Flags,
+    ) -> anyhow::Result<MemCase<Self>>
+    where
+        Self: Checked,
+    {
+        // SAFETY: anonymous memory mappings are zero-initialized, and checked
+        // deserialization is sound on every input
+        unsafe { read_mmap_with(read, size, flags, |mem| Self::deserialize_eps_checked(mem)) }
+    }
+
+    /// Loads a file into `mmap()`-allocated memory and safely ε-copy
+    /// deserializes a data structure from it, returning a [`MemCase`]
+    /// containing the data structure and the memory.
+    ///
+    /// This is the checked version of [`load_mmap`]: see the [`checked`]
+    /// module.
+    ///
+    /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap
+    /// [`checked`]: crate::checked
+    #[cfg(all(feature = "checked", feature = "mmap", feature = "std"))]
+    fn load_mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>>
+    where
+        Self: Checked,
+    {
+        let (file, file_len) = open_with_len(path)?;
+        Self::read_mmap_checked(file, file_len, flags)
+    }
+
+    /// Memory maps a file and ε-copy deserializes a data structure from it,
+    /// returning a [`MemCase`] containing the data structure and the memory
+    /// mapping.
+    ///
+    /// This is the checked version of [`mmap`]: see the [`checked`] module.
+    ///
+    /// # Safety
+    ///
+    /// This is the only requirement: the content of the file is checked as
+    /// in [`deserialize_eps_checked`], but the file must not be modified or
+    /// truncated (by this or any other process) for as long as the returned
+    /// [`MemCase`] exists, as the deserialized structure references the
+    /// mapped memory (see [mmap's `with_file`'s documentation]). If this
+    /// cannot be guaranteed, use [`load_mmap_checked`] or
+    /// [`load_mem_checked`], which copy the file into private memory.
+    ///
+    /// [`mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap
+    /// [`checked`]: crate::checked
+    /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
+    /// [`load_mmap_checked`]: Self::load_mmap_checked
+    /// [`load_mem_checked`]: Self::load_mem_checked
+    /// [mmap's `with_file`'s documentation]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapOptions.html#method.with_file
+    #[cfg(all(feature = "checked", feature = "mmap", feature = "std"))]
+    unsafe fn mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>>
+    where
+        Self: Checked,
+    {
+        // SAFETY: checked deserialization is sound on every input, and the
+        // caller guarantees that the file is not modified or truncated while
+        // mapped
+        unsafe { mmap_with(path, flags, |mem| Self::deserialize_eps_checked(mem)) }
+    }
+}
+
+/// Opens a file, returning it with its length, and checking that the length
+/// fits the current architecture.
+#[cfg(all(feature = "checked", feature = "std"))]
+fn open_with_len(path: impl AsRef<Path>) -> anyhow::Result<(std::fs::File, usize)> {
+    let file_len = path
+        .as_ref()
+        .metadata()
+        .map_err(Error::FileOpenError)?
+        .len();
+    anyhow::ensure!(
+        file_len <= isize::MAX as u64,
+        "File too large for the current architecture (longer than isize::MAX)"
+    );
+    let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+    Ok((file, file_len as usize))
 }
 
 /// Inner trait to implement deserialization of a type.
@@ -985,6 +1193,10 @@ impl<T: SerInner<SerType: TypeHash + AlignHash> + DeserInner> Deserialize for T 
         let mut backend = SliceWithPos::new(backend);
         check_header::<Self>(&mut backend)?;
         unsafe { Self::_deser_eps_inner(&mut backend) }
+    }
+
+    fn __check_header(backend: &mut impl ReadWithPos) -> Result<()> {
+        check_header::<Self>(backend)
     }
 }
 

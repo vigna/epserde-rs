@@ -51,25 +51,32 @@ owned and, say, memory-mapped instances.
 ε-serde provides two families of serialization and deserialization methods,
 which use the same format:
 
-- the _checked_ methods of [`CheckedSerialize`] and [`CheckedDeserialize`]
-  (feature `checked`) are safe: whatever the input, deserialization yields a
-  valid value or an error. They are available for types satisfying a few
-  restrictions: zero-copy types must accept every bit pattern and contain no
-  padding, properties certified by the [`FromBytes`] and [`IntoBytes`] traits
-  of [zerocopy]. Values with a validity invariant, such as `bool`, `char`, and
-  nonzero integers, are checked in constant time when they are deserialized by
-  value (e.g., as fields of deep-copy types), but they cannot be part of
-  zero-copy data (e.g., they cannot be the elements of a vector). Strings are
-  checked to be valid UTF-8;
+- the _checked_ methods, whose names end with `_checked`, are safe: whatever
+  the input, deserialization yields a valid value or an error. They are
+  available for types satisfying a few restrictions: zero-copy types must
+  accept every bit pattern and contain no padding, which is checked at compile
+  time. Values with a validity invariant, such as `bool`, `char`, and nonzero
+  integers, are checked in constant time when they are deserialized by value
+  (e.g., as fields of deep-copy types), but they cannot be part of zero-copy
+  data (e.g., they cannot be the elements of a vector), and zero-copy enums
+  cannot be checked at all. Strings are checked to be valid UTF-8. Types
+  deriving [`Epserde`] are checked automatically when the types of their
+  fields are;
 
-- the _unchecked_ methods of [`Serialize`] and [`Deserialize`] are available for
-  all types, but they are `unsafe`, as they perform no validation: they must be
-  used only on data coming from a correct serialization.
+- the _unchecked_ methods are available for all types, but they are `unsafe`,
+  as they perform no validation: they must be used only on data coming from a
+  correct serialization. They are slightly faster, as they do not validate
+  strings and other values.
+
+Both families are methods of the traits [`Serialize`] and [`Deserialize`], and
+they use the same format. All the examples below use the checked methods; an
+[example](#example-checked-and-unchecked-methods) shows what they validate, and
+when you need the unchecked ones.
 
 Memory mapping a file is `unsafe` also with the checked methods, as the file
 might be modified while it is mapped, but that is the only safety requirement.
-See the [example](#example-checked-serialization-and-deserialization) and the
-[specification](#checked-serialization-and-deserialization) for the details.
+See the [specification](#checked-serialization-and-deserialization) and the
+documentation of the [`checked`] module for the details.
 
 ## Who
 
@@ -166,30 +173,31 @@ let s = [0_usize; 1000];
 // Serialize it
 let mut file = std::env::temp_dir();
 file.push("serialized0");
-unsafe { s.serialize(&mut std::fs::File::create(&file)?)? };
+s.serialize_checked(&mut std::fs::File::create(&file)?)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
 // The type of t will be inferred--it is shown here only for clarity
 let t: &[usize; 1000] =
-    unsafe { <[usize; 1000]>::deserialize_eps(b.as_ref())? };
+    <[usize; 1000]>::deserialize_eps_checked(b.as_ref())?;
 
 assert_eq!(s, *t);
 
 // You can derive the deserialization type, with a lifetime depending on b
 let t: DeserType<'_, [usize; 1000]> =
-    unsafe { <[usize; 1000]>::deserialize_eps(b.as_ref())? };
+    <[usize; 1000]>::deserialize_eps_checked(b.as_ref())?;
 
 assert_eq!(s, *t);
 
 // This is a traditional deserialization instead
 let t: [usize; 1000] =
-    unsafe { <[usize; 1000]>::deserialize_full(&mut std::fs::File::open(&file)?)? };
+    <[usize; 1000]>::deserialize_full_checked(&mut std::fs::File::open(&file)?)?;
 assert_eq!(s, t);
 
-// In this case we map the array into memory
+// In this case we map the file into memory: this is the only unsafe
+// operation, as the file must not be modified while it is mapped
 let u: MemCase<[usize; 1000]> =
-    unsafe { <[usize; 1000]>::mmap(&file, Flags::empty())? };
+    unsafe { <[usize; 1000]>::mmap_checked(&file, Flags::empty())? };
 
 assert_eq!(s, **u.uncase());
 
@@ -198,11 +206,14 @@ assert_eq!(s, **u.uncase());
 
 Note how we serialize an array, but we deserialize a reference. The reference
 points inside `b`, so there is no copy performed. The call to
-[`deserialize_full`] creates a new array instead. The fourth call maps the data
-structure into memory and returns a [`MemCase`] that can be used to get
+[`deserialize_full_checked`] creates a new array instead. The fourth call maps
+the data structure into memory and returns a [`MemCase`] that can be used to get
 a reference to the array; moreover, the [`MemCase`] can be passed to other
 functions or stored in a structure field, as it contains both the structure and
-the memory-mapped region that supports it.
+the memory-mapped region that supports it. Memory mapping is the only unsafe
+operation, as the file must not be modified while it is mapped: in the next
+examples we use instead [`load_mmap_checked`], which loads the file into
+`mmap()`-allocated memory.
 
 The type alias [`DeserType`] can be used to derive the deserialization type
 associated with a type. It contains a lifetime, which is the lifetime of the
@@ -225,30 +236,30 @@ let s = vec![0; 1000];
 // Serialize it
 let mut file = std::env::temp_dir();
 file.push("serialized1");
-unsafe { s.serialize(&mut std::fs::File::create(&file)?)? };
+s.serialize_checked(&mut std::fs::File::create(&file)?)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
 // The type of t will be inferred--it is shown here only for clarity
 let t: &[usize] =
-    unsafe { <Vec<usize>>::deserialize_eps(b.as_ref())? };
+    <Vec<usize>>::deserialize_eps_checked(b.as_ref())?;
 
 assert_eq!(s, *t);
 
 // This is a traditional deserialization instead
 let t: Vec<usize> =
-    unsafe { <Vec<usize>>::load_full(&file)? };
+    <Vec<usize>>::load_full_checked(&file)?;
 assert_eq!(s, t);
 
-// In this case we map the vector into memory
+// In this case we load the vector into mmap()-allocated memory
 let u: MemCase<Vec<usize>> =
-    unsafe { <Vec<usize>>::mmap(&file, Flags::empty())? };
+    <Vec<usize>>::load_mmap_checked(&file, Flags::empty())?;
 assert_eq!(s, **u.uncase());
 
 // You can even deserialize directly into a boxed slice
 // as they are interchangeable with vectors
 let t: Box<[usize]> =
-    unsafe { <Box<[usize]>>::load_full(&file)? };
+    <Box<[usize]>>::load_full_checked(&file)?;
 assert_eq!(s.as_slice(), &*t);
 
 # Ok::<(), Box<dyn std::error::Error>>(())
@@ -259,7 +270,7 @@ same would happen when serializing a boxed slice; in fact, vectors and boxed
 slices are interchangeable. The reference points inside `b`, so there is very
 little copy performed (in fact, just a pointer and the length of the slice). All
 this is because `usize` is a zero-copy type. Note also that we use the
-convenience method [`Deserialize::load_full`].
+convenience method [`load_full_checked`].
 
 If your code must work both with the original and the deserialized version,
 however, it must be written for a trait that is implemented by both types, such
@@ -288,28 +299,33 @@ let s = vec![Data { foo: 0, bar: 0 }; 1000];
 // Serialize it
 let mut file = std::env::temp_dir();
 file.push("serialized2");
-unsafe { s.serialize(&mut std::fs::File::create(&file)?)? };
+s.serialize_checked(&mut std::fs::File::create(&file)?)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
 // The type of t will be inferred--it is shown here only for clarity
 let t: &[Data] =
-    unsafe { <Vec<Data>>::deserialize_eps(b.as_ref())? };
+    <Vec<Data>>::deserialize_eps_checked(b.as_ref())?;
 
 assert_eq!(s, *t);
 
 // This is a traditional deserialization instead
 let t: Vec<Data> =
-    unsafe { <Vec<Data>>::load_full(&file)? };
+    <Vec<Data>>::load_full_checked(&file)?;
 assert_eq!(s, t);
 
-// In this case we map the vector into memory
+// In this case we load the vector into mmap()-allocated memory
 let u: MemCase<Vec<Data>> =
-    unsafe { <Vec<Data>>::mmap(&file, Flags::empty())? };
+    <Vec<Data>>::load_mmap_checked(&file, Flags::empty())?;
 assert_eq!(s, **u.uncase());
 
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
+
+The structure can be used with the checked methods because its fields accept
+every bit pattern, and it has no padding, which is checked at compile time: a
+structure with a `bool` field, or with padding between its fields, could be
+used only with the [unchecked methods](#example-checked-and-unchecked-methods).
 
 If a type is not zero-copy, instead, vectors/boxed slices will be always
 deserialized into vectors/boxed slices.
@@ -341,25 +357,25 @@ let s: MyStruct<Vec<isize>> = MyStruct { id: 0, data: vec![0, 1, 2, 3] };
 // Serialize it
 let mut file = std::env::temp_dir();
 file.push("serialized3");
-unsafe { s.store(&file)? };
+s.store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
 // The type of t will be inferred--it is shown here only for clarity
 let t: MyStruct<&[isize]> =
-    unsafe { <MyStruct<Vec<isize>>>::deserialize_eps(b.as_ref())? };
+    <MyStruct<Vec<isize>>>::deserialize_eps_checked(b.as_ref())?;
 
 assert_eq!(s.id, t.id);
 assert_eq!(s.data, Vec::from(t.data));
 
 // This is a traditional deserialization instead
 let t: MyStruct<Vec<isize>> =
-    unsafe { <MyStruct<Vec<isize>>>::load_full(&file)? };
+    <MyStruct<Vec<isize>>>::load_full_checked(&file)?;
 assert_eq!(s, t);
 
-// In this case we map the structure into memory
+// In this case we load the structure into mmap()-allocated memory
 let u: MemCase<MyStruct<Vec<isize>>> =
-    unsafe { <MyStruct<Vec<isize>>>::mmap(&file, Flags::empty())? };
+    <MyStruct<Vec<isize>>>::load_mmap_checked(&file, Flags::empty())?;
 let u: &MyStruct<&[isize]> = u.uncase();
 assert_eq!(s.id, u.id);
 assert_eq!(s.data, u.data.as_ref());
@@ -398,14 +414,14 @@ let s = MyStruct { id: 0, data: vec![0, 1, 2, 3] };
 // Serialize it
 let mut file = std::env::temp_dir();
 file.push("serialized4");
-unsafe { s.store(&file)? };
+s.store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
-let t = unsafe { MyStruct::deserialize_eps(b.as_ref())? };
+let t = MyStruct::deserialize_eps_checked(b.as_ref())?;
 // We can call the method on both structures
 assert_eq!(s.sum(), t.sum());
 
-let t = unsafe { <MyStruct>::mmap(&file, Flags::empty())? };
+let t = <MyStruct>::load_mmap_checked(&file, Flags::empty())?;
 let t: &MyStructParam<&[isize]> = t.uncase();
 
 // t works transparently as a &MyStructParam<&[isize]>
@@ -478,10 +494,10 @@ let s = MyStructRec { data: vec![vec![0, 1, 2, 3], vec![4, 5, 6, 7]] };
 // Serialize it
 let mut file = std::env::temp_dir();
 file.push("serialized5");
-unsafe { s.store(&file)? };
+s.store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
-let t: MyStructRec<&[i32]> = unsafe { <MyStructRec<Vec<i32>>>::deserialize_eps(b.as_ref())? };
+let t: MyStructRec<&[i32]> = <MyStructRec<Vec<i32>>>::deserialize_eps_checked(b.as_ref())?;
 
 assert_eq!(s.data.len(), t.data.len());
 assert_eq!(&s.data[0], t.data[0]);
@@ -511,12 +527,12 @@ let s = MyStruct(vec![0, 1, 2, 3]);
 // Serialize it
 let mut file = std::env::temp_dir();
 file.push("serialized6");
-unsafe { s.store(&file)? };
+s.store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
 // The type of t is unchanged
-let t: MyStruct = unsafe { <MyStruct>::deserialize_eps(b.as_ref())? };
+let t: MyStruct = <MyStruct>::deserialize_eps_checked(b.as_ref())?;
 
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
@@ -548,13 +564,13 @@ let s: MyStruct<i32> = MyStruct { data: 0 };
 // Serialize it
 let mut file = std::env::temp_dir();
 file.push("serialized7");
-unsafe { s.store(&file)? };
+s.store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
 // The type of t is unchanged
 let t: &MyStruct<i32> =
-    unsafe { <MyStruct<i32>>::deserialize_eps(b.as_ref())? };
+    <MyStruct<i32>>::deserialize_eps_checked(b.as_ref())?;
 
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
@@ -565,7 +581,10 @@ Note how the field originally of type `i32` remains of the same type.
 
 Enums are supported, but there are two caveats: first, if you want them to be
 zero-copy, they must be `repr(C)`, and thus you will lose the possibility that
-the compiler optimizes their memory representation; second, if you have type
+the compiler optimizes their memory representation (moreover, zero-copy enums
+can be used only with the [unchecked
+methods](#example-checked-and-unchecked-methods), as their tags have invalid
+bit patterns); second, if you have type
 parameters that are not used by all variants you must be careful to specify
 always the same type parameter when serializing and deserializing. This is
 obvious for non-enum types, but with enum types with default type parameters it
@@ -584,30 +603,97 @@ let e = Enum::B(vec![0, 1, 2, 3]);
 // Serialize it
 let mut file = std::env::temp_dir();
 file.push("serialized8");
-unsafe { e.store(&file)? };
+e.store_checked(&file)?;
 // Deserializing using just Enum will fail, as the type parameter
 // by default is Vec<usize>
-assert!(unsafe { <Enum>::load_full(&file) }.is_err());
+assert!(<Enum>::load_full_checked(&file).is_err());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-## Example: Checked serialization and deserialization
+## Example: Checked and unchecked methods
 
-With the `checked` feature, types marked with `#[epserde(checked)]` can be
-serialized and deserialized using safe methods. A zero-copy type must also
-implement the [`FromBytes`] and [`IntoBytes`] traits of [zerocopy], which
-certify that every bit pattern is valid and that there is no padding; the
-attribute `#[zerocopy(crate = "epserde::checked::zerocopy")]` makes it possible
-to use the [zerocopy] derive macros re-exported by ε-serde:
+The checked methods validate the data they deserialize, so corrupted or
+malicious data yields an error. A `bool` field, for example, is checked in
+constant time, and a `String` field is checked to be valid UTF-8:
 
 ```rust
-# #[cfg(feature = "checked")]
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-use epserde::checked::zerocopy::{FromBytes, IntoBytes};
-use epserde::prelude::*;
+# use epserde::prelude::*;
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+struct Point {
+    x: u32,
+    y: u32,
+}
 
-#[derive(Epserde, FromBytes, IntoBytes, Debug, PartialEq, Clone, Copy)]
-#[zerocopy(crate = "epserde::checked::zerocopy")]
+#[derive(Epserde, Debug, PartialEq)]
+struct Shape<P> {
+    points: P,
+    name: String,
+    closed: bool,
+}
+
+let s = Shape {
+    points: vec![Point { x: 0, y: 0 }, Point { x: 1, y: 2 }],
+    name: "segment".to_string(),
+    closed: false,
+};
+
+let mut file = std::env::temp_dir();
+file.push("serialized_checked");
+s.store_checked(&file)?;
+
+// Corrupting the last byte, which is the bool field, yields an error
+let mut b = std::fs::read(&file)?;
+*b.last_mut().unwrap() = 2;
+assert!(<Shape<Vec<Point>>>::deserialize_full_checked(&mut b.as_slice()).is_err());
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+A `Shape<Vec<bool>>`, instead, cannot be used with the checked methods, as its
+vector would be ε-copy deserialized as a slice referencing the serialized data,
+which might contain invalid values: you will get a compilation error naming
+`bool` as the culprit. In this case, you must use the unchecked methods, which
+are `unsafe`, as they perform no validation:
+
+```rust
+# use epserde::prelude::*;
+# #[derive(Epserde, Debug, PartialEq)]
+# struct Shape<P> {
+#     points: P,
+#     name: String,
+#     closed: bool,
+# }
+let s = Shape {
+    points: vec![true, false],
+    name: "flags".to_string(),
+    closed: false,
+};
+
+let mut file = std::env::temp_dir();
+file.push("serialized_unchecked");
+// SAFETY: Shape<Vec<bool>> has no padding
+unsafe { s.store(&file)? };
+
+// SAFETY: the file comes from a correct serialization
+let t = unsafe { <Shape<Vec<bool>>>::load_full(&file)? };
+assert_eq!(t, s);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Data serialized with the checked methods can be deserialized with the unchecked
+ones, and vice versa.
+
+Types deriving [`Epserde`] are checked automatically whenever possible. If
+you want to make sure that a type is checked, you can mark it with
+`#[epserde(checked)]`: if it is not, the compiler will report an error at its
+definition, pointing at the offending field. The macro [`assert_checked!`]
+makes the same assertion on given types, such as instantiations of generic
+types:
+
+```rust
+# use epserde::prelude::*;
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
 #[epserde(zero_copy, checked)]
 struct Point {
@@ -623,43 +709,11 @@ struct Shape<P> {
     closed: bool,
 }
 
-let s = Shape {
-    points: vec![Point { x: 0, y: 0 }, Point { x: 1, y: 2 }],
-    name: "segment".to_string(),
-    closed: false,
-};
-
-// Serialize it: no unsafe code is needed
-let mut file = std::env::temp_dir();
-file.push("serialized_checked");
-s.store_checked(&file)?;
-
-// Load it in memory and ε-copy deserialize it: points is a &[Point]
-let m = <Shape<Vec<Point>>>::load_mem_checked(&file)?;
-let t = m.uncase();
-assert_eq!(t.points, s.points.as_slice());
-assert_eq!(t.name, s.name);
-
-// This is a traditional deserialization instead
-let u = <Shape<Vec<Point>>>::load_full_checked(&file)?;
-assert_eq!(u, s);
-
-// Corrupting the last byte, which is the bool field, yields an error
-let mut b = std::fs::read(&file)?;
-*b.last_mut().unwrap() = 2;
-assert!(<Shape<Vec<Point>>>::deserialize_full_checked(&mut b.as_slice()).is_err());
-# Ok(())
-# }
-# #[cfg(not(feature = "checked"))]
-# fn main() {}
+epserde::assert_checked!(Shape<Vec<Point>>, Shape<Box<[u64]>>);
 ```
 
-The `bool` field is checked in constant time, and the `String` field is
-checked to be valid UTF-8. A `Shape<Vec<bool>>`, instead, cannot be used with
-the checked methods, as its vector would be ε-copy deserialized as a slice
-referencing the serialized data, which might contain invalid values: you will
-get a compilation error. Data serialized with the checked methods can be
-deserialized with the unchecked ones, and vice versa.
+The documentation of the [`checked`] module explains in detail why a type
+might not be checked, and how to find out which of its fields is the culprit.
 
 ## Example: (Structures containing references to) slices
 
@@ -675,19 +729,19 @@ let s: &[i32] = v.as_ref();
 // Serialize it
 let mut file = std::env::temp_dir();
 file.push("serialized9");
-unsafe { s.store(&file)? };
+s.store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
 // We must deserialize as a vector, even if we are getting back a reference
-let t: &[i32] = unsafe { <Vec<i32>>::deserialize_eps(b.as_ref())? };
-let t: Vec<i32> = unsafe { <Vec<i32>>::deserialize_full(
+let t: &[i32] = <Vec<i32>>::deserialize_eps_checked(b.as_ref())?;
+let t: Vec<i32> = <Vec<i32>>::deserialize_full_checked(
         &mut std::fs::File::open(&file)?
-    )? };
-let t: MemCase<Vec<i32>> = unsafe { <Vec<i32>>::mmap(&file, Flags::empty())? };
+    )?;
+let t: MemCase<Vec<i32>> = <Vec<i32>>::load_mmap_checked(&file, Flags::empty())?;
 
 // Or as a boxed slice
-let t: &[i32] = unsafe { <Box<[i32]>>::deserialize_eps(b.as_ref())? };
+let t: &[i32] = <Box<[i32]>>::deserialize_eps_checked(b.as_ref())?;
 
 // Within a structure
 #[derive(Epserde, Debug, PartialEq, Eq, Default, Clone)]
@@ -697,19 +751,19 @@ struct Data<A> {
 
 let d = Data { s };
 // Serialize it
-unsafe { d.store(&file)? };
+d.store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
 // We must deserialize the field as a vector, even if we are getting back a reference
-let t: Data<&[i32]> = unsafe { <Data<Vec<i32>>>::deserialize_eps(b.as_ref())? };
-let t: Data<Vec<i32>> = unsafe { <Data<Vec<i32>>>::deserialize_full(
+let t: Data<&[i32]> = <Data<Vec<i32>>>::deserialize_eps_checked(b.as_ref())?;
+let t: Data<Vec<i32>> = <Data<Vec<i32>>>::deserialize_full_checked(
         &mut std::fs::File::open(&file)?
-    )? };
-let t: MemCase<Data<Vec<i32>>> = unsafe { <Data<Vec<i32>>>::mmap(&file, Flags::empty())? };
+    )?;
+let t: MemCase<Data<Vec<i32>>> = <Data<Vec<i32>>>::load_mmap_checked(&file, Flags::empty())?;
 
 // Or as a boxed slice
-let t: Data<&[i32]> = unsafe { <Data<Box<[i32]>>>::deserialize_eps(b.as_ref())? };
+let t: Data<&[i32]> = <Data<Box<[i32]>>>::deserialize_eps_checked(b.as_ref())?;
 
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
@@ -735,13 +789,13 @@ struct Outer<T>(#[epserde(force_full_copy)] Inner<T>);
 let s: Outer<Vec<isize>> = Outer(Inner(vec![0, 1, 2, 3]));
 let mut file = std::env::temp_dir();
 file.push("serialized10");
-unsafe { s.store(&file)? };
+s.store_checked(&file)?;
 let b = std::fs::read(&file)?;
 
 // force_full_copy pins the inner field: its type stays Inner<Vec<isize>> in the
 // deserialization type rather than being substituted to Inner<&[isize]>.
 let t: Outer<Vec<isize>> =
-    unsafe { <Outer<Vec<isize>>>::deserialize_eps(b.as_ref())? };
+    <Outer<Vec<isize>>>::deserialize_eps_checked(b.as_ref())?;
 assert_eq!(s.0.0, t.0.0);
 
 # Ok::<(), Box<dyn std::error::Error>>(())
@@ -875,19 +929,19 @@ let i: Iter<'_, i32> = v.iter();
 // Serialize it by wrapping it in a SerIter
 let mut file = std::env::temp_dir();
 file.push("serialized11");
-unsafe { SerIter::<i32, _>::from(i).store(&file)? };
+SerIter::<i32, _>::from(i).store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
 // We must deserialize as a vector, even if we are getting back a reference
-let t: &[i32] = unsafe { <Vec<i32>>::deserialize_eps(b.as_ref())? };
-let t: Vec<i32> = unsafe { <Vec<i32>>::deserialize_full(
+let t: &[i32] = <Vec<i32>>::deserialize_eps_checked(b.as_ref())?;
+let t: Vec<i32> = <Vec<i32>>::deserialize_full_checked(
         &mut std::fs::File::open(&file)?
-    )? };
-let t: MemCase<Vec<i32>> = unsafe { <Vec<i32>>::mmap(&file, Flags::empty())? };
+    )?;
+let t: MemCase<Vec<i32>> = <Vec<i32>>::load_mmap_checked(&file, Flags::empty())?;
 
 // Or as a boxed slice
-let t: &[i32] = unsafe { <Box<[i32]>>::deserialize_eps(b.as_ref())? };
+let t: &[i32] = <Box<[i32]>>::deserialize_eps_checked(b.as_ref())?;
 
 // Within a structure
 #[derive(Epserde, Debug, PartialEq, Eq, Default, Clone)]
@@ -897,19 +951,19 @@ struct Data<A> {
 
 let d = Data { s: SerIter::<i32, _>::from(v.iter()) };
 // Serialize it
-unsafe { d.store(&file)? };
+d.store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
 // We must deserialize the field as a vector, even if we are getting back a reference
-let t: Data<&[i32]> = unsafe { <Data<Vec<i32>>>::deserialize_eps(b.as_ref())? };
-let t: Data<Vec<i32>> = unsafe { <Data<Vec<i32>>>::deserialize_full(
+let t: Data<&[i32]> = <Data<Vec<i32>>>::deserialize_eps_checked(b.as_ref())?;
+let t: Data<Vec<i32>> = <Data<Vec<i32>>>::deserialize_full_checked(
         &mut std::fs::File::open(&file)?
-    )? };
-let t: MemCase<Data<Vec<i32>>> = unsafe { <Data<Vec<i32>>>::mmap(&file, Flags::empty())? };
+    )?;
+let t: MemCase<Data<Vec<i32>>> = <Data<Vec<i32>>>::load_mmap_checked(&file, Flags::empty())?;
 
 // Or as a boxed slice
-let t: Data<&[i32]> = unsafe { <Data<Box<[i32]>>>::deserialize_eps(b.as_ref())? };
+let t: Data<&[i32]> = <Data<Box<[i32]>>>::deserialize_eps_checked(b.as_ref())?;
 
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
@@ -978,13 +1032,20 @@ impl<'a> DeserInner for S<'a> {
     }
 }
 
+// SAFETY: serialization writes a slice of bytes, and ε-copy deserialization
+// references a slice of bytes, which accepts every bit pattern; full-copy
+// deserialization panics. The constant evaluates the one of the field type.
+unsafe impl Checked for S<'_> {
+    const VERIFIED: () = <&[u8] as Checked>::VERIFIED;
+}
+
 let s = [0_u8, 1, 2, 3];
 let v = S(&s);
 let mut file = std::env::temp_dir();
 file.push("serialized12");
-unsafe { v.store(&file)? };
+v.store_checked(&file)?;
 let b = std::fs::read(&file)?;
-let w = unsafe { <S>::deserialize_eps(&b)? };
+let w = <S>::deserialize_eps_checked(&b)?;
 assert_eq!(v.0, w.0);
 #     Ok(())
 # }
@@ -993,7 +1054,10 @@ assert_eq!(v.0, w.0);
 The code above follows closely the derive-generated implementation you could
 obtain if the inner type was `Vec<u8>`, just replacing the inner type where
 necessary, and keeping full-copy deserialization unimplemented, as there is no
-type with an owned inner field to return.
+type with an owned inner field to return. Implementing by hand the unsafe
+marker trait [`Checked`] makes the checked methods available: this is possible
+because the code is sound on every input, as it only references a slice of
+bytes.
 
 ## More Examples
 
@@ -1041,12 +1105,12 @@ struct Data<T> {
 let s: Data<Vec<isize>> = Data { data: vec![0, 1, 2, 3], phantom: PhantomData };
 let mut file = std::env::temp_dir();
 file.push("serialized13");
-unsafe { s.store(&file)? };
+s.store_checked(&file)?;
 let b = std::fs::read(&file)?;
 
 // The data field is substituted to &[isize] in the ε-copy deserialized form,
 // and so is the phantom slot.
-let t = unsafe { <Data<Vec<isize>>>::deserialize_eps(b.as_ref())? };
+let t = <Data<Vec<isize>>>::deserialize_eps_checked(b.as_ref())?;
 assert_eq!(s.data.as_slice(), t.data);
 let _phantom_check: PhantomData<&[isize]> = t.phantom;
 #     Ok(())
@@ -1089,11 +1153,11 @@ let s: Data<str, Vec<isize>> = Data {
 };
 let mut file = std::env::temp_dir();
 file.push("serialized14");
-unsafe { s.store(&file)? };
+s.store_checked(&file)?;
 let b = std::fs::read(&file)?;
 
 // K stays str in the ε-copy deserialized form; only T is substituted.
-let t = unsafe { <Data<str, Vec<isize>>>::deserialize_eps(b.as_ref())? };
+let t = <Data<str, Vec<isize>>>::deserialize_eps_checked(b.as_ref())?;
 assert_eq!(s.inner.data.as_slice(), t.inner.data);
 #     Ok(())
 # }
@@ -1122,9 +1186,8 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
 - `schema`: used only by the examples to print the [schema] of the serialized
   data.
 
-- `checked`: the safe [checked methods](#checked-and-unchecked-methods) for
-  types implementing [`Checked`]; it depends on the [zerocopy] crate, which is
-  re-exported as `epserde::checked::zerocopy`.
+- `checked` (default): the safe [checked
+  methods](#checked-and-unchecked-methods) for types implementing [`Checked`].
 
 ## MemDbg / MemSize
 
@@ -1545,17 +1608,17 @@ deserialize it as an `Arc<&[T]>`.
 
 ### Checked serialization and deserialization
 
-The checked methods of [`CheckedSerialize`] and [`CheckedDeserialize`] are
-available for types implementing the marker trait [`Checked`], which the
-procedural macro [`Epserde`] implements for types marked with
-`#[epserde(checked)]` whose fields have types implementing [`Checked`]. For
-standard types:
+The checked methods of [`Serialize`] and [`Deserialize`] are available for
+types implementing the marker trait [`Checked`], which the procedural macro
+[`Epserde`] implements for all types whose fields have types implementing
+[`Checked`], except for zero-copy enums, whose tags have invalid bit patterns.
+For standard types:
 
 - primitive numeric types, `()`, `RangeFull`, `PhantomData<T>`, and arrays and
   tuples of such types accept every bit pattern and have no padding, so they
   implement both [`Checked`] and [`CheckedZeroCopy`]; a user-defined zero-copy
-  type implements both traits if it is marked with `#[epserde(checked)]` and
-  implements the [`FromBytes`] and [`IntoBytes`] traits of [zerocopy];
+  structure implements both traits if the types of its fields do, and the
+  absence of padding is checked at compile time;
 
 - `bool`, `char`, and nonzero integers implement [`Checked`], but not
   [`CheckedZeroCopy`]: they are checked in constant time when they are
@@ -1577,8 +1640,20 @@ Checked deserialization validates the values above and the tags of enums, and
 it never passes uninitialized memory to [`read_exact`]. The type and alignment
 hashes are checked as usual, but the soundness of checked deserialization does
 not depend on them. All checked methods are safe, except for
-[`CheckedDeserialize::mmap_checked`], whose only safety requirement is that the
-file is not modified while it is mapped.
+[`Deserialize::mmap_checked`], whose only safety requirement is that the file
+is not modified while it is mapped.
+
+Whether a type is checked is verified at compile time, but where the compiler
+reports an error depends on how the verification is requested:
+
+| Request | Error reported | Verified |
+|---------|----------------|----------|
+| calling a checked method | at the call (`cargo build`) | everything |
+| `#[epserde(checked)]` | at the offending field (also `cargo check`) | what does not depend on type or const parameters; padding, if there are no parameters |
+| [`assert_checked!`] | at the macro (also `cargo check`) | everything |
+
+In particular, the absence of padding in a zero-copy structure with type or
+const parameters can be verified only on its instantiations.
 
 ## Derived and hand-made implementations
 
@@ -1586,8 +1661,13 @@ We strongly suggest using the procedural macro [`Epserde`] to make your own
 types serializable and deserializable. Just invoking the macro on your structure
 will make it fully functional with ε-serde. The attribute `#[epserde(zero_copy)]`
 can be used to make a structure zero-copy, albeit it must satisfy [a few
-prerequisites]. The attribute `#[epserde(checked)]` makes a type usable with the
-[checked methods](#checked-and-unchecked-methods).
+prerequisites]. Types are usable with the [checked
+methods](#checked-and-unchecked-methods) whenever the types of their fields
+are; the attribute `#[epserde(checked)]` asserts that this happens, reporting
+an error at the definition of the type, pointing at the offending field,
+otherwise. Types with hand-made implementations, instead, can be used only with
+the unchecked methods, unless they implement the unsafe marker trait
+[`Checked`], whose documentation describes the requirements.
 
 The macro provides also an `#[epserde(bound(ser = ..., deser = ...))]` attribute,
 which can be used to add trait bounds to the generated code (see the example
@@ -1679,9 +1759,9 @@ European Union nor the Italian MUR can be held responsible for them.
 [this example]: #example-advanced-structures-containing-references
 [`Checked`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checked.html
 [`CheckedZeroCopy`]: https://docs.rs/epserde/latest/epserde/checked/trait.CheckedZeroCopy.html
-[`CheckedSerialize`]: https://docs.rs/epserde/latest/epserde/checked/trait.CheckedSerialize.html
-[`CheckedDeserialize`]: https://docs.rs/epserde/latest/epserde/checked/trait.CheckedDeserialize.html
-[`CheckedDeserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/checked/trait.CheckedDeserialize.html#tymethod.mmap_checked
-[`FromBytes`]: https://docs.rs/zerocopy/latest/zerocopy/trait.FromBytes.html
-[`IntoBytes`]: https://docs.rs/zerocopy/latest/zerocopy/trait.IntoBytes.html
-[zerocopy]: https://crates.io/crates/zerocopy
+[`Deserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
+[`assert_checked!`]: https://docs.rs/epserde/latest/epserde/macro.assert_checked.html
+[`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
+[`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_full_checked
+[`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
+[`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
