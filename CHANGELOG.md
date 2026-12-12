@@ -24,6 +24,10 @@
   deserialization, and `FullCopyUnsupported`, which hand-written code can
   return for types that cannot be full-copy deserialized.
 
+### Fixed
+
+- Deriving `Epserde` on an enum without variants no longer fails to compile.
+
 ## [0.13.2] - 2026-10-12
 
 ### New

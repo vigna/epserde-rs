@@ -197,6 +197,30 @@ pub(crate) fn gen_epserde_enum_impl(
     } = gen_epserde_parts(ctx, &cls, &all_fields_types, &all_full_deser_fields);
     let tag = (0..variant_arm.len()).collect::<Vec<_>>();
 
+    // An enum without variants cannot be zero-copy, as Rust does not allow
+    // repr(C) on it, so the hint to declare it as such does not apply
+    let could_be_zero_copy = if variant_arm.is_empty() {
+        quote!(false)
+    } else {
+        could_be_zero_copy
+    };
+
+    // An enum without variants has no values: dereferencing self makes the
+    // empty match exhaustive (a match on a reference would not be), and the
+    // match has type !, so no trailing Ok(()) (which would be unreachable)
+    let ser_body = if variant_arm.is_empty() {
+        quote! { match *self {} }
+    } else {
+        quote! {
+            match self {
+                #(
+                   Self::#variant_arm => { #variant_ser }
+                )*
+            }
+            Ok(())
+        }
+    };
+
     let name = &ctx.derive_input.ident;
     let is_deep_copy = ctx.is_deep_copy;
     let generics_for_impl = &ctx.generics_for_impl;
@@ -236,12 +260,7 @@ pub(crate) fn gen_epserde_enum_impl(
                     // is missing
                     const { assert!(!(! #is_deep_copy && #could_be_zero_copy), concat!("Enum ", #name_str, " could be zero-copy, but it has not been declared as such; use either #[epserde(zero_copy)] or #[epserde(deep_copy)] to silence this error")); }
 
-                    match self {
-                        #(
-                           Self::#variant_arm => { #variant_ser }
-                        )*
-                    }
-                    Ok(())
+                    #ser_body
                 }
             }
             #[automatically_derived]

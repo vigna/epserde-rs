@@ -430,3 +430,49 @@ fn test_enum_field_named_backend() -> anyhow::Result<()> {
     assert_eq!(eps, v);
     Ok(())
 }
+
+#[test]
+fn test_enum_empty() -> anyhow::Result<()> {
+    // An enum without variants needs no annotation, as it cannot be zero-copy
+    #[derive(Epserde, Debug)]
+    enum Never {}
+
+    #[derive(Epserde, Debug)]
+    struct Holder {
+        v: Vec<Never>,
+        o: Option<Never>,
+    }
+
+    // Every tag is invalid: we turn None into Some, and append the tag of the
+    // empty enum
+    let mut cursor = <AlignedCursor<Aligned16>>::new();
+    unsafe { Holder { v: vec![], o: None }.serialize(&mut cursor)? };
+    let mut bytes = cursor.as_bytes().to_vec();
+    *bytes.last_mut().unwrap() = 1;
+    let len = bytes.len();
+    for tag in [0_usize, 1, usize::MAX] {
+        bytes.truncate(len);
+        bytes.extend_from_slice(&tag.to_ne_bytes());
+        let mut aligned = <AlignedCursor<Aligned16>>::new();
+        epserde::ser::WriteNoStd::write_all(&mut aligned, &bytes)?;
+        assert!(matches!(
+            unsafe { <Holder>::deserialize_full(&mut aligned.as_bytes()) },
+            Err(epserde::deser::Error::InvalidTag(t)) if t == tag
+        ));
+        assert!(matches!(
+            unsafe { <Holder>::deserialize_eps(aligned.as_bytes()) },
+            Err(epserde::deser::Error::InvalidTag(t)) if t == tag
+        ));
+    }
+
+    // Containers of an empty enum can be serialized when empty
+    let h = Holder { v: vec![], o: None };
+    let mut cursor = <AlignedCursor<Aligned16>>::new();
+    unsafe { h.serialize(&mut cursor)? };
+    cursor.set_position(0);
+    let full = unsafe { <Holder>::deserialize_full(&mut cursor)? };
+    assert!(full.v.is_empty() && full.o.is_none());
+    let eps = unsafe { <Holder>::deserialize_eps(cursor.as_bytes())? };
+    assert!(eps.v.is_empty() && eps.o.is_none());
+    Ok(())
+}

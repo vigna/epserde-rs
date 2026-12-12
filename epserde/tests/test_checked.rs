@@ -237,7 +237,13 @@ epserde::assert_checked!(
     Shape<Box<[Counters<2>]>>,
     Item,
     (Pair<u16, u16>, Pair<u16, u16>),
+    Never,
+    Vec<Never>,
 );
+
+// An enum without variants is checked: deserialization always fails
+#[derive(Epserde, Debug)]
+enum Never {}
 
 /// Serializes a value with the checked API into an aligned cursor.
 fn ser<T: Serialize + Checked>(value: &T) -> Result<AlignedCursor> {
@@ -612,5 +618,35 @@ fn test_padded_fields_unchecked() -> Result<()> {
     unsafe { z.serialize(&mut cursor)? };
     let e = unsafe { <[ZeroCopyWithPadded; 1]>::deserialize_eps(cursor.as_bytes())? };
     assert_eq!(*e, z);
+    Ok(())
+}
+
+#[derive(Epserde, Debug)]
+struct MaybeNever {
+    o: Option<Never>,
+}
+
+#[test]
+fn test_empty_enum() -> Result<()> {
+    let mut cursor = <AlignedCursor>::new();
+    MaybeNever { o: None }.serialize_checked(&mut cursor)?;
+    let mut bytes = cursor.as_bytes().to_vec();
+    // Turn None into Some, and append the tag of the empty enum
+    *bytes.last_mut().unwrap() = 1;
+    let len = bytes.len();
+    for tag in [0_usize, 1, usize::MAX] {
+        bytes.truncate(len);
+        bytes.extend_from_slice(&tag.to_ne_bytes());
+        let mut aligned = <AlignedCursor>::new();
+        epserde::ser::WriteNoStd::write_all(&mut aligned, &bytes)?;
+        assert!(matches!(
+            <MaybeNever>::deserialize_full_checked(&mut aligned.as_bytes()),
+            Err(Error::InvalidTag(t)) if t == tag
+        ));
+        assert!(matches!(
+            <MaybeNever>::deserialize_eps_checked(aligned.as_bytes()),
+            Err(Error::InvalidTag(t)) if t == tag
+        ));
+    }
     Ok(())
 }
