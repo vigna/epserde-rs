@@ -88,9 +88,9 @@ pub unsafe fn deser_full_vec_zero<T: ZeroCopy>(
     let mut res: Vec<T> = Vec::new();
     if backend.is_checked() && num_bytes != 0 {
         // In checked mode read_exact must not see uninitialized memory, so
-        // we have to zero the memory before reading. To keep memory usage
-        // proportional to the length of the input, rather than to a length
-        // read from the input, we read in chunks.
+        // we have to zero the memory before reading. We read in chunks, so
+        // memory usage is proportional to the length of the input, and a
+        // corrupted length cannot cause a large allocation.
         let chunk_len = checked_prealloc_len::<T>(len);
         let mut remaining = len;
         while remaining != 0 {

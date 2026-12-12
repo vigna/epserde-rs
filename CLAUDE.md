@@ -108,20 +108,23 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   implementing the `Checked` marker (`epserde::checked`). The derive emits
   `Checked` (and `CheckedZeroCopy` for zero-copy structs) for every type
   except zero-copy enums, with higher-ranked field bounds
-  (`for<'__epserde_checked> F: Checked`) so unsatisfied bounds make the impl
-  silently not apply instead of erroring; the output goes through
+  (`for<'__epserde_checked> F: Checked`), so an impl whose field bound does
+  not hold silently does not apply; the output goes through
   `epserde::__checked_impls!`, which expands to nothing without the feature.
   `#[epserde(checked)]` is an assertion: plain bounds spanned at field types
-  (errors point at the field) plus, for parameterless types, a `const _`
-  evaluating `Checked::VERIFIED`; `assert_checked!` does the same for given
-  types. The absence of padding is asserted by `Checked::VERIFIED`, which
+  (errors point at the field) plus, for parameterless zero-copy structs, a
+  `const _` that must contain only the padding assertion, so that an
+  unsatisfied field bound is reported once, at the field;
+  `assert_checked!` evaluates `Checked::VERIFIED` of given types in a
+  `const _`. The absence of padding is asserted by `Checked::VERIFIED`, which
   chains the fields' constants and is evaluated by the checked methods, so
   padding in a generic instantiation is reported by `cargo build`, not
   `cargo check`. rustc evaluates eagerly (even in `cargo check`) any constant
-  of a concrete type named in a compiled body, so automatic impls chain
+  of a concrete type named in a compiled body, so automatic impls must chain
   fields through the generic const fn `checked::__verify::<F>()`, which
-  defers evaluation (otherwise any type containing a padded zero-copy struct
-  would fail to compile); with the attribute, fields are chained directly, so
+  defers evaluation: types containing a padded zero-copy struct must compile
+  when they are not used with checked methods; with the attribute, fields are
+  chained directly, so
   padding in field types not involving parameters is reported at the
   definition also for generic types
 

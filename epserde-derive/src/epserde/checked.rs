@@ -25,24 +25,24 @@ use syn::{Data, spanned::Spanned};
 /// happens if and only if there is no padding. The constant chains those of
 /// the fields, so evaluating the constant of the top-level type (as the
 /// checked methods do) evaluates the assertions of all types involved. The
-/// chaining goes through the hidden function `epserde::checked::__verify`, as
-/// the compiler evaluates eagerly the constants of concrete types referred to
-/// directly: otherwise, a field type with padding would make the definition
-/// fail, even if the type is never used with a checked method.
+/// chaining goes through the hidden function `epserde::checked::__verify`,
+/// whose calls are evaluated only when the calling constant is, so a field
+/// type with padding is reported only when the type is used with a checked
+/// method.
 ///
-/// Bounds on field types are written as higher-ranked bounds with a dummy
-/// lifetime, as otherwise a bound not involving type parameters that does
-/// not hold (e.g., `Vec<bool>: Checked`) would be an error at the definition:
-/// in this way, the implementation simply does not apply.
+/// Bounds on field types are higher-ranked bounds with a dummy lifetime, so
+/// an implementation whose field bound does not hold (e.g., `Vec<bool>:
+/// Checked`) simply does not apply.
 ///
-/// If the type is marked with `#[epserde(checked)]`, the bounds are instead
-/// emitted as plain bounds spanned at the field types, so that the compiler
-/// reports at the definition (pointing at the field) any field whose type,
-/// not involving type parameters, is not checked; moreover, the constants of
-/// the fields are referred to directly, so padding in field types not
-/// involving type parameters is reported at the definition, and, for types
-/// without parameters, the constant of the type itself is evaluated at the
-/// definition, so its own padding is reported, too.
+/// If the type is marked with `#[epserde(checked)]`, the bounds are plain
+/// bounds spanned at the field types, so the compiler reports at the
+/// definition (pointing at the field) any field whose type, not involving
+/// type parameters, is not checked. The constants of the fields are chained
+/// directly, so the compiler evaluates at the definition those of field types
+/// not involving type parameters, reporting their padding. For zero-copy
+/// structures without parameters, a free constant asserts the absence of
+/// padding at the definition; it contains only the padding assertion, so an
+/// unsatisfied field bound is reported only at the field.
 ///
 /// The output is wrapped in a macro of epserde that expands to nothing (or to
 /// an error, if the type is marked with `#[epserde(checked)]`) if the feature
@@ -107,17 +107,20 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
         })
         .collect();
 
-    let padding_check = if ctx.is_zero_copy {
-        let padding_msg = format!(
-            "Structure {name_str} has padding, so it is not checked (its size is not the sum of the sizes of its fields)"
-        );
+    let padding_msg = format!(
+        "Structure {name_str} has padding, so it is not checked (its size is not the sum of the sizes of its fields)"
+    );
+    let padding_assert = |ty: proc_macro2::TokenStream| {
         quote! {
             assert!(
-                ::core::mem::size_of::<Self>()
+                ::core::mem::size_of::<#ty>()
                     == 0 #(+ ::core::mem::size_of::<#all_field_types>())*,
                 #padding_msg
             );
         }
+    };
+    let padding_check = if ctx.is_zero_copy {
+        padding_assert(quote!(Self))
     } else {
         quote!()
     };
@@ -136,8 +139,8 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
 
     // With the attribute, the constants of the fields are referred to
     // directly, so the compiler evaluates at the definition those of field
-    // types not involving parameters; otherwise, a const function defers the
-    // evaluation to that of the constant of the type
+    // types not involving parameters; without the attribute, a const function
+    // defers the evaluation to that of the constant of the type
     let chain = if assert {
         quote! {
             #(
@@ -152,10 +155,13 @@ pub(crate) fn gen_checked_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStream
         }
     };
 
-    // Errors at the definition for types without parameters
-    let early_check = if assert && input.generics.params.is_empty() {
+    // Own padding of zero-copy structures without parameters, at the
+    // definition (the rest is reported by the bounds and by the direct
+    // chaining of the constants of the fields)
+    let early_check = if assert && ctx.is_zero_copy && input.generics.params.is_empty() {
+        let check = padding_assert(quote!(#name));
         quote! {
-            const _: () = <#name as ::epserde::checked::Checked>::VERIFIED;
+            const _: () = { #check };
         }
     } else {
         quote!()

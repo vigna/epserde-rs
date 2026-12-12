@@ -1062,8 +1062,7 @@ necessary, and returning an error on full-copy deserialization, as there is
 no type with an owned inner field to return. Implementing by hand the unsafe
 marker trait [`Checked`] makes the checked methods available: this is possible
 because the code is sound on every input, as it only references a slice of
-bytes, and returns an error, rather than panicking, when it cannot
-deserialize.
+bytes, and returns an error when it cannot deserialize.
 
 ## More Examples
 

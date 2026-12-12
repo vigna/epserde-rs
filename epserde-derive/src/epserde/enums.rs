@@ -206,8 +206,8 @@ pub(crate) fn gen_epserde_enum_impl(
     };
 
     // An enum without variants has no values: dereferencing self makes the
-    // empty match exhaustive (a match on a reference would not be), and the
-    // match has type !, so no trailing Ok(()) (which would be unreachable)
+    // empty match exhaustive, and the match has type !, so it is the whole
+    // body
     let ser_body = if variant_arm.is_empty() {
         quote! { match *self {} }
     } else {
