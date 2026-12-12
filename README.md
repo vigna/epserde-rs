@@ -1013,7 +1013,7 @@ are obviously not fully deserializable. The trait implementations, however, must
 be handled manually, as the derive code does not at this time handle lifetimes.
 
 ```rust
-# use epserde::{deser::deser_eps_slice_zero, prelude::*, ser::ser_slice_zero, ser::WriteWithNames, ser::SerType};
+# use epserde::{deser::deser_eps_slice_zero, prelude::*, ser::WriteWithNames, ser::SerType};
 # use core::hash::Hash;
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 struct S<'a>(&'a [u8]);
@@ -1722,15 +1722,15 @@ const parameters can be verified only on its instantiations.
 
 We strongly suggest using the procedural macro [`Epserde`] to make your own
 types serializable and deserializable. Just invoking the macro on your structure
-will make it fully functional with ε-serde. The attribute `#[epserde(zero_copy)]`
-can be used to make a structure zero-copy, albeit it must satisfy [a few
-prerequisites]. Types are usable with the [checked
-methods](#checked-and-unchecked-methods) whenever the types of their fields
-are (and, for serialization, zero-copy structures have no padding); the
-attribute `#[epserde(checkable)]` asserts that a type is usable with all checked
-methods, reporting an error at the definition of the type, pointing at the
-offending field, otherwise. Types with hand-made implementations, instead, can be used only with
-the unchecked methods, unless they implement the unsafe marker trait
+will make it fully functional with ε-serde. The attribute
+`#[epserde(zero_copy)]` can be used to make a structure zero-copy, albeit it
+must satisfy [a few prerequisites]. Types are usable with the [checked
+methods](#checked-and-unchecked-methods) whenever the types of their fields are
+(and, for serialization, zero-copy structures have no padding); the attribute
+`#[epserde(checkable)]` asserts that a type is usable with all checked methods,
+reporting an error at the definition of the type, pointing at the offending
+field, otherwise. Types with hand-made implementations, instead, can be used
+only with the unchecked methods, unless they implement the unsafe marker trait
 [`Checkable`], whose documentation describes the requirements.
 
 The macro provides also an `#[epserde(bound(ser = ..., deser = ...))]` attribute,
