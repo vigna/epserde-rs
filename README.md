@@ -1097,7 +1097,7 @@ impl<'a> DeserInner for S<'a> {
 
 // SAFETY: serialization writes a slice of bytes, and ε-copy deserialization
 // references a slice of bytes, which accepts every bit pattern; full-copy
-// deserialization returns an error. The constants evaluate those of the
+// deserialization returns an error. The macro chains the constants of the
 // field type.
 unsafe impl Checkable for S<'_> {
     epserde::checkable_constants!(&[u8]);
@@ -1123,7 +1123,9 @@ necessary, and returning an error on full-copy deserialization, as there is
 no type with an owned inner field to return. Implementing by hand the unsafe
 trait [`Checkable`] makes the checked methods available: this is possible
 because the code is sound on every input, as it only references a slice of
-bytes, and returns an error when it cannot deserialize.
+bytes, and returns an error when it cannot deserialize. The constants of the
+trait are defined by the macro [`checkable_constants!`], given the type the
+code relies upon.
 
 ## More Examples
 
@@ -1856,6 +1858,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`bytemuck`]: https://docs.rs/bytemuck/latest/bytemuck/
 [`Deserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
 [`assert_checkable!`]: https://docs.rs/epserde/latest/epserde/macro.assert_checkable.html
+[`checkable_constants!`]: https://docs.rs/epserde/latest/epserde/macro.checkable_constants.html
 [`assert_no_padding!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_padding.html
 [`assert_no_bit_scan!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_bit_scan.html
 [assertions section]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions

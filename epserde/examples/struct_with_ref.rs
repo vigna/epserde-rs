@@ -14,9 +14,11 @@
 //! derive-generated code one would obtain if the inner type was `Vec<u8>`, just
 //! replacing the inner type where necessary, and returning an error on
 //! full-copy deserialization. Implementing the unsafe trait [`Checkable`]
-//! by hand makes the safe (checked) methods available.
+//! by hand, with the macro [`checkable_constants!`] defining its constants,
+//! makes the safe (checked) methods available.
 //!
 //! [`Checkable`]: epserde::checked::Checkable
+//! [`checkable_constants!`]: epserde::checkable_constants
 //!
 //! Please compile with the "schema" feature to see the schema output.
 
@@ -78,7 +80,7 @@ impl DeserInner for S<'_> {
 
 // SAFETY: serialization writes a slice of bytes, and ε-copy deserialization
 // references a slice of bytes, which accepts every bit pattern; full-copy
-// deserialization returns an error. The constants evaluate those of the
+// deserialization returns an error. The macro chains the constants of the
 // field type.
 unsafe impl Checkable for S<'_> {
     epserde::checkable_constants!(&[u8]);

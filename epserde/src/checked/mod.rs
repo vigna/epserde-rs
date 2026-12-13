@@ -206,18 +206,20 @@
 //! # Hand-written code
 //!
 //! The [`Epserde`] derive macro implements [`Checkable`] for every type whose
-//! fields have types implementing [`Checkable`]: no annotation is necessary.
-//! A type with hand-written (de)serialization code, or coming from a crate
-//! that does not derive [`Epserde`], is [`Checkable`] only if it implements
-//! the trait, which its author can do if the code satisfies its requirements.
-//! A type containing such a type is not [`Checkable`] either: the compiler
-//! error of a checked method names the type that is not [`Checkable`]. To
-//! find the culprit, add `#[epserde(checkable)]` to a type deriving
+//! fields have types implementing [`Checkable`]: no annotation is necessary. A
+//! type with hand-written (de)serialization code, or coming from a crate that
+//! does not derive [`Epserde`], is [`Checkable`] only if it implements the
+//! trait, which its author can do if the code satisfies its requirements. The
+//! constants of the trait are usually defined with the macro
+//! [`checkable_constants!`], given the types the code relies upon. A type
+//! containing a type that is not [`Checkable`] is not [`Checkable`] either: the
+//! compiler error of a checked method names the type that is not [`Checkable`].
+//! To find the culprit, add `#[epserde(checkable)]` to a type deriving
 //! [`Epserde`], so that the compiler reports an error pointing at the field
 //! whose type is not [`Checkable`]; the attribute also makes sure that a
 //! modification of the type, or of the types it contains, does not make the
-//! checked methods unavailable by mistake. Checked methods are also
-//! unavailable if the feature `checked` of ε-serde is not enabled.
+//! checked methods unavailable by mistake. Checked methods are also unavailable
+//! if the feature `checked` of ε-serde is not enabled.
 //!
 //! # Examples
 //!
@@ -274,6 +276,7 @@
 //! [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 //! [`assert_no_padding!`]: crate::assert_no_padding
 //! [`assert_checkable!`]: crate::assert_checkable
+//! [`checkable_constants!`]: crate::checkable_constants
 //! [`assert_no_bit_scan!`]: crate::assert_no_bit_scan
 //! [`assert_no_utf8_scan!`]: crate::assert_no_utf8_scan
 //! [below]: #linear-time-validation

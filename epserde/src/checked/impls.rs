@@ -10,8 +10,13 @@
 //! mode by [`CopyType::is_valid_bits`], unless they accept every bit pattern,
 //! and strings are checked to be valid UTF-8.
 //!
-//! The constants of [`Checkable`] of types with type parameters evaluate those
-//! of their parameters.
+//! The constants of [`Checkable`] of types with type parameters chain those of
+//! their parameters through [`checkable_constants!`], as hand-written
+//! implementations do, except for sequences, whose constant
+//! [`Checkable::NO_BIT_SCAN`] depends on whether the zero-copy element type
+//! accepts every bit pattern.
+//!
+//! [`checkable_constants!`]: crate::checkable_constants
 
 use super::{Checkable, chain_assertions};
 use crate::impls::iter::SerIter;
@@ -102,10 +107,7 @@ impl_checkable_leaf!(['a] &'a str, false);
 // in time bounded by the size of the array
 
 unsafe impl<T: Checkable, const N: usize> Checkable for [T; N] {
-    const NO_PADDING: () = T::NO_PADDING;
-    const ASSERTIONS: () = chain_assertions::<T>();
-    const NO_BIT_SCAN: bool = T::NO_BIT_SCAN;
-    const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
+    crate::checkable_constants!(T);
 }
 
 // Sequences
@@ -140,18 +142,14 @@ impl_checkable_seq!(Vec<T>, Box<[T]>, &[T], &mut [T]);
 macro_rules! impl_checkable_tuples {
     ($($t:ident),*) => {
         unsafe impl<T: Checkable> Checkable for ($($t,)*) {
-            const NO_PADDING: () = {
-                let _ = T::NO_PADDING;
+            crate::__checkable_constants!([T] {
                 assert!(
                     core::mem::size_of::<Self>()
                         == (0_usize $( + { let _ = core::stringify!($t); 1_usize } )*)
                             * core::mem::size_of::<T>(),
                     "Homogeneous tuple has padding, so it cannot be serialized by checked methods"
                 );
-            };
-            const NO_BIT_SCAN: bool = T::NO_BIT_SCAN;
-            const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
-            const ASSERTIONS: () = chain_assertions::<T>();
+            } {});
         }
     };
 }
@@ -173,14 +171,7 @@ impl_checkable_tuples_muncher!(T, T, T, T, T, T, T, T, T, T, T, T);
 macro_rules! impl_checkable_generic {
     ($($ty:ty => $($p:ident),+);* $(;)?) => {$(
         unsafe impl<$($p: Checkable),+> Checkable for $ty {
-            const NO_PADDING: () = {
-                $( let _ = $p::NO_PADDING; )+
-            };
-            const NO_BIT_SCAN: bool = true $( && $p::NO_BIT_SCAN )+;
-            const NO_UTF8_SCAN: bool = true $( && $p::NO_UTF8_SCAN )+;
-            const ASSERTIONS: () = {
-                $( chain_assertions::<$p>(); )+
-            };
+            crate::checkable_constants!($($p),+);
         }
     )*};
 }
