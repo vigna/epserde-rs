@@ -78,10 +78,12 @@ impl DeserInner for S<'_> {
 
 // SAFETY: serialization writes a slice of bytes, and ε-copy deserialization
 // references a slice of bytes, which accepts every bit pattern; full-copy
-// deserialization returns an error. The constant evaluates the one of the
+// deserialization returns an error. The constants evaluate those of the
 // field type.
 unsafe impl Checkable for S<'_> {
     const NO_PADDING: () = <&[u8] as Checkable>::NO_PADDING;
+    const NO_BIT_SCAN: () = <&[u8] as Checkable>::NO_BIT_SCAN;
+    const NO_UTF8_SCAN: () = <&[u8] as Checkable>::NO_UTF8_SCAN;
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

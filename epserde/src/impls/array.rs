@@ -7,6 +7,7 @@
 
 //! Implementations for arrays.
 
+use crate::deser::helpers::check_zero_bits;
 use crate::prelude::*;
 use core::hash::Hash;
 use core::mem::MaybeUninit;
@@ -15,6 +16,13 @@ use ser::*;
 
 unsafe impl<T: CopyType, const N: usize> CopyType for [T; N] {
     type Copy = T::Copy;
+    const ANY_BITS: bool = T::ANY_BITS;
+
+    #[inline(always)]
+    fn is_valid_bits(bytes: &[u8]) -> bool {
+        let size = size_of::<T>();
+        size == 0 || bytes.chunks_exact(size).all(T::is_valid_bits)
+    }
 }
 
 impl<T: TypeHash, const N: usize> TypeHash for [T; N] {
@@ -112,6 +120,9 @@ impl<T: ZeroCopy, const N: usize> DeserHelper<Zero> for [T; N] {
                 core::mem::size_of::<[T; N]>(),
             );
             backend.read_exact(slice)?;
+            if backend.is_checked() {
+                check_zero_bits::<T>(slice)?;
+            }
             Ok(res.assume_init())
         }
     }
@@ -128,6 +139,9 @@ impl<T: ZeroCopy, const N: usize> DeserHelper<Zero> for [T; N] {
             return Ok(unsafe { core::ptr::NonNull::<[T; N]>::dangling().as_ref() });
         }
         let block = backend.data.get(..bytes).ok_or(deser::Error::ReadError)?;
+        if backend.is_checked() {
+            check_zero_bits::<T>(block)?;
+        }
         let (pre, data, after) = unsafe { block.align_to::<[T; N]>() };
         if !pre.is_empty() {
             return Err(deser::Error::AlignmentError);

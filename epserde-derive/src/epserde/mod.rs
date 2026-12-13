@@ -16,6 +16,7 @@ pub(crate) mod classify;
 pub(crate) mod enums;
 pub(crate) mod helpers;
 pub(crate) mod structs;
+pub(crate) mod valid_bits;
 
 use std::collections::HashSet;
 use syn::{
@@ -65,9 +66,13 @@ pub(crate) struct EpserdeContext<'a> {
     pub(crate) is_zero_copy: bool,
     /// Whether the type has `#[epserde(deep_copy)]`
     pub(crate) is_deep_copy: bool,
-    /// Whether the type has `#[epserde(checkable)]`, which asserts that the
-    /// type is `Checkable`.
-    pub(crate) is_checkable: bool,
+    /// Whether the type has `#[epserde(no_bit_scan)]`, which asserts that
+    /// checked deserialization of the type does not validate the elements of
+    /// a sequence.
+    pub(crate) no_bit_scan: bool,
+    /// Whether the type has `#[epserde(no_utf8_scan)]`, which asserts that
+    /// checked deserialization of the type does not check strings.
+    pub(crate) no_utf8_scan: bool,
     /// Additional where-clause predicates for `DeserInner` impl from
     /// `#[epserde(bound(deser = "..."))]`.
     pub(crate) deser_bounds: Vec<WherePredicate>,
@@ -269,7 +274,8 @@ pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream 
         is_repr_c: attrs.is_repr_c,
         is_zero_copy: attrs.is_zero_copy,
         is_deep_copy: attrs.is_deep_copy,
-        is_checkable: attrs.is_checkable,
+        no_bit_scan: attrs.no_bit_scan,
+        no_utf8_scan: attrs.no_utf8_scan,
         deser_bounds: attrs.deser_bounds,
         ser_bounds: attrs.ser_bounds,
     };

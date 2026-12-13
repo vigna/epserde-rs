@@ -20,6 +20,7 @@ use super::checks::{
     gen_fixed_point_check, gen_full_copy_consistency_check, gen_seq_deep_check, gen_zero_copy_exprs,
 };
 use super::classify::{FieldClassification, push_conflict_idents};
+use super::valid_bits::gen_valid_bits_items;
 
 /// The parts of the derived `SerInner` and `DeserInner` implementations that
 /// are computed identically for structs and enums from the classification of
@@ -171,10 +172,34 @@ pub(crate) fn gen_zero_copy_impl(
     let generics_for_type = &ctx.generics_for_type;
     let where_clause = &ctx.where_clause;
 
+    // The validation of bit patterns uses the items of CopyType of the types
+    // of the fields
+    let mut copy_type_where_clause = (*where_clause).clone();
+    let field_types: Vec<&syn::Type> = match &ctx.derive_input.data {
+        syn::Data::Struct(s) => s.fields.iter().map(|f| &f.ty).collect(),
+        syn::Data::Enum(e) => e
+            .variants
+            .iter()
+            .flat_map(|v| v.fields.iter().map(|f| &f.ty))
+            .collect(),
+        syn::Data::Union(_) => unreachable!("union types are not supported"),
+    };
+    let mut seen = HashSet::new();
+    for ty in field_types {
+        if seen.insert(quote!(#ty).to_string()) {
+            copy_type_where_clause
+                .predicates
+                .push(syn::parse_quote!(#ty: ::epserde::traits::CopyType));
+        }
+    }
+    let valid_bits_items = gen_valid_bits_items(ctx);
+
     quote! {
         #[automatically_derived]
-        unsafe impl #generics_for_impl ::epserde::traits::CopyType for #name #generics_for_type #where_clause {
+        unsafe impl #generics_for_impl ::epserde::traits::CopyType for #name #generics_for_type #copy_type_where_clause {
             type Copy = ::epserde::traits::Zero;
+
+            #valid_bits_items
         }
 
         #[automatically_derived]

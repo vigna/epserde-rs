@@ -20,8 +20,7 @@ mod utils;
 ///
 /// It generates implementations for the traits `CopyType`, `TypeHash`,
 /// `AlignHash`, `SerInner`, and `DeserInner` (and `PadTo` for zero-copy
-/// types), and, with the feature `checked` of ε-serde, `Checkable` (and
-/// `AnyBits` for zero-copy structures).
+/// types), and, with the feature `checked` of ε-serde, `Checkable`.
 ///
 /// Presently we do not support unions, where clauses on the original type,
 /// and lifetime generics.
@@ -57,19 +56,22 @@ mod utils;
 ///
 /// With the feature `checked` of ε-serde (enabled by default), the macro
 /// implements the marker trait `Checkable`, which makes the safe [checked
-/// methods] of `Serialize` and `Deserialize` available, for every type except
-/// zero-copy enums. The implementation applies when the types of the fields
-/// implement `Checkable` (`AnyBits`, for zero-copy structures, which then
-/// implement `AnyBits`, too), so no annotation is necessary.
+/// methods] of `Serialize` and `Deserialize` available. The implementation
+/// applies when the types of the fields implement `Checkable`, so no
+/// annotation is necessary. For zero-copy types, the macro implements the
+/// validation of bit patterns used by checked deserialization (the items
+/// `ANY_BITS` and `is_valid_bits` of `CopyType`): the fields of
+/// structures are validated, and the tags of enums, followed by the fields of
+/// the corresponding variant.
 ///
-/// The attribute `#[epserde(checkable)]` asserts that the type can be used with
-/// all checked methods: if the type of a field does not implement the
-/// required trait, the compiler reports an error at the definition of the
-/// type, pointing at the field. The absence of padding, which is necessary
-/// for serialization, is checked at the definition, too, for the types of the
-/// fields not involving type or const parameters, and for the type itself, if
-/// it has no parameters. Marking a zero-copy enum with the attribute is an
-/// error.
+/// The attribute `#[epserde(no_bit_scan)]` asserts that checked
+/// deserialization of the type does not validate, in time linear in their
+/// length, the elements of vectors, boxed slices, or slices, that is, that
+/// their zero-copy element types accept every bit pattern; the attribute
+/// `#[epserde(no_utf8_scan)]` asserts that the type contains no strings, which
+/// are validated as UTF-8 in linear time. If an assertion does not hold for
+/// the type of a field not involving type or const parameters, the compiler
+/// reports an error at the definition of the type, pointing at the field.
 ///
 /// # The `force_full_copy` field attribute
 ///

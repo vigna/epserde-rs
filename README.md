@@ -53,20 +53,20 @@ which use the same format:
 
 - The _checked_ methods, whose names end with `_checked`, are safe: whatever the
   input, deserialization returns a valid value, returns an error, or panics.
-  They are available for types satisfying a few restrictions: zero-copy data
-  must accept every bit pattern and, to be serialized, contain no padding, which
-  is checked at compile time. Values with a validity invariant, such as `bool`,
-  `char`, and nonzero integers, are checked in constant time when they are
-  deserialized by value (e.g., as fields of deep-copy types), but they cannot be
-  part of zero-copy data (e.g., they cannot be the elements of a vector), and
-  zero-copy enums are not checkable at all. Strings are checked to be valid
-  UTF-8. Types deriving [`Epserde`] are checkable automatically when the types
-  of their fields are.
+  Values with a validity invariant, such as `bool`, `char`, nonzero integers,
+  and the tags of enums, are checked, also when they are part of zero-copy data
+  (e.g., when they are the elements of a vector), and strings are checked to be
+  valid UTF-8. Zero-copy data accepting every bit pattern is not inspected, so
+  ε-copy deserialization of a vector of such data takes constant time; vectors
+  of zero-copy values with a validity invariant, and strings, are checked in
+  linear time. Types to be serialized must contain no padding, which is checked
+  at compile time. The standard types and the types deriving [`Epserde`] can be
+  used with the checked methods.
 
 - The _unchecked_ methods are available for all types, but they are `unsafe`,
   as they perform no validation: they must be used only on data coming from a
-  correct serialization. They are slightly faster, as they do not validate
-  strings and other values.
+  correct serialization. They are faster, as they do not validate strings and
+  other values.
 
 Both families are methods of the traits [`Serialize`] and [`Deserialize`], and
 they use the same format. All the examples below use the checked methods; an
@@ -124,13 +124,13 @@ These are the main limitations you should be aware of before choosing to use
   get a field of type `&[T]` after deserialization, so you must write your code
   in a way that works for both types (e.g., by using `AsRef<[T]>`).
 
-- Safe serialization and deserialization through the [checked
-  methods](#checked-and-unchecked-methods) require types satisfying some
-  restrictions: in particular, zero-copy data must accept every bit pattern
-  and, to be serialized, contain no padding. The unchecked methods, available
-  for all types, are `unsafe`, as they perform no validation and do not clean
-  padding: if you use them to serialize data and distribute it, you must take
-  care of these issues.
+- Safe serialization through the [checked
+  methods](#checked-and-unchecked-methods) requires types without padding, and
+  safe deserialization checks in linear time strings and zero-copy data with
+  invalid bit patterns (e.g., vectors of booleans). The unchecked methods,
+  available for all types, are `unsafe`, as they perform no validation and do
+  not clean padding: if you use them to serialize data and distribute it, you
+  must take care of these issues.
 
 - The serialized format is endianness-dependent.
 
@@ -325,12 +325,13 @@ assert_eq!(s, **u.uncase());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-The structure can be used with the checked methods because its fields accept
-every bit pattern, and it has no padding, which is checked at compile time: a
-structure with a `bool` field could be used only with the [unchecked
-methods](#example-checked-and-unchecked-methods), and a structure with padding
-between its fields could be serialized only with the unchecked methods, but
-deserialized with the checked ones.
+The structure can be serialized with the checked methods because it has no
+padding, which is checked at compile time: a structure with padding between its
+fields could be serialized only with the [unchecked
+methods](#example-checked-and-unchecked-methods), but deserialized with the
+checked ones. Moreover, its fields accept every bit pattern, so the checked
+methods do not inspect the elements of the vector: the elements of a vector of
+structures with a `bool` field would be checked in linear time.
 
 If a type is not zero-copy, instead, vectors/boxed slices will be always
 deserialized into vectors/boxed slices.
@@ -586,10 +587,10 @@ Note how the field originally of type `i32` remains of the same type.
 
 Enums are supported, but there are two caveats: first, if you want them to be
 zero-copy, they must be `repr(C)`, and thus you will lose the possibility that
-the compiler optimizes their memory representation (moreover, zero-copy enums
-can be used only with the [unchecked
-methods](#example-checked-and-unchecked-methods), as their tags have invalid
-bit patterns); second, if you have type
+the compiler optimizes their memory representation (moreover, the [checked
+methods](#example-checked-and-unchecked-methods) check their tags, so the
+elements of a vector of zero-copy enums are checked in linear time); second, if
+you have type
 parameters that are not used by all variants you must be careful to specify
 always the same type parameter when serializing and deserializing. This is
 obvious for non-enum types, but with enum types with default type parameters it
@@ -655,11 +656,11 @@ assert!(<Shape<Vec<Point>>>::deserialize_full_checked(&mut b.as_slice()).is_err(
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-A `Shape<Vec<bool>>`, instead, cannot be used with the checked methods, as its
-vector would be ε-copy deserialized as a slice referencing the serialized data,
-which might contain invalid values: you will get a compilation error naming
-`bool` as the culprit. In this case, you must use the unchecked methods, which
-are `unsafe`, as they perform no validation:
+The elements of the vector of a `Shape<Vec<bool>>`, which is ε-copy
+deserialized as a slice referencing the serialized data, are checked, too, in
+time linear in its length. If the data comes from a correct serialization, you
+can avoid this cost using the unchecked methods, which are `unsafe`, as they
+perform no validation:
 
 ```rust
 # use epserde::prelude::*;
@@ -722,37 +723,40 @@ assert_eq!(w, v);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Types deriving [`Epserde`] are checkable automatically whenever possible. If
-you want to make sure that a type is checkable, you can mark it with
-`#[epserde(checkable)]`: if it is not, the compiler will report an error at its
-definition, pointing at the offending field. The macro [`assert_checkable!`]
-makes the same assertion on given types, such as instantiations of generic
-types:
+If you want to make sure that the checked methods take constant time on a
+type, apart from the validation of single values, you can mark it with
+`#[epserde(no_bit_scan)]`, which asserts that the elements of vectors, boxed
+slices, and slices are not checked, and with `#[epserde(no_utf8_scan)]`, which
+asserts that the type contains no strings. If an assertion does not hold, the
+compiler will report an error at the definition of the type, pointing at the
+offending field, so a modification of the type (or of the types it contains)
+cannot introduce linear-time validation by mistake. The macros
+[`assert_no_bit_scan!`] and [`assert_no_utf8_scan!`] make the same assertions
+on given types, such as instantiations of generic types:
 
 ```rust
 # use epserde::prelude::*;
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
-#[epserde(zero_copy, checkable)]
+#[epserde(zero_copy)]
 struct Point {
     x: u32,
     y: u32,
 }
 
+// The bool field is checked in constant time, and the string is allowed
 #[derive(Epserde, Debug, PartialEq)]
-#[epserde(checkable)]
+#[epserde(no_bit_scan)]
 struct Shape<P> {
     points: P,
     name: String,
     closed: bool,
 }
 
-epserde::assert_checkable!(Shape<Vec<Point>>, Shape<Box<[u64]>>);
+epserde::assert_no_bit_scan!(Shape<Vec<Point>>, Shape<Box<[u64]>>);
 ```
 
-The documentation of the [`checked`] module explains in detail why a type
-might not be checkable, and how to find out which of its fields is the
-culprit.
+The documentation of the [`checked`] module contains the details.
 
 ## Example: (Structures containing references to) slices
 
@@ -1075,10 +1079,12 @@ impl<'a> DeserInner for S<'a> {
 
 // SAFETY: serialization writes a slice of bytes, and ε-copy deserialization
 // references a slice of bytes, which accepts every bit pattern; full-copy
-// deserialization returns an error. The constant evaluates the one of the
+// deserialization returns an error. The constants evaluate those of the
 // field type.
 unsafe impl Checkable for S<'_> {
     const NO_PADDING: () = <&[u8] as Checkable>::NO_PADDING;
+    const NO_BIT_SCAN: () = <&[u8] as Checkable>::NO_BIT_SCAN;
+    const NO_UTF8_SCAN: () = <&[u8] as Checkable>::NO_UTF8_SCAN;
 }
 
 let s = [0_u8, 1, 2, 3];
@@ -1663,33 +1669,30 @@ deserialize it as an `Arc<&[T]>`.
 The checked methods of [`Serialize`] and [`Deserialize`] are available for
 types implementing the marker trait [`Checkable`], which the procedural macro
 [`Epserde`] implements for all types whose fields have types implementing
-[`Checkable`], except for zero-copy enums, whose tags have invalid bit patterns.
-For standard types:
+[`Checkable`], and which all standard types supported by ε-serde implement
+(the type parameters of generic types must implement [`Checkable`], too).
+
+In checked mode, zero-copy values are validated by [`CopyType::is_valid_bits`],
+unless [`CopyType::ANY_BITS`] is true, in which case every bit pattern
+is valid (this is the property expressed by [`AnyBitPattern`] in [`bytemuck`]):
 
 - primitive numeric types, `()`, `RangeFull`, `PhantomData<T>`, and arrays and
-  tuples of such types accept every bit pattern and have no padding, so they
-  implement [`AnyBits`] (the analogue of [`AnyBitPattern`] in [`bytemuck`]),
-  which is a subtrait of [`Checkable`]; a user-defined zero-copy structure
-  implements [`AnyBits`] if the types of its fields do, and the checked
-  serialization methods check at compile time that it has no padding;
+  tuples of such types, accept every bit pattern;
 
-- `bool`, `char`, and nonzero integers implement [`Checkable`], but not
-  [`AnyBits`]: they are checked in constant time when they are deserialized by
-  value;
+- `bool`, `char`, and nonzero integers are checked in constant time;
 
-- `Vec<T>`, `Box<[T]>`, `[T; N]`, `&[T]`, `&mut [T]`, and `SerIter<T>` implement
-  [`Checkable`] if `T` is a zero-copy type implementing [`AnyBits`] or a
-  deep-copy type implementing [`Checkable`]; so, for example, `Vec<bool>` does
-  not implement [`Checkable`], as `bool` is zero-copy but not [`AnyBits`],
-  whereas `Vec<Option<bool>>` does, as `Option<bool>` is deep-copy and
-  [`Checkable`];
+- a user-defined zero-copy structure accepts every bit pattern if the types of
+  its fields do; otherwise, its fields are checked;
 
-- [`String`], `Box<str>`, and `&str` implement [`Checkable`]: strings are
-  checked to be valid UTF-8 in linear time;
+- the tag of a user-defined zero-copy enum is checked, and then the fields of
+  the corresponding variant.
 
-- `Option<T>`, `Result<T, E>`, `Bound<T>`, `ControlFlow<B, C>`, ranges, and the
-  wrappers `&T`, `&mut T`, `Box<T>`, `Rc<T>`, and `Arc<T>` implement
-  [`Checkable`] if their type parameters do.
+Thus, the elements of `Vec<T>`, `Box<[T]>`, `&[T]`, and `&mut [T]`, if `T` is a
+zero-copy type not accepting every bit pattern, are checked in time linear in
+their length, both by full-copy and ε-copy deserialization. Strings
+([`String`], `Box<str>`, and `&str`) are checked to be valid UTF-8, also in
+linear time. Deep-copy types, as usual, are deserialized field by field, and the
+tags of their enums are checked.
 
 For the standard types and for types deriving [`Epserde`], the deserialization
 type of a [`Checkable`] type is [`Checkable`], too, as the references, slices,
@@ -1698,27 +1701,30 @@ whenever the types they replace are. Thus, a value ε-copy deserialized from the
 output of a checked serialization can be serialized again with the checked
 methods, yielding the same bytes.
 
-Checked deserialization validates the values above and the tags of enums, and it
-never passes uninitialized memory to [`read_exact`]. It does not depend on the
-absence of padding, as padding bytes accept every value: types with padding can
-be serialized only with the unchecked methods, but they can be deserialized with
-the checked ones. The type and alignment hashes are checked as usual, but the
+Checked deserialization never passes uninitialized memory to [`read_exact`]. It
+does not depend on the absence of padding, as padding bytes accept every value:
+types with padding can be serialized only with the unchecked methods, but they
+can be deserialized with the checked ones. For a zero-copy enum with fields,
+the bytes following the fields of a variant that is shorter than the enum are
+padding, too. The type and alignment hashes are checked as usual, but the
 soundness of checked deserialization does not depend on them. All checked
 methods are safe, except for [`Deserialize::mmap_checked`], whose only safety
 requirement is that the file is not modified while it is mapped.
 
-Whether a type is checkable is verified at compile time, but where the compiler
-reports an error depends on how the verification is requested:
+The absence of padding is verified at compile time when a checked serialization
+method is called (only by `cargo build`), or by the macro [`assert_checkable!`]
+(also by `cargo check`).
 
-| Request | Error reported | Verified |
-|---------|----------------|----------|
-| calling a checked serialization method | at the call (padding only by `cargo build`) | everything |
-| calling a checked deserialization method | at the call (also `cargo check`) | everything except the absence of padding, which is not necessary |
-| `#[epserde(checkable)]` | at the offending field (also `cargo check`) | what does not depend on type or const parameters, including the padding of the types of the fields; the padding of the type itself, if it has no parameters |
-| [`assert_checkable!`] | at the macro (also `cargo check`) | everything |
-
-In particular, the absence of padding in a zero-copy structure with type or
-const parameters can be verified only on its instantiations.
+The constants [`Checkable::NO_BIT_SCAN`] and [`Checkable::NO_UTF8_SCAN`], whose
+evaluation fails if checked deserialization of the type checks the elements of
+a sequence, or strings, respectively, are evaluated at compile time for the
+types of the fields of a type marked with `#[epserde(no_bit_scan)]` or
+`#[epserde(no_utf8_scan)]`, respectively (the error points at the offending
+field), and for the types passed to the macros [`assert_no_bit_scan!`] and
+[`assert_no_utf8_scan!`]. In both cases the error is reported also by `cargo
+check`. For a type with type parameters, the attributes verify the types of the
+fields not involving the parameters: the macros can verify its
+instantiations.
 
 ## Derived and hand-made implementations
 
@@ -1728,12 +1734,14 @@ will make it fully functional with ε-serde. The attribute
 `#[epserde(zero_copy)]` can be used to make a structure zero-copy, albeit it
 must satisfy [a few prerequisites]. Types are usable with the [checked
 methods](#checked-and-unchecked-methods) whenever the types of their fields are
-(and, for serialization, zero-copy structures have no padding); the attribute
-`#[epserde(checkable)]` asserts that a type is usable with all checked methods,
-reporting an error at the definition of the type, pointing at the offending
-field, otherwise. Types with hand-made implementations, instead, can be used
-only with the unchecked methods, unless they implement the unsafe marker trait
-[`Checkable`], whose documentation describes the requirements.
+(and, for serialization, zero-copy types have no padding); the attributes
+`#[epserde(no_bit_scan)]` and `#[epserde(no_utf8_scan)]` assert that checked
+deserialization of a type does not check in linear time the elements of
+sequences, or strings, respectively, reporting an error at the definition of
+the type, pointing at the offending field, otherwise. Types with hand-made
+implementations, instead, can be used only with the unchecked methods, unless
+they implement the unsafe marker trait [`Checkable`], whose documentation
+describes the requirements.
 
 The macro provides also an `#[epserde(bound(ser = ..., deser = ...))]` attribute,
 which can be used to add trait bounds to the generated code (see the example
@@ -1824,11 +1832,16 @@ European Union nor the Italian MUR can be held responsible for them.
 [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
 [this example]: #example-advanced-structures-containing-references
 [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
-[`AnyBits`]: https://docs.rs/epserde/latest/epserde/checked/trait.AnyBits.html
+[`Checkable::NO_BIT_SCAN`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html#associatedconstant.NO_BIT_SCAN
+[`Checkable::NO_UTF8_SCAN`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html#associatedconstant.NO_UTF8_SCAN
+[`CopyType::is_valid_bits`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html#method.is_valid_bits
+[`CopyType::ANY_BITS`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html#associatedconstant.ANY_BITS
 [`AnyBitPattern`]: https://docs.rs/bytemuck/latest/bytemuck/trait.AnyBitPattern.html
 [`bytemuck`]: https://docs.rs/bytemuck/latest/bytemuck/
 [`Deserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
 [`assert_checkable!`]: https://docs.rs/epserde/latest/epserde/macro.assert_checkable.html
+[`assert_no_bit_scan!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_bit_scan.html
+[`assert_no_utf8_scan!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_utf8_scan.html
 [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_full_checked
 [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked

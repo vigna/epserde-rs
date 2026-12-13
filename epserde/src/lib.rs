@@ -50,7 +50,7 @@ macro_rules! __checkable_impls {
 
 /// Expands to its input if the feature `checked` is enabled, and to an
 /// error otherwise. Used by the Epserde derive macro for types marked with
-/// `#[epserde(checkable)]`.
+/// `#[epserde(no_bit_scan)]` or `#[epserde(no_utf8_scan)]`.
 #[doc(hidden)]
 #[cfg(feature = "checked")]
 #[macro_export]
@@ -60,14 +60,14 @@ macro_rules! __checkable_assert {
 
 /// Expands to its input if the feature `checked` is enabled, and to an
 /// error otherwise. Used by the Epserde derive macro for types marked with
-/// `#[epserde(checkable)]`.
+/// `#[epserde(no_bit_scan)]` or `#[epserde(no_utf8_scan)]`.
 #[doc(hidden)]
 #[cfg(not(feature = "checked"))]
 #[macro_export]
 macro_rules! __checkable_assert {
     ($($tt:tt)*) => {
         ::core::compile_error!(
-            "the attribute #[epserde(checkable)] requires the feature \"checked\" of epserde"
+            "the attributes #[epserde(no_bit_scan)] and #[epserde(no_utf8_scan)] require the feature \"checked\" of epserde"
         );
     };
 }
@@ -84,7 +84,7 @@ pub mod prelude {
     #[allow(deprecated)]
     pub use crate::PhantomDeserData;
     #[cfg(feature = "checked")]
-    pub use crate::checked::{AnyBits, Checkable};
+    pub use crate::checked::Checkable;
     pub use crate::deser;
     pub use crate::deser::DeserHelper;
     pub use crate::deser::DeserInner;

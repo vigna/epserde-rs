@@ -39,7 +39,26 @@ const fn checked_prealloc_len<T>(len: usize) -> usize {
     if len < max { len } else { max }
 }
 
+/// Checks that `bytes` contains valid values of the zero-copy type `T`.
+///
+/// The length of `bytes` must be a multiple of the size of `T`. Nothing is
+/// inspected if every bit pattern is a valid value of `T` (see
+/// [`CopyType::ANY_BITS`]), so in that case the check takes constant
+/// time.
+#[inline(always)]
+pub(crate) fn check_zero_bits<T: CopyType>(bytes: &[u8]) -> deser::Result<()> {
+    let size = core::mem::size_of::<T>();
+    if T::ANY_BITS || size == 0 || bytes.chunks_exact(size).all(T::is_valid_bits) {
+        Ok(())
+    } else {
+        Err(deser::Error::InvalidValue(core::any::type_name::<T>()))
+    }
+}
+
 /// Full-copy deserialize a zero-copy structure.
+///
+/// In checked mode (see [`ReadWithPos::is_checked`]), the values are
+/// validated with [`CopyType::is_valid_bits`].
 ///
 /// # Safety
 ///
@@ -60,11 +79,17 @@ pub unsafe fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> de
             core::mem::size_of::<T>(),
         );
         backend.read_exact(slice)?;
+        if backend.is_checked() {
+            check_zero_bits::<T>(slice)?;
+        }
         Ok(buf.assume_init())
     }
 }
 
 /// Full-copy deserialize a vector of zero-copy structures.
+///
+/// In checked mode (see [`ReadWithPos::is_checked`]), the values are
+/// validated with [`CopyType::is_valid_bits`].
 ///
 /// Note that this method uses a single [`ReadNoStd::read_exact`] call to read
 /// the entire vector.
@@ -107,7 +132,8 @@ pub unsafe fn deser_full_vec_zero<T: ZeroCopy>(
                 core::slice::from_raw_parts_mut(spare.as_mut_ptr() as *mut u8, chunk_bytes)
             };
             backend.read_exact(bytes)?;
-            // SAFETY: read_exact filled n more elements.
+            check_zero_bits::<T>(bytes)?;
+            // SAFETY: read_exact filled n more elements, which are valid.
             unsafe { res.set_len(res.len() + n) };
             remaining -= n;
         }
@@ -161,6 +187,9 @@ pub unsafe fn deser_full_vec_deep<T: DeepCopy + DeserInner>(
 /// ε-copy deserialize a reference to a zero-copy structure backed by the `data`
 /// field of `backend`.
 ///
+/// In checked mode (see [`ReadWithPos::is_checked`]), the values are
+/// validated with [`CopyType::is_valid_bits`].
+///
 /// # Safety
 ///
 /// See the documentation of [`Deserialize`].
@@ -176,6 +205,9 @@ pub unsafe fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
         return Ok(unsafe { NonNull::<T>::dangling().as_ref() });
     }
     let block = backend.data.get(..bytes).ok_or(deser::Error::ReadError)?;
+    if backend.is_checked() {
+        check_zero_bits::<T>(block)?;
+    }
     let (pre, data, after) = unsafe { block.align_to::<T>() };
     if !pre.is_empty() {
         return Err(deser::Error::AlignmentError);
@@ -188,6 +220,9 @@ pub unsafe fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
 
 /// ε-copy deserialize a reference to a slice of zero-copy structures backed by
 /// the `data` field of `backend`.
+///
+/// In checked mode (see [`ReadWithPos::is_checked`]), the values are
+/// validated with [`CopyType::is_valid_bits`].
 ///
 /// # Safety
 ///
@@ -207,6 +242,9 @@ pub unsafe fn deser_eps_slice_zero<'a, T: ZeroCopy>(
         .checked_mul(core::mem::size_of::<T>())
         .ok_or(deser::Error::CapacityOverflow)?;
     let block = backend.data.get(..bytes).ok_or(deser::Error::ReadError)?;
+    if backend.is_checked() {
+        check_zero_bits::<T>(block)?;
+    }
     let (pre, data, after) = unsafe { block.align_to::<T>() };
     if !pre.is_empty() {
         return Err(deser::Error::AlignmentError);

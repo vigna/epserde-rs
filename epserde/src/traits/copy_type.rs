@@ -95,6 +95,35 @@ impl CopySelector for Deep {
 pub unsafe trait CopyType: Sized {
     /// [`Zero`] for zero-copy types, [`Deep`] for deep-copy types.
     type Copy: CopySelector;
+
+    /// Whether every bit pattern of [`size_of::<Self>()`] bytes is a valid
+    /// value of this type.
+    ///
+    /// This constant and [`is_valid_bits`] are used only for zero-copy types,
+    /// by checked deserialization, which validates with [`is_valid_bits`] the
+    /// zero-copy values it reads or references in place, unless this constant
+    /// is `true`. The [`Epserde`] derive macro and the implementations for
+    /// standard types define both items. The default values are correct only
+    /// for types accepting every bit pattern: implementations of the trait
+    /// `Checkable` for zero-copy types rely on these items being correct.
+    ///
+    /// [`size_of::<Self>()`]: core::mem::size_of
+    /// [`is_valid_bits`]: CopyType::is_valid_bits
+    /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
+    const ANY_BITS: bool = true;
+
+    /// Returns whether `bytes`, whose length is [`size_of::<Self>()`], is the
+    /// representation of a valid value of this type.
+    ///
+    /// Padding bytes are not inspected. See [`ANY_BITS`].
+    ///
+    /// [`size_of::<Self>()`]: core::mem::size_of
+    /// [`ANY_BITS`]: CopyType::ANY_BITS
+    #[inline(always)]
+    fn is_valid_bits(bytes: &[u8]) -> bool {
+        let _ = bytes;
+        true
+    }
 }
 
 /// Marker trait for zero-copy types. You cannot implement this trait directly:

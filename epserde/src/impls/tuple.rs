@@ -49,6 +49,16 @@ macro_rules! impl_tuples {
     ($($t:ident),*) => {
         unsafe impl<T: ZeroCopy> CopyType for ($($t,)*)  {
             type Copy = Zero;
+            const ANY_BITS: bool = T::ANY_BITS;
+
+            // The size of the tuple is the sum of the sizes of its elements
+            // (it is checked at compile time when the tuple is serialized or
+            // deserialized), so the elements tile the tuple
+            #[inline(always)]
+            fn is_valid_bits(bytes: &[u8]) -> bool {
+                let size = ::core::mem::size_of::<T>();
+                size == 0 || bytes.chunks_exact(size).all(T::is_valid_bits)
+            }
         }
 
         impl<T: AlignHash> AlignHash for ($($t,)*)

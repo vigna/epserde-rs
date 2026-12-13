@@ -20,9 +20,17 @@ use deser::*;
 use ser::*;
 
 macro_rules! impl_prim_type_hash {
-    ($($ty:ty),*) => {$(
+    ($($ty:ty $(=> $is_valid:expr)?),*) => {$(
         unsafe impl CopyType for $ty {
             type Copy = Zero;
+            $(
+                const ANY_BITS: bool = false;
+
+                #[inline(always)]
+                fn is_valid_bits(bytes: &[u8]) -> bool {
+                    $is_valid(bytes)
+                }
+            )?
         }
 
         impl TypeHash for $ty {
@@ -150,19 +158,26 @@ macro_rules! impl_nonzero_ser_des {
     )*};
 }
 
+/// Returns whether some byte is nonzero, that is, whether the bytes represent
+/// a nonzero integer.
+#[inline(always)]
+fn is_nonzero(bytes: &[u8]) -> bool {
+    bytes.iter().any(|&b| b != 0)
+}
+
 impl_prim_type_hash!(
-    NonZeroIsize,
-    NonZeroI8,
-    NonZeroI16,
-    NonZeroI32,
-    NonZeroI64,
-    NonZeroI128,
-    NonZeroUsize,
-    NonZeroU8,
-    NonZeroU16,
-    NonZeroU32,
-    NonZeroU64,
-    NonZeroU128
+    NonZeroIsize => is_nonzero,
+    NonZeroI8 => is_nonzero,
+    NonZeroI16 => is_nonzero,
+    NonZeroI32 => is_nonzero,
+    NonZeroI64 => is_nonzero,
+    NonZeroI128 => is_nonzero,
+    NonZeroUsize => is_nonzero,
+    NonZeroU8 => is_nonzero,
+    NonZeroU16 => is_nonzero,
+    NonZeroU32 => is_nonzero,
+    NonZeroU64 => is_nonzero,
+    NonZeroU128 => is_nonzero
 );
 
 impl_nonzero_ser_des!(
@@ -180,7 +195,15 @@ impl_nonzero_ser_des!(
     NonZeroU128 => u128
 );
 
-impl_prim_type_hash!(bool, char, ());
+impl_prim_type_hash!(
+    bool => |bytes: &[u8]| bytes[0] <= 1,
+    char => |bytes: &[u8]| {
+        let mut buf = [0; 4];
+        buf.copy_from_slice(bytes);
+        char::from_u32(u32::from_ne_bytes(buf)).is_some()
+    },
+    ()
+);
 
 // Booleans are zero-copy serialized as u8.
 

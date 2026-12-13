@@ -14,7 +14,7 @@ use epserde::prelude::*;
 
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
-#[epserde(zero_copy, checkable)]
+#[epserde(zero_copy)]
 struct Point {
     x: u32,
     y: u32,
@@ -39,8 +39,10 @@ struct Pair<A: ZeroCopy, B: ZeroCopy> {
     b: B,
 }
 
+// Single values with invalid bit patterns and strings are allowed by
+// no_bit_scan
 #[derive(Epserde, Debug, PartialEq, Clone)]
-#[epserde(checkable)]
+#[epserde(no_bit_scan)]
 struct Shape<P> {
     points: P,
     origin: Point,
@@ -56,10 +58,60 @@ enum Item {
     Empty,
 }
 
-// Static assertions on the implementations of the marker traits. The negative
-// assertions use the usual ambiguity trick: if the type implements the trait,
-// both implementations of the helper trait apply, the type parameter of the
-// helper trait cannot be inferred, and compilation fails.
+// Zero-copy types with invalid bit patterns
+
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+struct WithBool {
+    flag: bool,
+    value: u8,
+}
+
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+struct Nested(u16, WithBool, [char; 1]);
+
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+enum ZeroCopyEnum {
+    A,
+    B,
+}
+
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+enum Discriminants {
+    A = 3,
+    B = 7,
+    C,
+}
+
+// Every variant fills the enum, so there is no padding
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C, u8)]
+#[epserde(zero_copy)]
+enum DataEnum {
+    A(u8) = 1,
+    B(bool),
+    C { c: [u8; 1] },
+}
+
+// The tag is followed by padding (the payload has alignment four), and C is
+// shorter than the enum: it can be serialized only by the unchecked methods
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+enum PaddedEnum<T: ZeroCopy> {
+    A(u32),
+    B(bool, u8, T),
+    C,
+}
+
+// Static assertions on the implementations of the marker traits
 
 macro_rules! assert_impl {
     ($trait:path: $($ty:ty),* $(,)?) => {$(
@@ -70,28 +122,12 @@ macro_rules! assert_impl {
     )*};
 }
 
-macro_rules! assert_not_impl {
-    ($trait:path: $($ty:ty),* $(,)?) => {$(
-        const _: fn() = || {
-            trait AmbiguousIfImpl<A> {
-                fn some_item() {}
-            }
-            impl<T: ?Sized> AmbiguousIfImpl<()> for T {}
-            #[allow(dead_code)]
-            struct Invalid;
-            impl<T: ?Sized + $trait> AmbiguousIfImpl<Invalid> for T {}
-            let _ = <$ty as AmbiguousIfImpl<_>>::some_item;
-        };
-    )*};
-}
-
-// Values with a validity invariant are checked when read by value, but they
-// are not AnyBits, as sequences of them would be ε-copy deserialized in
-// place.
-assert_impl!(Checkable: bool, char, NonZeroU32, Option<bool>, Vec<Option<bool>>, Vec<Option<char>>);
-assert_not_impl!(AnyBits: bool, char, NonZeroU32);
-assert_not_impl!(
-    Checkable: Vec<bool>,
+assert_impl!(
+    Checkable: bool,
+    char,
+    NonZeroU32,
+    Option<bool>,
+    Vec<bool>,
     Vec<char>,
     Vec<NonZeroU32>,
     Box<[bool]>,
@@ -103,24 +139,7 @@ assert_not_impl!(
     Vec<[bool; 2]>,
     Option<Vec<bool>>,
     Result<u32, Box<[char]>>,
-);
-
-// Types accepting every bit pattern, without padding
-assert_impl!(
-    AnyBits: u8,
-    u64,
-    f64,
-    usize,
-    (),
-    [u32; 4],
-    (u16, u16),
-    Point,
-    [Point; 2],
-    Counters<3>,
-    Pair<u32, f32>,
-);
-assert_impl!(
-    Checkable: Vec<u32>,
+    Vec<u32>,
     Box<[f32]>,
     &[u8],
     [u32; 4],
@@ -130,15 +149,24 @@ assert_impl!(
     Box<str>,
     &str,
     Vec<String>,
-    Box<Option<char>>,
+    WithBool,
+    Vec<WithBool>,
+    Nested,
+    ZeroCopyEnum,
+    Vec<ZeroCopyEnum>,
+    Option<ZeroCopyEnum>,
+    Discriminants,
+    DataEnum,
+    PaddedEnum<u16>,
 );
 
 // The derived implementations must bound every field of every variant: the
 // type parameter occurs in a single field of the struct, and in the last
-// variant of the enum only.
+// variant of the enum only. The assertions on generic types concern the
+// field types not involving parameters.
 
 #[derive(Epserde)]
-#[epserde(checkable)]
+#[epserde(no_bit_scan, no_utf8_scan)]
 #[allow(dead_code)]
 struct DerivedStruct<T> {
     a: u32,
@@ -160,57 +188,59 @@ enum DerivedEnum<T> {
 assert_impl!(
     Checkable: DerivedStruct<u32>,
     DerivedStruct<Option<bool>>,
+    DerivedStruct<bool>,
     DerivedEnum<u32>,
     DerivedEnum<Option<char>>,
+    DerivedEnum<NonZeroU32>,
     Shape<Vec<Point>>,
+    Shape<Vec<bool>>,
     Item,
 );
-assert_not_impl!(
-    Checkable: DerivedStruct<bool>,
-    DerivedStruct<char>,
-    DerivedEnum<bool>,
-    DerivedEnum<NonZeroU32>,
-    Shape<Vec<bool>>,
-);
 
-// Types without the attribute are checkable automatically when their fields
-// are; otherwise, the implementation does not apply, and the type compiles.
+// Types containing linear-time validation compile, and are checkable
 
 #[derive(Epserde)]
 #[allow(dead_code)]
-struct NotCheckable {
+struct WithFlags {
     flags: Vec<bool>,
+    name: String,
 }
 
-#[derive(Epserde, Clone, Copy)]
-#[repr(C)]
-#[epserde(zero_copy)]
-#[allow(dead_code)]
-enum ZeroCopyEnum {
-    A,
-    B,
-}
+assert_impl!(Checkable: WithFlags);
 
-#[derive(Epserde, Clone, Copy)]
-#[repr(C)]
-#[epserde(zero_copy)]
-#[allow(dead_code)]
-struct WithBool {
-    flag: bool,
-    value: u8,
-}
-
-// Zero-copy enums are not checkable even by value, as their tags are not
-// validated.
-assert_not_impl!(
-    Checkable: NotCheckable,
-    ZeroCopyEnum,
-    Vec<ZeroCopyEnum>,
-    Option<ZeroCopyEnum>,
+// Single values are validated in time bounded by the size of their type, so
+// only the elements of sequences count
+epserde::assert_no_bit_scan!(
+    Point,
     WithBool,
+    Nested,
+    DataEnum,
+    [bool; 4],
+    (char, char),
+    Vec<u8>,
+    Vec<Point>,
+    Box<[Counters<3>]>,
+    Vec<Option<bool>>,
+    Vec<Vec<u8>>,
+    Option<Vec<f64>>,
+    String,
+    Vec<String>,
+    Shape<Vec<Point>>,
+    DerivedStruct<u32>,
+    DerivedStruct<Option<char>>,
+    DerivedEnum<Option<bool>>,
+    Item,
 );
-assert_not_impl!(AnyBits: ZeroCopyEnum, WithBool);
-assert_impl!(Checkable: Item);
+
+epserde::assert_no_utf8_scan!(
+    Point,
+    Vec<bool>,
+    Vec<char>,
+    DataEnum,
+    Option<Vec<WithBool>>,
+    DerivedStruct<u32>,
+    DerivedEnum<char>,
+);
 
 // A structure with padding implements the trait, but the padding is detected
 // at compile time when it is used with a checked serialization method (see the
@@ -239,6 +269,13 @@ epserde::assert_checkable!(
     (Pair<u16, u16>, Pair<u16, u16>),
     Never,
     Vec<Never>,
+    Vec<bool>,
+    WithBool,
+    Nested,
+    ZeroCopyEnum,
+    Discriminants,
+    DataEnum,
+    Vec<DataEnum>,
 );
 
 // An enum without variants is checkable: deserialization always fails
@@ -750,5 +787,268 @@ fn test_reserialize_eps() -> Result<()> {
     reser(&std::rc::Rc::new([1_u16; 3]))?;
     reser(&Ok::<char, Option<bool>>('x'))?;
     reser(&NonZeroU32::new(5))?;
+    Ok(())
+}
+
+// Validation of zero-copy data with invalid bit patterns
+
+/// Asserts that full-copy and ε-copy checked deserialization of the bytes of
+/// the cursor fail with an invalid value.
+fn assert_invalid<T: Deserialize + Checkable>(cursor: &AlignedCursor) {
+    assert!(matches!(
+        full::<T>(cursor.as_bytes()),
+        Err(Error::InvalidValue(_))
+    ));
+    assert!(matches!(
+        T::deserialize_eps_checked(cursor.as_bytes()),
+        Err(Error::InvalidValue(_))
+    ));
+}
+
+/// Returns the full-copy and ε-copy checked deserializations of the bytes of
+/// the cursor with the last bytes replaced by `tail`, checking that the
+/// ε-copy deserialization succeeds whenever the full-copy one does.
+fn with_tail<T: Deserialize + Checkable>(cursor: &AlignedCursor, tail: &[u8]) -> Result<T, Error> {
+    let corrupted = corrupt_tail(cursor, tail);
+    let res = full::<T>(corrupted.as_bytes());
+    assert_eq!(
+        T::deserialize_eps_checked(corrupted.as_bytes()).is_ok(),
+        res.is_ok()
+    );
+    res
+}
+
+#[test]
+fn test_validated_sequences() -> Result<()> {
+    let v = vec![true, false, true];
+    round_trip_full(v.clone())?;
+    let cursor = ser(&v)?;
+    assert_eq!(
+        <Vec<bool>>::deserialize_eps_checked(cursor.as_bytes())?,
+        v.as_slice()
+    );
+    assert_invalid::<Vec<bool>>(&corrupt_tail(&cursor, &[2]));
+
+    let v = vec!['a', 'ε'];
+    round_trip_full(v.clone())?;
+    for invalid in [0xD800_u32, 0x110000] {
+        assert_invalid::<Vec<char>>(&corrupt_tail(&ser(&v)?, &invalid.to_ne_bytes()));
+    }
+
+    let v = vec![NonZeroU32::new(1).unwrap(); 3].into_boxed_slice();
+    round_trip_full(v.clone())?;
+    assert_invalid::<Box<[NonZeroU32]>>(&corrupt_tail(&ser(&v)?, &0_u32.to_ne_bytes()));
+
+    let a = [true, false, true];
+    round_trip_full(a)?;
+    assert_invalid::<[bool; 3]>(&corrupt_tail(&ser(&a)?, &[2]));
+
+    let t = (false, true, true);
+    round_trip_full(t)?;
+    assert_invalid::<(bool, bool, bool)>(&corrupt_tail(&ser(&t)?, &[0xFF]));
+
+    // A deep-copy array is validated element by element
+    let a = [vec![true], vec![false]];
+    round_trip_full(a.clone())?;
+    assert_invalid::<[Vec<bool>; 2]>(&corrupt_tail(&ser(&a)?, &[2]));
+    Ok(())
+}
+
+#[test]
+fn test_validated_structures() -> Result<()> {
+    let w = WithBool {
+        flag: true,
+        value: 3,
+    };
+    round_trip_full(w)?;
+    round_trip_full(vec![w, w])?;
+    let cursor = ser(&vec![w, w])?;
+    assert_eq!(
+        <Vec<WithBool>>::deserialize_eps_checked(cursor.as_bytes())?,
+        [w, w]
+    );
+    // The last two bytes are the flag and the value of the last element
+    assert_eq!(
+        with_tail::<Vec<WithBool>>(&cursor, &[0, 0xFF])?,
+        [
+            w,
+            WithBool {
+                flag: false,
+                value: 0xFF
+            }
+        ]
+    );
+    assert_invalid::<Vec<WithBool>>(&corrupt_tail(&cursor, &[2, 0]));
+    assert_invalid::<WithBool>(&corrupt_tail(&ser(&w)?, &[2, 0]));
+
+    let n = Nested(1, w, ['x']);
+    round_trip_full(vec![n, n])?;
+    let cursor = ser(&vec![n, n])?;
+    assert_invalid::<Vec<Nested>>(&corrupt_tail(&cursor, &0xDFFF_u32.to_ne_bytes()));
+    // The flag of the inner structure of the last element
+    let mut tail = [2_u8, 0, 0, 0, 0, 0];
+    tail[2..].copy_from_slice(&('x' as u32).to_ne_bytes());
+    assert_invalid::<Vec<Nested>>(&corrupt_tail(&cursor, &tail));
+    tail[0] = 1;
+    assert!(with_tail::<Vec<Nested>>(&cursor, &tail).is_ok());
+    Ok(())
+}
+
+#[test]
+fn test_validated_enums() -> Result<()> {
+    let v = vec![ZeroCopyEnum::A, ZeroCopyEnum::B];
+    round_trip_full(v.clone())?;
+    let cursor = ser(&v)?;
+    let size = size_of::<ZeroCopyEnum>();
+    let tag = |t: u32| t.to_ne_bytes()[..size].to_vec();
+    assert_eq!(
+        with_tail::<Vec<ZeroCopyEnum>>(&cursor, &tag(0))?,
+        [ZeroCopyEnum::A, ZeroCopyEnum::A]
+    );
+    assert_invalid::<Vec<ZeroCopyEnum>>(&corrupt_tail(&cursor, &tag(2)));
+    assert_invalid::<ZeroCopyEnum>(&corrupt_tail(&ser(&ZeroCopyEnum::B)?, &tag(2)));
+
+    let v = vec![Discriminants::A, Discriminants::B, Discriminants::C];
+    round_trip_full(v.clone())?;
+    let cursor = ser(&v)?;
+    for (t, d) in [
+        (3, Discriminants::A),
+        (7, Discriminants::B),
+        (8, Discriminants::C),
+    ] {
+        assert_eq!(with_tail::<Vec<Discriminants>>(&cursor, &tag(t))?[2], d);
+    }
+    for t in [0, 1, 4, 9, u32::MAX] {
+        assert_invalid::<Vec<Discriminants>>(&corrupt_tail(&cursor, &tag(t)));
+    }
+
+    let v = vec![DataEnum::A(1), DataEnum::B(true), DataEnum::C { c: [2] }];
+    assert_eq!(size_of::<DataEnum>(), 2);
+    round_trip_full(v.clone())?;
+    let cursor = ser(&v)?;
+    assert_eq!(
+        <Vec<DataEnum>>::deserialize_eps_checked(cursor.as_bytes())?,
+        v.as_slice()
+    );
+    for (tail, d) in [
+        ([1, 0xFF], DataEnum::A(0xFF)),
+        ([2, 0], DataEnum::B(false)),
+        ([3, 0xFF], DataEnum::C { c: [0xFF] }),
+    ] {
+        assert_eq!(with_tail::<Vec<DataEnum>>(&cursor, &tail)?[2], d);
+    }
+    for tail in [[2, 2], [0, 0], [4, 0], [0xFF, 1]] {
+        assert_invalid::<Vec<DataEnum>>(&corrupt_tail(&cursor, &tail));
+    }
+    Ok(())
+}
+
+#[test]
+fn test_validated_padded_enum() -> Result<()> {
+    // Tag, padding to the alignment of u32, then the fields
+    assert_eq!(
+        size_of::<PaddedEnum<u16>>(),
+        2 * size_of::<u32>().max(size_of::<ZeroCopyEnum>())
+    );
+    let v = vec![PaddedEnum::A(1), PaddedEnum::B(true, 2, 3), PaddedEnum::C];
+    let mut cursor = <AlignedCursor>::new();
+    // SAFETY: the padding bytes of the output are never accessed
+    unsafe { v.serialize(&mut cursor)? };
+    let f = <Vec<PaddedEnum<u16>>>::deserialize_full_checked(&mut cursor.as_bytes())?;
+    assert_eq!(f, v);
+    let e = <Vec<PaddedEnum<u16>>>::deserialize_eps_checked(cursor.as_bytes())?;
+    assert_eq!(e, v.as_slice());
+
+    let size = size_of::<PaddedEnum<u16>>();
+    let tag_size = size_of::<ZeroCopyEnum>();
+    let element = |tag: u32, payload: [u8; 4]| {
+        let mut bytes = vec![0xAB; size];
+        bytes[..tag_size].copy_from_slice(&tag.to_ne_bytes()[..tag_size]);
+        bytes[size - 4..].copy_from_slice(&payload);
+        bytes
+    };
+    let b = |flag: u8| {
+        let mut payload = [flag, 5, 0, 0];
+        payload[2..].copy_from_slice(&6_u16.to_ne_bytes());
+        payload
+    };
+    assert_eq!(
+        with_tail::<Vec<PaddedEnum<u16>>>(&cursor, &element(0, [0xFF; 4]))?[2],
+        PaddedEnum::A(u32::MAX)
+    );
+    assert_eq!(
+        with_tail::<Vec<PaddedEnum<u16>>>(&cursor, &element(1, b(0)))?[2],
+        PaddedEnum::B(false, 5, 6)
+    );
+    // The payload of C is padding, and accepts every value
+    assert_eq!(
+        with_tail::<Vec<PaddedEnum<u16>>>(&cursor, &element(2, [0xFF; 4]))?[2],
+        PaddedEnum::C
+    );
+    assert_invalid::<Vec<PaddedEnum<u16>>>(&corrupt_tail(&cursor, &element(1, b(2))));
+    assert_invalid::<Vec<PaddedEnum<u16>>>(&corrupt_tail(&cursor, &element(3, b(0))));
+    Ok(())
+}
+
+#[test]
+fn test_validation_across_chunks() -> Result<()> {
+    // Full-copy checked deserialization reads vectors in chunks of 64 KiB
+    let len = 3 * (1 << 16) + 5;
+    let v = vec![true; len];
+    let cursor = ser(&v)?;
+    assert_eq!(full::<Vec<bool>>(cursor.as_bytes())?, v);
+    let total = cursor.as_bytes().len();
+    for index in [0, (1 << 16) - 1, 1 << 16, 2 * (1 << 16) + 7, len - 1] {
+        let mut corrupted = <AlignedCursor>::new();
+        std::io::Write::write_all(&mut corrupted, cursor.as_bytes())?;
+        corrupted.as_bytes_mut()[total - len + index] = 2;
+        assert_invalid::<Vec<bool>>(&corrupted);
+    }
+    Ok(())
+}
+
+#[derive(Epserde, Debug, PartialEq, Clone)]
+struct Validated {
+    enums: Vec<DataEnum>,
+    nested: Vec<Nested>,
+    flags: [bool; 2],
+    chars: Box<[char]>,
+    variants: Vec<Discriminants>,
+}
+
+/// Overwrites every byte of the serialization of a structure containing
+/// validated zero-copy data with several values, checking that checked
+/// deserialization never misbehaves (this test is meaningful mainly under
+/// Miri).
+#[test]
+fn test_validated_corruption_sweep() -> Result<()> {
+    let w = WithBool {
+        flag: true,
+        value: 1,
+    };
+    let validated = Validated {
+        enums: vec![DataEnum::A(1), DataEnum::B(true)],
+        nested: vec![Nested(1, w, ['é'])],
+        flags: [true, false],
+        chars: vec!['a', 'ε'].into_boxed_slice(),
+        variants: vec![Discriminants::B],
+    };
+    let cursor = ser(&validated)?;
+    assert_eq!(full::<Validated>(cursor.as_bytes())?, validated);
+    let values: &[u8] = if cfg!(miri) {
+        &[0x00, 0xFF]
+    } else {
+        &[0x00, 0x01, 0x02, 0x03, 0x04, 0x7F, 0x80, 0xD8, 0xFF]
+    };
+    for pos in 0..cursor.as_bytes().len() {
+        for &value in values {
+            let mut corrupted = <AlignedCursor>::new();
+            std::io::Write::write_all(&mut corrupted, cursor.as_bytes())?;
+            corrupted.as_bytes_mut()[pos] = value;
+            let bytes = corrupted.as_bytes();
+            let _ = full::<Validated>(bytes);
+            let _ = <Validated>::deserialize_eps_checked(bytes);
+        }
+    }
     Ok(())
 }

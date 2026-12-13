@@ -77,13 +77,17 @@ fn gen_enum_align_hash_body(
 /// given name, recursing into groups.
 ///
 /// Used when copying enum discriminant expressions into the fieldless mirror
-/// enum of the zero-copy type-hash path: inside the mirror, Self would denote
+/// enums of the zero-copy type-hash path and of the validation of zero-copy
+/// enums: inside the mirror, Self would denote
 /// the mirror itself, which has none of the enum's impls, whereas the
 /// expression was written with Self denoting the derived enum. The
 /// substitution is exact because a discriminant expression mentioning Self
 /// compiles only for non-generic enums, where the bare name denotes the same
 /// type.
-fn replace_self(tokens: proc_macro2::TokenStream, name: &syn::Ident) -> proc_macro2::TokenStream {
+pub(crate) fn replace_self(
+    tokens: proc_macro2::TokenStream,
+    name: &syn::Ident,
+) -> proc_macro2::TokenStream {
     tokens
         .into_iter()
         .map(|token| match token {
