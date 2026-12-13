@@ -107,7 +107,7 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
 - `schema`: Schema output for debugging (used only by the examples)
 - `checked`: safe (de)serialization via the `*_checked` methods of
   `Serialize`/`Deserialize` (bounded `where Self: Checkable`) for types
-  implementing the unsafe marker `Checkable` (`epserde::checked`), which
+  implementing the unsafe trait `Checkable` (`epserde::checked`), which
   certifies that deserialization in checked mode (`ReadWithPos::is_checked`)
   is sound on any input. All standard types and all derived types implement it
   (derived impls use higher-ranked field bounds
@@ -125,7 +125,7 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   with the same repr and discriminants, `Self` replaced by the enum name, and
   the `repr(C)` layout of each variant's fields after the union-aligned tag).
   `Checkable` has three constants. `NO_PADDING: ()` is evaluated only by the
-  checked serialization methods and `assert_checkable!` (padding bytes accept
+  checked serialization methods and `assert_no_padding!` (padding bytes accept
   every value, so checked deserialization of padded types is sound and must
   stay available: data serialized unsafely can be loaded safely; for zero-copy
   enums, bytes after a variant shorter than the enum are padding). rustc
@@ -138,15 +138,21 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   `ANY_BITS == false`; single values are fine, as they are validated in time
   bounded by their size) and `NO_UTF8_SCAN: bool` (false on strings) are plain
   conjunctions of the fields' constants, so they can be chained directly. The
-  attributes `#[epserde(no_bit_scan)]` and `#[epserde(no_utf8_scan)]` (through
-  `epserde::__checkable_assert!`, an error without the feature) emit, for each
-  field type not mentioning type/const parameters or `Self`, a free
-  `const _: () = assert!(<F as Checkable>::NO_..., msg)` spanned at the field
-  type (a non-Checkable field type is an E0277 at the field). On zero-copy
-  types `no_bit_scan` asserts the fields' `ANY_BITS` (so sequences of the
-  type are not scanned); it is rejected on zero-copy enums, and `no_utf8_scan`
-  is rejected on zero-copy types. `assert_no_bit_scan!`/`assert_no_utf8_scan!`
-  assert the constants of given types.
+  attributes `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
+  `#[epserde(no_utf8_scan)]` (through `epserde::__checkable_assert!`, an error
+  without the feature) emit, for each field type not mentioning type/const
+  parameters or `Self`, a free constant spanned at the field type evaluating
+  `<F as Checkable>::NO_PADDING` or asserting `<F as Checkable>::NO_..._SCAN`
+  (a non-Checkable field type is an E0277 at the field). For a zero-copy type
+  without type/const parameters, `no_padding` also emits a free constant with
+  the type's own layout check (the `NO_PADDING` check with `Self` replaced by
+  the type name). On zero-copy types `no_bit_scan` asserts the fields'
+  `ANY_BITS` (so sequences of the type are not scanned); it is rejected on
+  zero-copy enums, and `no_utf8_scan` is rejected on zero-copy types.
+  `assert_no_padding!`/`assert_no_bit_scan!`/`assert_no_utf8_scan!` assert the
+  constants of given types. No zero-copy type is uninhabited (an enum without
+  variants cannot be `repr(C)`, E0084), which is why validation skips
+  zero-sized values.
 
 Every feature must compile in isolation with `--no-default-features`.
 

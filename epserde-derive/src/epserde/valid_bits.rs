@@ -14,9 +14,10 @@
 //! the fields of each variant. The tag is a field-less enum with the same
 //! discriminants, which is `repr(C)`, or has the given integer type. Thus, we
 //! generate a local field-less enum mirroring the tag (the same used by the
-//! type hash), whose values give the valid tags, and we compute the offsets of the fields of each variant using
-//! the `repr(C)` layout algorithm (each field is placed at the first offset
-//! after the previous field that is a multiple of its alignment).
+//! type hash), whose values give the valid tags, and we compute the offsets of
+//! the fields of each variant using the `repr(C)` layout algorithm (each field
+//! is placed at the first offset after the previous field that is a multiple of
+//! its alignment).
 
 use super::EpserdeContext;
 use crate::attrs::repr_hints;
@@ -107,16 +108,9 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
                 }
             }
         }
+        // Zero-copy enums are repr(C), and enums without variants cannot be
+        // repr(C) (E0084), so there is at least one variant
         Data::Enum(e) => {
-            if e.variants.is_empty() {
-                return quote! {
-                    const ANY_BITS: bool = false;
-
-                    fn is_valid_bits(_bytes: &[u8]) -> bool {
-                        false
-                    }
-                };
-            }
             let tag = tag_name();
             let tag_def = gen_tag_def(ctx, e);
             let union_align = gen_union_align(e);

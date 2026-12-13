@@ -9,9 +9,10 @@
 //! The _checked_ methods of [`Serialize`] and [`Deserialize`] (whose names end
 //! with `_checked`) are safe: arbitrary input bytes cannot cause undefined
 //! behavior, but at most an error, a panic, or a value different from the one
-//! that was serialized. They are available for types implementing the marker
-//! trait [`Checkable`], which the standard types and the types deriving
-//! [`Epserde`] implement.
+//! that was serialized. They are available for types implementing the unsafe
+//! trait [`Checkable`], which the standard types implement, and which the
+//! types deriving [`Epserde`] implement whenever the types of their fields
+//! do.
 //!
 //! In checked mode, deserialization validates the data it reads:
 //!
@@ -47,9 +48,9 @@
 //! is that this does not happen. The other methods loading from a file copy
 //! it into private memory, and are safe.
 //!
-//! The other (unchecked) methods of [`Serialize`] and [`Deserialize`] are
-//! available for all types, but they are unsafe, as they perform no
-//! validation. The two families of methods use the same format, so data
+//! The _unchecked_ methods of [`Serialize`] and [`Deserialize`] (whose names
+//! end with `_unchecked`) are available for all types, but they are unsafe, as
+//! they perform no validation. The two families of methods use the same format, so data
 //! serialized by either can be deserialized by the other.
 //!
 //! For the standard types and for types deriving [`Epserde`], the
@@ -137,16 +138,21 @@
 //! The absence of padding is checked on the concrete types used with a
 //! checked serialization method, so the check works also for generic
 //! structures, but a structure with padding is reported by `cargo build`, and
-//! not by `cargo check`. The macro [`assert_checkable!`] checks given types,
-//! also with `cargo check`: to detect the padding of a zero-copy type at its
-//! definition, invoke the macro on the type right after its definition (or, for
-//! a generic type, on the instantiations you use).
+//! not by `cargo check`. The attribute `#[epserde(no_padding)]` asserts at the
+//! definition of a type, also with `cargo check`, that the types of its fields
+//! not involving type or const parameters have no padding and are
+//! [`Checkable`], reporting an error pointing at the offending field
+//! otherwise; for a zero-copy type without type or const parameters, it
+//! asserts also that the type itself has no padding. The macro
+//! [`assert_no_padding!`] makes the same assertion on given types, such as
+//! specific instantiations of a generic type.
 //!
 //! ```rust
 //! # #[cfg(all(feature = "derive", feature = "std"))]
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! use epserde::prelude::*;
 //!
+//! // #[epserde(no_padding)] would make this definition a compile-time error
 //! #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 //! #[repr(C)]
 //! #[epserde(zero_copy)]
@@ -177,7 +183,7 @@
 //! the trait, which its author can do if the code satisfies its requirements.
 //! A type containing such a type is not [`Checkable`] either: the compiler
 //! error of a checked method names the type that is not [`Checkable`], and
-//! [`assert_checkable!`] can be used to find the culprit among the types it
+//! [`assert_no_padding!`] can be used to find the culprit among the types it
 //! contains. Checked methods are also unavailable if the feature `checked` of
 //! ε-serde is not enabled.
 //!
@@ -234,7 +240,7 @@
 //! [`Deserialize`]: crate::deser::Deserialize
 //! [`Deserialize::mmap_checked`]: crate::deser::Deserialize::mmap_checked
 //! [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
-//! [`assert_checkable!`]: crate::assert_checkable
+//! [`assert_no_padding!`]: crate::assert_no_padding
 //! [`assert_no_bit_scan!`]: crate::assert_no_bit_scan
 //! [`assert_no_utf8_scan!`]: crate::assert_no_utf8_scan
 //! [below]: #linear-time-validation
@@ -242,7 +248,7 @@
 
 mod impls;
 
-/// Marker trait for types supporting the safe (checked) methods of
+/// Unsafe trait for types supporting the safe (checked) methods of
 /// [`Serialize`] and [`Deserialize`].
 ///
 /// See the [module documentation] for the guarantees this trait provides.
@@ -309,7 +315,7 @@ mod impls;
     message = "`{Self}` does not support checked (de)serialization",
     label = "`{Self}` is not `Checkable`",
     note = "types deriving `Epserde` are `Checkable` when the types of all their fields are; types with hand-written (de)serialization code are `Checkable` only if they implement it",
-    note = "to find which type is not `Checkable`, use `epserde::assert_checkable!` on the types you are interested in",
+    note = "to find which type is not `Checkable`, use `epserde::assert_no_padding!` on the types you are interested in",
     note = "see https://docs.rs/epserde/latest/epserde/checked/ for more information"
 )]
 pub unsafe trait Checkable {
@@ -356,14 +362,13 @@ pub const fn __verify<T: Checkable + ?Sized>() {
     T::NO_PADDING
 }
 
-/// Asserts at compile time that the given types are [`Checkable`] and can be
-/// used with all checked methods.
+/// Asserts at compile time that the zero-copy types involved in the given
+/// types have no padding (see [`Checkable::NO_PADDING`]), so that the given
+/// types can be used with all checked methods.
 ///
-/// The assertion is checked by `cargo check`, too, and includes the absence of
-/// padding in zero-copy structures, which is necessary for serialization, so it
-/// is useful to check specific instantiations of generic types. If a type is
-/// not [`Checkable`], the compiler reports which of the types it contains is
-/// the culprit.
+/// The assertion is checked by `cargo check`, too, so it is useful to check
+/// specific instantiations of generic types. If a type is not [`Checkable`],
+/// the compiler reports which of the types it contains is the culprit.
 ///
 /// # Examples
 ///
@@ -380,11 +385,11 @@ pub const fn __verify<T: Checkable + ?Sized>() {
 ///     relative: [u32; N],
 /// }
 ///
-/// epserde::assert_checkable!(Counters<4>, Vec<Counters<8>>, Option<String>);
+/// epserde::assert_no_padding!(Counters<4>, Vec<Counters<8>>, Option<String>);
 /// # }
 /// ```
 #[macro_export]
-macro_rules! assert_checkable {
+macro_rules! assert_no_padding {
     ($($ty:ty),+ $(,)?) => {
         $(
             const _: () = <$ty as $crate::checked::Checkable>::NO_PADDING;
@@ -424,7 +429,7 @@ macro_rules! assert_no_bit_scan {
                 ::core::concat!(
                     "Checked deserialization of ",
                     ::core::stringify!($ty),
-                    " validates, in time linear in their length, the elements of a sequence whose zero-copy type has invalid bit patterns"
+                    " validates the elements of a sequence of zero-copy values with invalid bit patterns, in time linear in its length"
                 )
             );
         )+
@@ -512,7 +517,7 @@ macro_rules! assert_no_utf8_scan {
 /// #[epserde(zero_copy)]
 /// struct Aligned { a: u32 }
 ///
-/// epserde::assert_checkable!(Aligned);
+/// epserde::assert_no_padding!(Aligned);
 /// ```
 ///
 /// ```compile_fail
@@ -523,7 +528,7 @@ macro_rules! assert_no_utf8_scan {
 /// #[epserde(zero_copy)]
 /// struct OverAligned { a: u32 }
 ///
-/// epserde::assert_checkable!(OverAligned);
+/// epserde::assert_no_padding!(OverAligned);
 /// ```
 ///
 /// A zero-copy enum whose variants do not fill it has padding:
@@ -536,7 +541,7 @@ macro_rules! assert_no_utf8_scan {
 /// #[epserde(zero_copy)]
 /// enum Filled { A(u8), B(bool) }
 ///
-/// epserde::assert_checkable!(Filled);
+/// epserde::assert_no_padding!(Filled);
 /// ```
 ///
 /// ```compile_fail
@@ -547,7 +552,7 @@ macro_rules! assert_no_utf8_scan {
 /// #[epserde(zero_copy)]
 /// enum Short { A(u8), B }
 ///
-/// epserde::assert_checkable!(Short);
+/// epserde::assert_no_padding!(Short);
 /// ```
 ///
 /// So does a zero-copy enum whose tag is followed by padding:
@@ -560,7 +565,7 @@ macro_rules! assert_no_utf8_scan {
 /// #[epserde(zero_copy)]
 /// enum Filled { A(u32), B(u16, u16) }
 ///
-/// epserde::assert_checkable!(Filled);
+/// epserde::assert_no_padding!(Filled);
 /// ```
 ///
 /// ```compile_fail
@@ -571,7 +576,7 @@ macro_rules! assert_no_utf8_scan {
 /// #[epserde(zero_copy)]
 /// enum Gap { A(u32), B(u16, u16) }
 ///
-/// epserde::assert_checkable!(Gap);
+/// epserde::assert_no_padding!(Gap);
 /// ```
 ///
 /// An instantiation with padding of a generic structure is rejected when it
@@ -757,6 +762,55 @@ macro_rules! assert_no_utf8_scan {
 /// struct Outer { kinds: Vec<Kind> }
 /// ```
 ///
+/// The attribute `#[epserde(no_padding)]` reports at the definition the
+/// padding of a zero-copy type without parameters:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy, no_padding)]
+/// struct Packed { a: u32, b: u32 }
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy, no_padding)]
+/// struct Padded { a: u8, b: u32 }
+/// ```
+///
+/// and the padding of the types of the fields:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy)]
+/// struct Packed { a: u32, b: u32 }
+///
+/// #[derive(Epserde)]
+/// #[epserde(no_padding)]
+/// struct Outer { v: Vec<Packed> }
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy)]
+/// struct Padded { a: u8, b: u32 }
+///
+/// #[derive(Epserde)]
+/// #[epserde(no_padding)]
+/// struct Outer { v: Vec<Padded> }
+/// ```
+///
 /// On a zero-copy type, `#[epserde(no_bit_scan)]` asserts that the types of
 /// its fields accept every bit pattern, so that the elements of a sequence of
 /// the type are not validated:
@@ -816,7 +870,7 @@ macro_rules! assert_no_utf8_scan {
 /// enum Tag { A(Vec<char>), B { id: Box<str> } }
 /// ```
 ///
-/// [`assert_checkable!`] rejects an instantiation that has padding:
+/// [`assert_no_padding!`] rejects an instantiation that has padding:
 ///
 /// ```
 /// use epserde::prelude::*;
@@ -826,7 +880,7 @@ macro_rules! assert_no_utf8_scan {
 /// #[epserde(zero_copy)]
 /// struct Pair<A: ZeroCopy, B: ZeroCopy> { a: A, b: B }
 ///
-/// epserde::assert_checkable!(Pair<u32, u32>, Vec<Pair<u16, u16>>);
+/// epserde::assert_no_padding!(Pair<u32, u32>, Vec<Pair<u16, u16>>);
 /// ```
 ///
 /// ```compile_fail
@@ -837,7 +891,7 @@ macro_rules! assert_no_utf8_scan {
 /// #[epserde(zero_copy)]
 /// struct Pair<A: ZeroCopy, B: ZeroCopy> { a: A, b: B }
 ///
-/// epserde::assert_checkable!(Pair<u32, u32>, Vec<Pair<u8, u16>>);
+/// epserde::assert_no_padding!(Pair<u32, u32>, Vec<Pair<u8, u16>>);
 /// ```
 ///
 /// [`assert_no_bit_scan!`] and [`assert_no_utf8_scan!`] check
@@ -871,7 +925,7 @@ macro_rules! assert_no_utf8_scan {
 /// epserde::assert_no_utf8_scan!(Holder<u32>, Holder<String>);
 /// ```
 ///
-/// [`assert_checkable!`]: crate::assert_checkable
+/// [`assert_no_padding!`]: crate::assert_no_padding
 /// [`assert_no_bit_scan!`]: crate::assert_no_bit_scan
 /// [`assert_no_utf8_scan!`]: crate::assert_no_utf8_scan
 #[cfg(all(doctest, feature = "derive", feature = "std"))]

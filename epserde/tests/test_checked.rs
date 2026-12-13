@@ -14,7 +14,7 @@ use epserde::prelude::*;
 
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
-#[epserde(zero_copy, no_bit_scan)]
+#[epserde(zero_copy, no_padding, no_bit_scan)]
 struct Point {
     x: u32,
     y: u32,
@@ -25,7 +25,7 @@ struct Point {
 
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
-#[epserde(zero_copy)]
+#[epserde(zero_copy, no_padding)]
 struct Counters<const N: usize> {
     absolute: u32,
     relative: [u32; N],
@@ -166,7 +166,7 @@ assert_impl!(
 // field types not involving parameters.
 
 #[derive(Epserde)]
-#[epserde(no_bit_scan, no_utf8_scan)]
+#[epserde(no_padding, no_bit_scan, no_utf8_scan)]
 #[allow(dead_code)]
 struct DerivedStruct<T> {
     a: u32,
@@ -267,7 +267,7 @@ const _: () = assert!(<Vec<Point> as Checkable>::NO_BIT_SCAN);
 
 // A structure with padding implements the trait, but the padding is detected
 // at compile time when it is used with a checked serialization method (see the
-// compile_fail doctests in the checked module), or by assert_checkable!.
+// compile_fail doctests in the checked module), or by assert_no_padding!.
 
 #[derive(Epserde, Clone, Copy)]
 #[repr(C)]
@@ -280,7 +280,7 @@ struct Padding {
 
 assert_impl!(Checkable: Padding);
 
-epserde::assert_checkable!(
+epserde::assert_no_padding!(
     Point,
     Counters<0>,
     Counters<3>,

@@ -37,6 +37,8 @@ pub(crate) struct EpserdeAttrs {
     pub(crate) is_zero_copy: bool,
     /// Whether `#[epserde(deep_copy)]` was specified.
     pub(crate) is_deep_copy: bool,
+    /// Whether `#[epserde(no_padding)]` was specified.
+    pub(crate) no_padding: bool,
     /// Whether `#[epserde(no_bit_scan)]` was specified.
     pub(crate) no_bit_scan: bool,
     /// Whether `#[epserde(no_utf8_scan)]` was specified.
@@ -144,6 +146,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
 
     let mut is_zero_copy = false;
     let mut is_deep_copy = false;
+    let mut no_padding = false;
     let mut no_bit_scan = false;
     let mut no_utf8_scan = false;
     let mut deser_bounds = Vec::new();
@@ -159,6 +162,9 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                     Ok(())
                 } else if meta.path.is_ident("deep_copy") {
                     is_deep_copy = true;
+                    Ok(())
+                } else if meta.path.is_ident("no_padding") {
+                    no_padding = true;
                     Ok(())
                 } else if meta.path.is_ident("no_bit_scan") {
                     no_bit_scan = true;
@@ -182,7 +188,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                     parse_param_list(&meta, "phantom", &mut phantom_params)
                 } else {
                     Err(meta.error(
-                        "expected \"zero_copy\", \"deep_copy\", \"no_bit_scan\", \"no_utf8_scan\", \"bound\", \"full_copy\", or \"phantom\"",
+                        "expected \"zero_copy\", \"deep_copy\", \"no_padding\", \"no_bit_scan\", \"no_utf8_scan\", \"bound\", \"full_copy\", or \"phantom\"",
                     ))
                 }
             })?;
@@ -212,6 +218,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
         is_repr_c,
         is_zero_copy,
         is_deep_copy,
+        no_padding,
         no_bit_scan,
         no_utf8_scan,
         deser_bounds,

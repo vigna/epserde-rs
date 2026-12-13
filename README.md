@@ -63,10 +63,10 @@ which use the same format:
   at compile time. The standard types can be used with the checked methods, and
   so can the types deriving [`Epserde`] whose fields can.
 
-- The _unchecked_ methods are available for all types, but they are `unsafe`,
-  as they perform no validation: they must be used only on data coming from a
-  correct serialization. They are faster, as they do not validate strings and
-  other values.
+- The _unchecked_ methods, whose names end with `_unchecked`, are available for
+  all types, but they are `unsafe`, as they perform no validation: they must be
+  used only on data coming from a correct serialization. They are faster, as
+  they do not validate strings and other values.
 
 Both families are methods of the traits [`Serialize`] and [`Deserialize`], and
 they use the same format. All the examples below use the checked methods; an
@@ -115,10 +115,10 @@ These are the main limitations you should be aware of before choosing to use
   for a lifetime. If you need to store the deserialized instance in a field of a
   new structure you will need to couple permanently the instance with its
   serialization support, which is obtained by putting it in a [`MemCase`] using
-  the convenience methods [`Deserialize::load_mem_unchecked`],
-  [`Deserialize::read_mem_unchecked`], [`Deserialize::load_mmap_unchecked`],
-  [`Deserialize::read_mmap_unchecked`], [`Deserialize::mmap_unchecked`], and
-  their checked variants.
+  the convenience methods [`Deserialize::load_mem_checked`],
+  [`Deserialize::read_mem_checked`], [`Deserialize::load_mmap_checked`],
+  [`Deserialize::read_mmap_checked`], [`Deserialize::mmap_checked`], and their
+  unchecked variants.
 
 - You must write `impl` blocks that work both for `T` and for
   `DeserType<'_,T>`. For example, if you have a field of type `Vec<T>`, you will
@@ -699,7 +699,9 @@ yields a compilation error naming the structure. However, padding bytes accept
 every value, so the structure can be deserialized with the checked methods:
 data containing such structures must be serialized with `unsafe` code, but it
 can be loaded safely. To serialize the structure safely, replace its padding
-with explicit fields.
+with explicit fields. The attribute `#[epserde(no_padding)]` asserts at the
+definition of a type that it has no padding (and neither have the types of its
+fields).
 
 ```rust
 # use epserde::prelude::*;
@@ -1108,7 +1110,7 @@ The code above follows closely the derive-generated implementation you could
 obtain if the inner type was `Vec<u8>`, just replacing the inner type where
 necessary, and returning an error on full-copy deserialization, as there is
 no type with an owned inner field to return. Implementing by hand the unsafe
-marker trait [`Checkable`] makes the checked methods available: this is possible
+trait [`Checkable`] makes the checked methods available: this is possible
 because the code is sound on every input, as it only references a slice of
 bytes, and returns an error when it cannot deserialize.
 
@@ -1671,7 +1673,7 @@ deserialize it as an `Arc<&[T]>`.
 ### Checked serialization and deserialization
 
 The checked methods of [`Serialize`] and [`Deserialize`] are available for
-types implementing the marker trait [`Checkable`], which the procedural macro
+types implementing the unsafe trait [`Checkable`], which the procedural macro
 [`Epserde`] implements for all types whose fields have types implementing
 [`Checkable`], and which all standard types supported by ε-serde implement
 (the type parameters of generic types must implement [`Checkable`], too).
@@ -1716,8 +1718,12 @@ methods are safe, except for [`Deserialize::mmap_checked`], whose only safety
 requirement is that the file is not modified while it is mapped.
 
 The absence of padding is verified at compile time when a checked serialization
-method is called (only by `cargo build`), or by the macro [`assert_checkable!`]
-(also by `cargo check`).
+method is called (only by `cargo build`). The attribute `#[epserde(no_padding)]`
+asserts it at the definition of a type for the types of its fields not
+involving type or const parameters (the error points at the offending field,
+also if its type is not [`Checkable`]) and, for a zero-copy type without type or
+const parameters, for the type itself; the macro [`assert_no_padding!`] asserts
+it for given types. In both cases the error is reported also by `cargo check`.
 
 The boolean constants [`Checkable::NO_BIT_SCAN`] and
 [`Checkable::NO_UTF8_SCAN`] are true if checked deserialization of the type
@@ -1742,12 +1748,14 @@ will make it fully functional with ε-serde. The attribute
 must satisfy [a few prerequisites]. Types are usable with the [checked
 methods](#checked-and-unchecked-methods) whenever the types of their fields are
 (and, for serialization, zero-copy types have no padding); the attributes
-`#[epserde(no_bit_scan)]` and `#[epserde(no_utf8_scan)]` assert that checked
+`#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
+`#[epserde(no_utf8_scan)]` assert that a type has no padding, or that checked
 deserialization of a type does not check in linear time the elements of
-sequences, or strings, respectively, reporting an error at the definition of
-the type, pointing at the offending field, otherwise. Types with hand-made
-implementations, instead, can be used only with the unchecked methods, unless
-they implement the unsafe marker trait [`Checkable`], whose documentation
+sequences, or strings, respectively, reporting an error at the definition of the
+type, pointing at the offending field, otherwise (see the [specification of
+checked serialization and deserialization] for the details). Types with
+hand-made implementations, instead, can be used only with the unchecked methods,
+unless they implement the unsafe trait [`Checkable`], whose documentation
 describes the requirements.
 
 The macro provides also an `#[epserde(bound(ser = ..., deser = ...))]` attribute,
@@ -1790,11 +1798,10 @@ European Union nor the Italian MUR can be held responsible for them.
 [`deserialize_full_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_full_unchecked
 [`deserialize_eps_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_unchecked
 [`DeserType`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html
-[`Deserialize::load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_unchecked
-[`Deserialize::load_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_unchecked
-[`Deserialize::read_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_unchecked
-[`Deserialize::read_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_unchecked
-[`Deserialize::mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_unchecked
+[`Deserialize::load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
+[`Deserialize::load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
+[`Deserialize::read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_checked
+[`Deserialize::read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_checked
 [a few prerequisites]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html
 [deserialization type]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html#associatedtype.DeserType
 [`DeserType<'_>`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html
@@ -1846,8 +1853,9 @@ European Union nor the Italian MUR can be held responsible for them.
 [`AnyBitPattern`]: https://docs.rs/bytemuck/latest/bytemuck/trait.AnyBitPattern.html
 [`bytemuck`]: https://docs.rs/bytemuck/latest/bytemuck/
 [`Deserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
-[`assert_checkable!`]: https://docs.rs/epserde/latest/epserde/macro.assert_checkable.html
+[`assert_no_padding!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_padding.html
 [`assert_no_bit_scan!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_bit_scan.html
+[specification of checked serialization and deserialization]: #checked-serialization-and-deserialization
 [`assert_no_utf8_scan!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_utf8_scan.html
 [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_full_checked

@@ -55,7 +55,7 @@ mod utils;
 /// # Checked serialization and deserialization
 ///
 /// With the feature `checked` of ε-serde (enabled by default), the macro
-/// implements the marker trait `Checkable`, which makes the safe [checked
+/// implements the unsafe trait `Checkable`, which makes the safe [checked
 /// methods] of `Serialize` and `Deserialize` available. The implementation
 /// applies when the types of the fields implement `Checkable`, so no
 /// annotation is necessary. For zero-copy types, the macro implements the
@@ -64,12 +64,16 @@ mod utils;
 /// structures are validated, and the tags of enums, followed by the fields of
 /// the corresponding variant.
 ///
-/// The attribute `#[epserde(no_bit_scan)]` asserts that checked
-/// deserialization of the type does not validate, in time linear in their
-/// length, the elements of vectors, boxed slices, or slices, that is, that
-/// their zero-copy element types accept every bit pattern; the attribute
-/// `#[epserde(no_utf8_scan)]` asserts that the type contains no strings, which
-/// are validated as UTF-8 in linear time. If an assertion does not hold for
+/// The attribute `#[epserde(no_padding)]` asserts that the types of the
+/// fields have no padding and, for a zero-copy type without type or const
+/// parameters, that the type itself has no padding, so that the type can be
+/// used with the checked serialization methods. The attribute
+/// `#[epserde(no_bit_scan)]` asserts that checked deserialization of the type
+/// does not validate, in time linear in their length, the elements of
+/// vectors, boxed slices, or slices, that is, that their zero-copy element
+/// types accept every bit pattern; the attribute `#[epserde(no_utf8_scan)]`
+/// asserts that the type contains no strings, which are validated as UTF-8 in
+/// linear time. If an assertion does not hold for
 /// the type of a field not involving type or const parameters, or if the type
 /// of the field does not implement `Checkable`, the compiler reports an error
 /// at the definition of the type, pointing at the field. On a zero-copy type,

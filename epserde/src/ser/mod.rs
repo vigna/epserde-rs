@@ -96,18 +96,19 @@ pub enum Error {
 /// Main serialization trait. It is separated from [`SerInner`] to avoid
 /// that the user modify its behavior, and hide internal serialization methods.
 ///
-/// It provides a convenience method [`Serialize::store_unchecked`] that
-/// serializes the type to a file.
-///
-/// With the feature `checked`, types implementing [`Checkable`] have safe
-/// counterparts of the serialization methods, [`serialize_checked`] and
-/// [`store_checked`]: see the [`checked`] module.
+/// Serialization methods come in two families: the _checked_ methods, whose
+/// names end with `_checked`, such as [`serialize_checked`] and the
+/// convenience method [`store_checked`], which serializes the type to a file,
+/// are safe, and are available with the feature `checked` for types
+/// implementing [`Checkable`] (see the [`checked`] module); the _unchecked_
+/// methods, whose names end with `_unchecked`, are available for all types,
+/// but they are unsafe.
 ///
 /// # Safety
 ///
-/// All serialization methods except for the checked ones are unsafe, as they
-/// write the padding bytes of zero-copy types, which are uninitialized:
-/// accessing the padding bytes of the output is undefined behavior.
+/// The unchecked methods are unsafe, as they write the padding bytes of
+/// zero-copy types, which are uninitialized: accessing the padding bytes of
+/// the output is undefined behavior.
 ///
 /// Types implementing [`Checkable`] can be serialized safely using the checked
 /// methods, which check at compile time that they contain no padding. To make

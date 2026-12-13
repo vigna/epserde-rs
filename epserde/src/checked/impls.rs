@@ -31,13 +31,22 @@ use alloc::{boxed::Box, rc::Rc, string::String, sync::Arc, vec::Vec};
 #[cfg(feature = "std")]
 use std::{rc::Rc, sync::Arc};
 
-macro_rules! impl_checkable {
-    ($($ty:ty),*) => {$(
-        unsafe impl Checkable for $ty {
+/// Implements Checkable for a type without padding and without sequences,
+/// with the given generics, and the given value of NO_UTF8_SCAN.
+macro_rules! impl_checkable_leaf {
+    ($(#[$attr:meta])* [$($g:tt)*] $ty:ty, $no_utf8_scan:literal) => {
+        $(#[$attr])*
+        unsafe impl<$($g)*> Checkable for $ty {
             const NO_PADDING: () = ();
             const NO_BIT_SCAN: bool = true;
-            const NO_UTF8_SCAN: bool = true;
+            const NO_UTF8_SCAN: bool = $no_utf8_scan;
         }
+    };
+}
+
+macro_rules! impl_checkable {
+    ($($ty:ty),*) => {$(
+        impl_checkable_leaf!([] $ty, true);
     )*};
 }
 
@@ -76,33 +85,17 @@ impl_checkable!(
     RangeFull
 );
 
-unsafe impl<T: ?Sized> Checkable for PhantomData<T> {
-    const NO_PADDING: () = ();
-    const NO_BIT_SCAN: bool = true;
-    const NO_UTF8_SCAN: bool = true;
-}
+impl_checkable_leaf!([T: ?Sized] PhantomData<T>, true);
 
 // Deprecated, but still zero-sized and serialized as nothing, as PhantomData
-#[allow(deprecated)]
-unsafe impl<T> Checkable for crate::PhantomDeserData<T> {
-    const NO_PADDING: () = ();
-    const NO_BIT_SCAN: bool = true;
-    const NO_UTF8_SCAN: bool = true;
-}
+impl_checkable_leaf!(#[allow(deprecated)] [T] crate::PhantomDeserData<T>, true);
+
+impl_checkable_leaf!([H] BuildHasherDefault<H>, true);
 
 // Checked to be valid UTF-8 in checked mode, in linear time
-
-macro_rules! impl_checkable_str {
-    ($($ty:ty),*) => {$(
-        unsafe impl Checkable for $ty {
-            const NO_PADDING: () = ();
-            const NO_BIT_SCAN: bool = true;
-            const NO_UTF8_SCAN: bool = false;
-        }
-    )*};
-}
-
-impl_checkable_str!(String, Box<str>, &str);
+impl_checkable_leaf!([] String, false);
+impl_checkable_leaf!([] Box<str>, false);
+impl_checkable_leaf!(['a] &'a str, false);
 
 // Arrays have no padding between elements, and their elements are validated
 // in time bounded by the size of the array
@@ -115,24 +108,22 @@ unsafe impl<T: Checkable, const N: usize> Checkable for [T; N] {
 
 // Sequences
 
-/// The value of Checkable::NO_BIT_SCAN for a sequence of elements of type T:
-/// zero-copy elements must accept every bit pattern; for deep-copy elements,
-/// it is the constant of the elements.
-macro_rules! seq_no_bit_scan {
-    () => {
-        if <T::Copy as CopySelector>::IS_ZERO_COPY {
-            T::ANY_BITS
-        } else {
-            T::NO_BIT_SCAN
-        }
-    };
+/// Returns the value of Checkable::NO_BIT_SCAN for a sequence of elements of
+/// type T: zero-copy elements must accept every bit pattern; for deep-copy
+/// elements, it is the constant of the elements.
+const fn seq_no_bit_scan<T: CopyType + Checkable>() -> bool {
+    if <T::Copy as CopySelector>::IS_ZERO_COPY {
+        T::ANY_BITS
+    } else {
+        T::NO_BIT_SCAN
+    }
 }
 
 macro_rules! impl_checkable_seq {
     ($($ty:ty),*) => {$(
         unsafe impl<T: CopyType + Checkable> Checkable for $ty {
             const NO_PADDING: () = T::NO_PADDING;
-            const NO_BIT_SCAN: bool = seq_no_bit_scan!();
+            const NO_BIT_SCAN: bool = seq_no_bit_scan::<T>();
             const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
         }
     )*};
@@ -214,12 +205,6 @@ impl_checkable_generic!(
 
 unsafe impl<T: CopyType + Checkable, I: ExactSizeIterator> Checkable for SerIter<T, I> {
     const NO_PADDING: () = T::NO_PADDING;
-    const NO_BIT_SCAN: bool = seq_no_bit_scan!();
+    const NO_BIT_SCAN: bool = seq_no_bit_scan::<T>();
     const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
-}
-
-unsafe impl<H> Checkable for BuildHasherDefault<H> {
-    const NO_PADDING: () = ();
-    const NO_BIT_SCAN: bool = true;
-    const NO_UTF8_SCAN: bool = true;
 }

@@ -13,7 +13,8 @@ use std::collections::HashSet;
 use syn::{Data, spanned::Spanned};
 
 /// Generates the implementation of `Checkable`, and the assertions of the
-/// attributes `#[epserde(no_bit_scan)]` and `#[epserde(no_utf8_scan)]`.
+/// attributes `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
+/// `#[epserde(no_utf8_scan)]`.
 ///
 /// The implementation applies when the types of the fields implement
 /// `Checkable`. Deep-copy types are sound on arbitrary input in checked mode
@@ -35,11 +36,15 @@ use syn::{Data, spanned::Spanned};
 /// reported only when the type is used with a checked serialization method.
 ///
 /// The constants `Checkable::NO_BIT_SCAN` and `Checkable::NO_UTF8_SCAN` are
-/// the conjunctions of those of the fields. The attributes emit, for each
+/// the conjunctions of those of the fields. The three attributes emit, for each
 /// field type not involving type or const parameters, a free constant spanned
 /// at the field type asserting the corresponding constant of the field type,
 /// so that the compiler reports, also with `cargo check`, an error pointing at
-/// the field (also when the field type is not `Checkable`). On zero-copy
+/// the field (also when the field type is not `Checkable`). For a zero-copy
+/// type without parameters, `#[epserde(no_padding)]` asserts also the absence
+/// of padding in the layout of the type, with a free constant repeating the
+/// check of `Checkable::NO_PADDING` with `Self` replaced by the name of the
+/// type. On zero-copy
 /// types, which contain no sequences, `#[epserde(no_bit_scan)]` asserts
 /// instead that the types of the fields accept every bit pattern, so that the
 /// elements of a sequence of the type are not validated;
@@ -87,18 +92,21 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     let padding_msg = format!(
         "Type {name_str} has padding, so it cannot be serialized by checked methods (its fields do not fill it)"
     );
-    let padding_check = if !ctx.is_zero_copy {
-        quote!()
-    } else {
+    // The check of the layout of the type itself, where the type is named by
+    // the given tokens (Self in the implementation, the name of the type in
+    // the assertion of #[epserde(no_padding)])
+    let padding_check = |this: proc_macro2::TokenStream| {
+        if !ctx.is_zero_copy {
+            return quote!();
+        }
         match &input.data {
             Data::Struct(_) => quote! {
                 assert!(
-                    ::core::mem::size_of::<Self>()
+                    ::core::mem::size_of::<#this>()
                         == 0 #(+ ::core::mem::size_of::<#all_field_types>())*,
                     #padding_msg
                 );
             },
-            Data::Enum(e) if e.variants.is_empty() => quote!(),
             Data::Enum(e) => {
                 let tag = tag_name();
                 let tag_def = gen_tag_def(ctx, e);
@@ -115,7 +123,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
                             );
                             offset += ::core::mem::size_of::<#tys>();
                         )*
-                        assert!(offset == ::core::mem::size_of::<Self>(), #padding_msg);
+                        assert!(offset == ::core::mem::size_of::<#this>(), #padding_msg);
                     }
                 });
                 quote! {
@@ -128,6 +136,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
             Data::Union(_) => unreachable!("union types are not supported"),
         }
     };
+    let self_padding_check = padding_check(quote!(Self));
 
     // The constants of the fields are chained through a const function that
     // defers their evaluation to that of the constant of the type
@@ -151,7 +160,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         return syn::Error::new_spanned(
             name,
             format!(
-                "The tags of zero-copy enum {name_str} have invalid bit patterns, so checked deserialization validates in linear time the elements of a sequence of {name_str}: #[epserde(no_bit_scan)] cannot hold"
+                "The tags of zero-copy enum {name_str} have invalid bit patterns, so checked deserialization validates the elements of a sequence of {name_str}, in time linear in its length: #[epserde(no_bit_scan)] cannot hold"
             ),
         )
         .to_compile_error();
@@ -170,11 +179,29 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         .filter(|ty| !mentions_any(quote!(#ty), &params))
         .collect();
     let mut asserts = proc_macro2::TokenStream::new();
+    if ctx.no_padding {
+        for ty in &assertable {
+            asserts.extend(quote_spanned! {ty.span()=>
+                const _: () = <#ty as ::epserde::checked::Checkable>::NO_PADDING;
+            });
+        }
+        // The layout of a zero-copy type can be checked at the definition if
+        // the type has no parameters (and its fields do not mention Self)
+        if ctx.is_zero_copy && params.is_empty() && assertable.len() == field_types.len() {
+            // All tokens are spanned at the name of the type, so that the
+            // error points at it, and not at the derive
+            let check = respan(padding_check(quote!(#name)), name.span());
+            asserts.extend(quote_spanned! {name.span()=>
+                #[allow(clippy::identity_op)]
+                const _: () = { #check };
+            });
+        }
+    }
     if ctx.no_bit_scan {
         for ty in &assertable {
             asserts.extend(if ctx.is_zero_copy {
                 let msg = format!(
-                    "Field type {} has invalid bit patterns, so checked deserialization validates in linear time the elements of a sequence of {name_str} (#[epserde(no_bit_scan)])",
+                    "Field type {} of zero-copy type {name_str} has invalid bit patterns, so checked deserialization validates the elements of a sequence of {name_str}, in time linear in its length (#[epserde(no_bit_scan)])",
                     type_string(ty)
                 );
                 quote_spanned! {ty.span()=>
@@ -186,7 +213,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
                 }
             } else {
                 let msg = format!(
-                    "Checked deserialization of field type {} of {name_str} validates, in time linear in their length, the elements of a sequence whose zero-copy type has invalid bit patterns (#[epserde(no_bit_scan)])",
+                    "Checked deserialization of field type {} of {name_str} validates the elements of a sequence of zero-copy values with invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])",
                     type_string(ty)
                 );
                 quote_spanned! {ty.span()=>
@@ -221,7 +248,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         {
             const NO_PADDING: () = {
                 #padding_chain
-                #padding_check
+                #self_padding_check
             };
             const NO_BIT_SCAN: bool =
                 true #(&& <#field_types as ::epserde::checked::Checkable>::NO_BIT_SCAN)*;
@@ -232,7 +259,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         #asserts
     };
 
-    if ctx.no_bit_scan || ctx.no_utf8_scan {
+    if ctx.no_padding || ctx.no_bit_scan || ctx.no_utf8_scan {
         quote! { ::epserde::__checkable_assert! { #items } }
     } else {
         quote! { ::epserde::__checkable_impls! { #items } }
@@ -276,4 +303,23 @@ fn type_string(ty: &syn::Type) -> String {
         s = s.replace(from, to);
     }
     s
+}
+
+/// Returns the given tokens with all spans (at any depth) set to the given
+/// span.
+fn respan(tokens: proc_macro2::TokenStream, span: proc_macro2::Span) -> proc_macro2::TokenStream {
+    tokens
+        .into_iter()
+        .map(|mut token| {
+            if let proc_macro2::TokenTree::Group(group) = &token {
+                let mut new =
+                    proc_macro2::Group::new(group.delimiter(), respan(group.stream(), span));
+                new.set_span(span);
+                token = proc_macro2::TokenTree::Group(new);
+            } else {
+                token.set_span(span);
+            }
+            token
+        })
+        .collect()
 }

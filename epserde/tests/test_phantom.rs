@@ -249,7 +249,7 @@ fn test_deser_phantom_zero_copy() -> anyhow::Result<()> {
 
 // Types containing PhantomDeserData are checkable, too
 #[cfg(feature = "checked")]
-epserde::assert_checkable!(
+epserde::assert_no_padding!(
     DataWithPhantomDeserData<Vec<i32>>,
     DataZeroWithPhantomDeserData<[i32; 4]>,
     Vec<DataZeroWithPhantomDeserData<[i32; 4]>>,

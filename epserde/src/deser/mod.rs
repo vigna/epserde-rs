@@ -511,10 +511,15 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// Main deserialization trait. It is separated from [`DeserInner`] to avoid
 /// that the user modify its behavior, and hide internal serialization methods.
 ///
-/// It provides several convenience methods to load or map into memory
-/// structures that have been previously serialized. See, for example,
-/// [`Deserialize::load_full_unchecked`], [`Deserialize::load_mem_unchecked`],
-/// and [`Deserialize::mmap_unchecked`].
+/// Deserialization methods come in two families: the _checked_ methods, whose
+/// names end with `_checked`, are safe, and are available with the feature
+/// `checked` for types implementing [`Checkable`] (see the [`checked`]
+/// module); the _unchecked_ methods, whose names end with `_unchecked`, are
+/// available for all types, but they are unsafe. Besides methods deserializing
+/// from a backend, there are several convenience methods to load or map into
+/// memory structures that have been previously serialized. See, for example,
+/// [`Deserialize::load_full_checked`], [`Deserialize::load_mem_checked`], and
+/// [`Deserialize::mmap_checked`], and their unchecked variants.
 ///
 /// # Alignment
 ///
@@ -537,14 +542,12 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 ///
 /// # Checked deserialization
 ///
-/// With the feature `checked`, types implementing [`Checkable`] have safe
-/// counterparts of the deserialization methods, whose names end with
-/// `_checked`: they validate the deserialized values and address the first
-/// two issues of the next section. See the [`checked`] module.
+/// The checked methods validate the deserialized values and address the
+/// first two issues of the next section. See the [`checked`] module.
 ///
 /// # Safety
 ///
-/// All deserialization methods except for the checked ones are unsafe.
+/// The unchecked methods are unsafe.
 ///
 /// - No validation is performed on deserialized values, whether the
 ///   deserialization is full-copy or ε-copy. Types with a validity invariant
@@ -589,6 +592,9 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// [`Read::read`]: https://doc.rust-lang.org/std/io/trait.Read.html#tymethod.read
 /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
+/// [`Deserialize::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
+/// [`Deserialize::load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
+/// [`Deserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
 /// [`mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
 /// [`Deserialize::load_full_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_unchecked
 /// [`Deserialize::load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_unchecked

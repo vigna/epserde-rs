@@ -42,6 +42,11 @@ const fn checked_prealloc_len<T>(len: usize) -> usize {
 /// Returns whether `bytes`, whose length is a multiple of the size of `T`,
 /// contains valid values of the zero-copy type `T`, as established by
 /// [`CopyType::is_valid_bits`].
+///
+/// Values of zero-sized types are not inspected. This is correct because no
+/// zero-copy type is uninhabited: zero-copy types are `repr(C)`, and an enum
+/// without variants cannot be `repr(C)`, so the only value of a zero-sized
+/// zero-copy type, which has no bytes, is valid.
 #[inline(always)]
 pub(crate) fn all_valid_bits<T: CopyType>(bytes: &[u8]) -> bool {
     let size = core::mem::size_of::<T>();
