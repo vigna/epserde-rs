@@ -98,8 +98,9 @@ major improvements in soundness.
 These are the main limitations you should be aware of before choosing to use
 ε-serde:
 
-- Your types cannot contain references. For example, you cannot use ε-serde on a
-  tree. (You can actually have some references to zero-copy data though—see
+- Your types cannot contain references, and they cannot be recursive. For
+  example, you cannot use ε-serde on a tree, whether its children are references
+  or boxes. (You can actually have some references to zero-copy data though—see
   [this example].)
 
 - While we provide procedural macros that implement serialization and

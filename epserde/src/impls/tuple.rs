@@ -10,7 +10,9 @@
 //! We only support tuples of up to 12 elements of the same [`ZeroCopy`] type.
 //! There is no `repr(C)` for tuples, so we [cannot guarantee that the storage
 //! order of the fields is well-defined], albeit we assume that it is
-//! for homogeneous tuples.
+//! for homogeneous tuples. That the elements of a homogeneous tuple fill it
+//! without padding, which serialization and validation rely upon, is checked
+//! at compile time.
 //!
 //! To circumvent this problem (or to be 100% sure that the order is
 //! well-defined even in the homogeneous case) you can define a tuple newtype
@@ -45,27 +47,33 @@ macro_rules! impl_type_hash {
     }
 }
 
+/// Asserts that the homogeneous tuple type `Tuple`, with `len` elements of
+/// type `T`, has size `len` times the size of `T`, so that its elements tile it
+/// at multiples of the size of `T`, and it has no padding beyond that of `T`.
+///
+/// The layout of tuples is not guaranteed by the language, but current
+/// compilers satisfy the assumption: the assertion is evaluated, at compile
+/// time, wherever ε-serde relies on it.
+pub(crate) const fn assert_homogeneous_layout<Tuple, T>(len: usize) {
+    assert!(
+        core::mem::size_of::<Tuple>() == len * core::mem::size_of::<T>(),
+        "epserde: homogeneous tuple layout assumption violated by this compiler"
+    );
+}
+
 macro_rules! impl_tuples {
     ($($t:ident),*) => {
         unsafe impl<T: ZeroCopy> CopyType for ($($t,)*)  {
             type Copy = Zero;
             const ANY_BITS: bool = T::ANY_BITS;
 
-            // If the size of the tuple is the sum of the sizes of its elements,
-            // the elements tile the tuple at multiples of the size of T. The
-            // assumption is checked at compile time here, as validation
-            // depends on it, and this method is called also when the tuple
-            // is the element of a sequence or the field of a structure
+            // Validation element by element depends on the layout of the
+            // tuple, which is checked here, as this method is called also when
+            // the tuple is the element of a sequence or the field of a
+            // structure
             #[inline(always)]
             fn is_valid_bits(bytes: &[u8]) -> bool {
-                const {
-                    assert!(
-                        ::core::mem::size_of::<($($t,)*)>()
-                            == (0_usize $( + { let _ = ::core::stringify!($t); 1_usize } )*)
-                                * ::core::mem::size_of::<T>(),
-                        "epserde: homogeneous tuple layout assumption violated by this compiler"
-                    );
-                }
+                const { assert_homogeneous_layout::<Self, T>([$(::core::stringify!($t)),*].len()) };
                 crate::deser::helpers::all_valid_bits::<T>(bytes)
             }
         }
@@ -101,14 +109,7 @@ macro_rules! impl_tuples {
 
             #[inline(always)]
             unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-                const {
-                    assert!(
-                        ::core::mem::size_of::<($($t,)*)>()
-                            == (0_usize $( + { let _ = ::core::stringify!($t); 1_usize } )*)
-                                * ::core::mem::size_of::<T>(),
-                        "epserde: homogeneous tuple layout assumption violated by this compiler"
-                    );
-                }
+                const { assert_homogeneous_layout::<Self, T>([$(::core::stringify!($t)),*].len()) };
                 unsafe { ser_zero(backend, self) }
             }
         }
@@ -117,28 +118,14 @@ macro_rules! impl_tuples {
             check_covariance!();
             type DeserType<'a> = &'a ($($t,)*);
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-                const {
-                    assert!(
-                        ::core::mem::size_of::<($($t,)*)>()
-                            == (0_usize $( + { let _ = ::core::stringify!($t); 1_usize } )*)
-                                * ::core::mem::size_of::<T>(),
-                        "epserde: homogeneous tuple layout assumption violated by this compiler"
-                    );
-                }
+                const { assert_homogeneous_layout::<Self, T>([$(::core::stringify!($t)),*].len()) };
                 unsafe { deser_full_zero::<($($t,)*)>(backend) }
             }
 
             unsafe fn _deser_eps_inner<'a>(
                 backend: &mut SliceWithPos<'a>,
                 ) -> deser::Result<Self::DeserType<'a>> {
-                const {
-                    assert!(
-                        ::core::mem::size_of::<($($t,)*)>()
-                            == (0_usize $( + { let _ = ::core::stringify!($t); 1_usize } )*)
-                                * ::core::mem::size_of::<T>(),
-                        "epserde: homogeneous tuple layout assumption violated by this compiler"
-                    );
-                }
+                const { assert_homogeneous_layout::<Self, T>([$(::core::stringify!($t)),*].len()) };
                 unsafe { deser_eps_zero::<($($t,)*)>(backend) }
             }
         }

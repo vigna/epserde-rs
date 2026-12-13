@@ -130,7 +130,7 @@ pub(crate) fn replace_self(
 /// the mirror itself, so it is replaced with the enum's name; the substitution
 /// is exact because a discriminant mentioning Self compiles only for
 /// non-generic enums. A Self variant reference thus resolves to the same value,
-/// and a layout query such as size_of::<Self>() cannot occur at all: it is
+/// and a layout query such as `size_of::<Self>()` cannot occur at all: it is
 /// rejected upstream as a query cycle.
 pub(crate) fn gen_tag_mirror(
     repr_hints: &[String],

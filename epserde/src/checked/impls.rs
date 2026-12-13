@@ -136,18 +136,16 @@ macro_rules! impl_checkable_seq {
 
 impl_checkable_seq!(Vec<T>, Box<[T]>, &[T], &mut [T]);
 
-// Homogeneous tuples: if the size of the tuple is the sum of the sizes of
-// its elements, there is no padding.
+// Homogeneous tuples: their elements fill them without padding (an
+// assumption on the layout chosen by the compiler, which is checked), so
+// they have no padding if their elements have none.
 
 macro_rules! impl_checkable_tuples {
     ($($t:ident),*) => {
         unsafe impl<T: Checkable> Checkable for ($($t,)*) {
             crate::__checkable_constants!([T] {
-                assert!(
-                    core::mem::size_of::<Self>()
-                        == (0_usize $( + { let _ = core::stringify!($t); 1_usize } )*)
-                            * core::mem::size_of::<T>(),
-                    "Homogeneous tuple has padding, so it cannot be serialized by checked methods"
+                crate::impls::tuple::assert_homogeneous_layout::<Self, T>(
+                    [$(core::stringify!($t)),*].len()
                 );
             } {});
         }

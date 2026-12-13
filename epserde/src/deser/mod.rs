@@ -131,12 +131,16 @@ pub enum Error {
     /// The magic cookie is wrong. The byte sequence does not come from ε-serde.
     #[error("Wrong magic cookie 0x{0:016x}. The byte stream does not come from ε-serde.")]
     InvalidMagicCookie(u64),
-    /// A tag is wrong (e.g., for [`Option`]).
+    /// A tag of a deep-copy enum is wrong (e.g., for [`Option`]). The tags of
+    /// zero-copy enums are validated with the rest of their bits, and yield
+    /// [`InvalidValue`].
+    ///
+    /// [`InvalidValue`]: Error::InvalidValue
     #[error("Invalid tag: 0x{0:02x}")]
     InvalidTag(usize),
     /// A value violates the validity invariant of its type (e.g., a [`bool`]
-    /// byte different from `0` and `1`). Only checked deserialization detects
-    /// this error.
+    /// byte different from `0` and `1`, or an invalid tag of a zero-copy
+    /// enum). Only checked deserialization detects this error.
     #[error("Invalid value for type {0}")]
     InvalidValue(&'static str),
     /// A string is not valid UTF-8. Only checked deserialization detects this
