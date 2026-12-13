@@ -726,8 +726,8 @@ assert_eq!(w, v);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-If you want to make sure that the checked methods take constant time on a
-type, apart from the validation of single values, you can mark it with
+If you want to make sure that the checked methods take constant time on a type,
+apart from the validation of single values, you can mark it with
 `#[epserde(no_bit_scan)]`, which asserts that the elements of vectors, boxed
 slices, and slices are not checked, and with `#[epserde(no_utf8_scan)]`, which
 asserts that the type contains no strings. If an assertion does not hold, the
@@ -735,15 +735,18 @@ compiler will report an error at the definition of the type, pointing at the
 offending field, so a modification of the type (or of the types it contains)
 cannot introduce linear-time validation by mistake. On a zero-copy type,
 `#[epserde(no_bit_scan)]` asserts that the type accepts every bit pattern, so
-that the elements of a vector of the type are not checked. The macros
-[`assert_no_bit_scan!`] and [`assert_no_utf8_scan!`] make the same assertions
+that the elements of a vector of the type are not checked. Similarly,
+`#[epserde(no_padding)]` asserts that a type has no padding, so that it can be
+used with the checked serialization methods. The macros [`assert_no_padding!`],
+[`assert_no_bit_scan!`], and [`assert_no_utf8_scan!`] make the same assertions
 on given types, such as instantiations of generic types:
 
 ```rust
 # use epserde::prelude::*;
+// No padding, checked at the definition
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
-#[epserde(zero_copy)]
+#[epserde(zero_copy, no_padding)]
 struct Point {
     x: u32,
     y: u32,
@@ -1087,7 +1090,7 @@ impl<'a> DeserInner for S<'a> {
 // deserialization returns an error. The constants evaluate those of the
 // field type.
 unsafe impl Checkable for S<'_> {
-    const NO_PADDING: () = <&[u8] as Checkable>::NO_PADDING;
+    const NO_PADDING: () = epserde::checked::chain_no_padding::<&[u8]>();
     const NO_BIT_SCAN: bool = <&[u8] as Checkable>::NO_BIT_SCAN;
     const NO_UTF8_SCAN: bool = <&[u8] as Checkable>::NO_UTF8_SCAN;
 }

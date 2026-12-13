@@ -131,9 +131,10 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   enums, bytes after a variant shorter than the enum are padding). rustc
   evaluates eagerly (even in `cargo check`) any constant of a concrete type
   named in a compiled body, so derived impls chain the fields' `NO_PADDING`
-  through the generic const fn `checked::__verify::<F>()`, which defers
-  evaluation: types containing a padded zero-copy struct must compile when
-  they are not used with the checked serialization methods. `NO_BIT_SCAN: bool`
+  through the public generic const fn `checked::chain_no_padding::<F>()`,
+  which defers evaluation (hand-written impls are told to use it too): types
+  containing a padded zero-copy struct must compile when they are not used
+  with the checked serialization methods. `NO_BIT_SCAN: bool`
   (false if a vector, boxed slice, or slice has a zero-copy element type with
   `ANY_BITS == false`; single values are fine, as they are validated in time
   bounded by their size) and `NO_UTF8_SCAN: bool` (false on strings) are plain

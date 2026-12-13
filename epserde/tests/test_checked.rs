@@ -243,15 +243,25 @@ epserde::assert_no_utf8_scan!(
 );
 
 // A hand-written implementation can chain directly the constants of types
-// with linear-time validation, as the scan constants are plain booleans
+// with linear-time validation, as the scan constants are plain booleans, and
+// it chains the padding constants through chain_no_padding, so that it
+// compiles also when a field type has padding (HandPadded below)
 #[allow(dead_code)]
 struct HandWritten(String, Vec<bool>);
 
+#[allow(dead_code)]
+struct HandPadded(Vec<Padding>);
+
+unsafe impl Checkable for HandPadded {
+    const NO_PADDING: () = epserde::checked::chain_no_padding::<Vec<Padding>>();
+    const NO_BIT_SCAN: bool = <Vec<Padding> as Checkable>::NO_BIT_SCAN;
+    const NO_UTF8_SCAN: bool = <Vec<Padding> as Checkable>::NO_UTF8_SCAN;
+}
+
 unsafe impl Checkable for HandWritten {
-    #[allow(clippy::let_unit_value)]
     const NO_PADDING: () = {
-        let _ = <String as Checkable>::NO_PADDING;
-        let _ = <Vec<bool> as Checkable>::NO_PADDING;
+        epserde::checked::chain_no_padding::<String>();
+        epserde::checked::chain_no_padding::<Vec<bool>>();
     };
     const NO_BIT_SCAN: bool =
         <String as Checkable>::NO_BIT_SCAN && <Vec<bool> as Checkable>::NO_BIT_SCAN;

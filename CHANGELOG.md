@@ -20,14 +20,15 @@
   with the unchecked methods, but they can be deserialized with the checked
   ones. The attributes `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
   `#[epserde(no_utf8_scan)]` (and the macros `assert_no_padding!`,
-  `assert_no_bit_scan!`, and `assert_no_utf8_scan!`) assert at compile time
-  that a type has no padding, or that checked deserialization performs no
-  validation in linear time of the elements of sequences, or of strings,
-  respectively. Memory mapping a file remains unsafe, but its only safety
-  requirement is that the file is not modified. The feature is enabled by
-  default, and the examples (in the README and in the examples directory, which
-  now require the features `derive` and `checked`) use the checked methods,
-  except for those illustrating the unchecked ones.
+  `assert_no_bit_scan!`, and `assert_no_utf8_scan!`) assert at compile time that
+  a type has no padding, or that checked deserialization performs no validation
+  in linear time of the elements of sequences, or of strings, respectively.
+  Hand-written implementations of `Checkable` chain the padding checks of their
+  field types through `checked::chain_no_padding`. Memory mapping a file remains
+  unsafe, but its only safety requirement is that the file is not modified. The
+  feature is enabled by default, and the examples (in the README and in the
+  examples directory, which now require the features `derive` and `checked`) use
+  the checked methods, except for those illustrating the unchecked ones.
 
 - `CopyType` has a new constant `ANY_BITS` and a new method
   `is_valid_bits`, with default implementations, which checked deserialization

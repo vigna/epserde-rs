@@ -27,7 +27,7 @@ impl DeserInner for N {
 }
 // The assertions report at the field that its type is not Checkable
 #[derive(Epserde)]
-#[epserde(no_bit_scan, no_utf8_scan)]
+#[epserde(no_padding, no_bit_scan, no_utf8_scan)]
 pub struct Holder {
     n: N,
     v: Vec<u8>,

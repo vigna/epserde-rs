@@ -1,4 +1,4 @@
-error[E0080]: evaluation panicked: Type Padded has padding, so it cannot be serialized by checked methods (its fields do not fill it)
+error[E0080]: evaluation panicked: Type Padded has padding, so it cannot be serialized by checked methods (its fields do not fill it) (#[epserde(no_padding)])
  --> tests/fail/checked_no_padding.rs:8:8
   |
 8 | struct Padded {

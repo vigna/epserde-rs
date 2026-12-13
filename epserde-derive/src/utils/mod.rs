@@ -7,7 +7,7 @@
 
 //! Small [`syn`]-level utilities shared by the derive macros.
 
-use quote::ToTokens;
+use quote::{ToTokens, quote};
 use std::collections::HashSet;
 use syn::{DeriveInput, WhereClause, punctuated::Punctuated, spanned::Spanned, token};
 
@@ -96,4 +96,65 @@ pub(crate) fn get_type_const_params(
     }
 
     Ok((type_const_params, type_params, const_params))
+}
+
+/// Returns whether the given tokens contain, at any depth, an identifier in
+/// `names` or `Self`.
+///
+/// Used to find field types involving type or const parameters, which cannot
+/// be named in free constants. The test is syntactic, and errs on the side of
+/// skipping types (e.g., a path segment with the same name as a parameter).
+pub(crate) fn mentions_any(tokens: proc_macro2::TokenStream, names: &[String]) -> bool {
+    tokens.into_iter().any(|token| match token {
+        proc_macro2::TokenTree::Ident(ident) => {
+            ident == "Self" || names.iter().any(|name| ident == name)
+        }
+        proc_macro2::TokenTree::Group(group) => mentions_any(group.stream(), names),
+        _ => false,
+    })
+}
+
+/// Returns a compact rendering of a type for diagnostics (token streams
+/// render with spaces around punctuation, as in `Vec < u8 >`).
+pub(crate) fn type_string(ty: &syn::Type) -> String {
+    let mut s = quote!(#ty).to_string();
+    for (from, to) in [
+        (" <", "<"),
+        ("< ", "<"),
+        (" >", ">"),
+        (" ,", ","),
+        (" :: ", "::"),
+        (":: ", "::"),
+        ("& ", "&"),
+        ("[ ", "["),
+        (" ]", "]"),
+        (" ;", ";"),
+        ("( ", "("),
+        (" )", ")"),
+    ] {
+        s = s.replace(from, to);
+    }
+    s
+}
+
+/// Returns the given tokens with all spans (at any depth) set to the given
+/// span.
+pub(crate) fn respan(
+    tokens: proc_macro2::TokenStream,
+    span: proc_macro2::Span,
+) -> proc_macro2::TokenStream {
+    tokens
+        .into_iter()
+        .map(|mut token| {
+            if let proc_macro2::TokenTree::Group(group) = &token {
+                let mut new =
+                    proc_macro2::Group::new(group.delimiter(), respan(group.stream(), span));
+                new.set_span(span);
+                token = proc_macro2::TokenTree::Group(new);
+            } else {
+                token.set_span(span);
+            }
+            token
+        })
+        .collect()
 }

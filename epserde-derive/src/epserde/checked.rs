@@ -8,6 +8,7 @@
 
 use super::EpserdeContext;
 use super::valid_bits::{gen_tag_def, gen_union_align, tag_name};
+use crate::utils::{mentions_any, respan, type_string};
 use quote::{quote, quote_spanned};
 use std::collections::HashSet;
 use syn::{Data, spanned::Spanned};
@@ -31,7 +32,7 @@ use syn::{Data, spanned::Spanned};
 /// fill the enum. The constant chains those of the fields, so evaluating the
 /// constant of the top-level type (as the checked serialization methods do)
 /// evaluates the assertions of all types involved. The chaining goes through
-/// the hidden function `epserde::checked::__verify`, whose calls are evaluated
+/// the function `epserde::checked::chain_no_padding`, whose calls are evaluated
 /// only when the calling constant is, so a field type with padding is
 /// reported only when the type is used with a checked serialization method.
 ///
@@ -95,7 +96,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     // The check of the layout of the type itself, where the type is named by
     // the given tokens (Self in the implementation, the name of the type in
     // the assertion of #[epserde(no_padding)])
-    let padding_check = |this: proc_macro2::TokenStream| {
+    let padding_check = |this: proc_macro2::TokenStream, padding_msg: &str| {
         if !ctx.is_zero_copy {
             return quote!();
         }
@@ -136,13 +137,13 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
             Data::Union(_) => unreachable!("union types are not supported"),
         }
     };
-    let self_padding_check = padding_check(quote!(Self));
+    let self_padding_check = padding_check(quote!(Self), &padding_msg);
 
     // The constants of the fields are chained through a const function that
     // defers their evaluation to that of the constant of the type
     let padding_chain = quote! {
         #(
-            ::epserde::checked::__verify::<#field_types>();
+            ::epserde::checked::chain_no_padding::<#field_types>();
         )*
     };
 
@@ -151,7 +152,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         return syn::Error::new_spanned(
             name,
             format!(
-                "#[epserde(no_utf8_scan)] is meaningless on zero-copy type {name_str}, as zero-copy types contain no strings"
+                "#[epserde(no_utf8_scan)] cannot be used on zero-copy type {name_str}, as zero-copy types contain no strings"
             ),
         )
         .to_compile_error();
@@ -190,7 +191,8 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         if ctx.is_zero_copy && params.is_empty() && assertable.len() == field_types.len() {
             // All tokens are spanned at the name of the type, so that the
             // error points at it, and not at the derive
-            let check = respan(padding_check(quote!(#name)), name.span());
+            let msg = format!("{padding_msg} (#[epserde(no_padding)])");
+            let check = respan(padding_check(quote!(#name), &msg), name.span());
             asserts.extend(quote_spanned! {name.span()=>
                 #[allow(clippy::identity_op)]
                 const _: () = { #check };
@@ -240,6 +242,13 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         }
     }
 
+    // Zero-copy types contain no sequences
+    let no_bit_scan = if ctx.is_zero_copy {
+        quote!(true)
+    } else {
+        quote!(true #(&& <#field_types as ::epserde::checked::Checkable>::NO_BIT_SCAN)*)
+    };
+
     let items = quote! {
         #[automatically_derived]
         unsafe impl #generics_for_impl ::epserde::checked::Checkable for #name #generics_for_type
@@ -250,8 +259,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
                 #padding_chain
                 #self_padding_check
             };
-            const NO_BIT_SCAN: bool =
-                true #(&& <#field_types as ::epserde::checked::Checkable>::NO_BIT_SCAN)*;
+            const NO_BIT_SCAN: bool = #no_bit_scan;
             const NO_UTF8_SCAN: bool =
                 true #(&& <#field_types as ::epserde::checked::Checkable>::NO_UTF8_SCAN)*;
         }
@@ -264,62 +272,4 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     } else {
         quote! { ::epserde::__checkable_impls! { #items } }
     }
-}
-
-/// Returns whether the given tokens contain, at any depth, an identifier in
-/// `names` or `Self`.
-///
-/// Used to find field types involving type or const parameters, which cannot
-/// be named in free constants. The test is syntactic, and errs on the side of
-/// skipping types (e.g., a path segment with the same name as a parameter).
-fn mentions_any(tokens: proc_macro2::TokenStream, names: &[String]) -> bool {
-    tokens.into_iter().any(|token| match token {
-        proc_macro2::TokenTree::Ident(ident) => {
-            ident == "Self" || names.iter().any(|name| ident == name)
-        }
-        proc_macro2::TokenTree::Group(group) => mentions_any(group.stream(), names),
-        _ => false,
-    })
-}
-
-/// Returns a compact rendering of a type for diagnostics (token streams
-/// render with spaces around punctuation, as in `Vec < u8 >`).
-fn type_string(ty: &syn::Type) -> String {
-    let mut s = quote!(#ty).to_string();
-    for (from, to) in [
-        (" <", "<"),
-        ("< ", "<"),
-        (" >", ">"),
-        (" ,", ","),
-        (" :: ", "::"),
-        (":: ", "::"),
-        ("& ", "&"),
-        ("[ ", "["),
-        (" ]", "]"),
-        (" ;", ";"),
-        ("( ", "("),
-        (" )", ")"),
-    ] {
-        s = s.replace(from, to);
-    }
-    s
-}
-
-/// Returns the given tokens with all spans (at any depth) set to the given
-/// span.
-fn respan(tokens: proc_macro2::TokenStream, span: proc_macro2::Span) -> proc_macro2::TokenStream {
-    tokens
-        .into_iter()
-        .map(|mut token| {
-            if let proc_macro2::TokenTree::Group(group) = &token {
-                let mut new =
-                    proc_macro2::Group::new(group.delimiter(), respan(group.stream(), span));
-                new.set_span(span);
-                token = proc_macro2::TokenTree::Group(new);
-            } else {
-                token.set_span(span);
-            }
-            token
-        })
-        .collect()
 }
