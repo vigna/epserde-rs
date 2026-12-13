@@ -37,6 +37,8 @@ pub(crate) struct EpserdeAttrs {
     pub(crate) is_zero_copy: bool,
     /// Whether `#[epserde(deep_copy)]` was specified.
     pub(crate) is_deep_copy: bool,
+    /// Whether `#[epserde(checkable)]` was specified.
+    pub(crate) checkable: bool,
     /// Whether `#[epserde(no_padding)]` was specified.
     pub(crate) no_padding: bool,
     /// Whether `#[epserde(no_bit_scan)]` was specified.
@@ -146,6 +148,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
 
     let mut is_zero_copy = false;
     let mut is_deep_copy = false;
+    let mut checkable = false;
     let mut no_padding = false;
     let mut no_bit_scan = false;
     let mut no_utf8_scan = false;
@@ -162,6 +165,9 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                     Ok(())
                 } else if meta.path.is_ident("deep_copy") {
                     is_deep_copy = true;
+                    Ok(())
+                } else if meta.path.is_ident("checkable") {
+                    checkable = true;
                     Ok(())
                 } else if meta.path.is_ident("no_padding") {
                     no_padding = true;
@@ -188,7 +194,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                     parse_param_list(&meta, "phantom", &mut phantom_params)
                 } else {
                     Err(meta.error(
-                        "expected \"zero_copy\", \"deep_copy\", \"no_padding\", \"no_bit_scan\", \"no_utf8_scan\", \"bound\", \"full_copy\", or \"phantom\"",
+                        "expected \"zero_copy\", \"deep_copy\", \"checkable\", \"no_padding\", \"no_bit_scan\", \"no_utf8_scan\", \"bound\", \"full_copy\", or \"phantom\"",
                     ))
                 }
             })?;
@@ -218,6 +224,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
         is_repr_c,
         is_zero_copy,
         is_deep_copy,
+        checkable,
         no_padding,
         no_bit_scan,
         no_utf8_scan,

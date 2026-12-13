@@ -64,17 +64,19 @@ mod utils;
 /// structures are validated, and the tags of enums, followed by the fields of
 /// the corresponding variant.
 ///
-/// The attributes `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
+/// The attribute `#[epserde(checkable)]` asserts that the type implements
+/// `Checkable`, so that it can be used with the checked methods. The attributes
+/// `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
 /// `#[epserde(no_utf8_scan)]` assert that the type has no padding, so that it
 /// can be used with the checked serialization methods, that checked
 /// deserialization of the type does not validate, in time linear in their
-/// length, the elements of vectors, boxed slices, or slices, and that the
-/// type contains no strings, respectively. They are checked at the definition
-/// of the type on the types of the fields not involving type or const
-/// parameters, with an error pointing at the field (also if its type does not
-/// implement `Checkable`), and on the instantiations of generic types used with
-/// the checked methods. See the [assertions section] of the documentation of
-/// the module `checked` for the details, including the meaning of the
+/// length, the elements of vectors, boxed slices, or slices, and that the type
+/// contains no strings, respectively. The attributes are checked at the
+/// definition of the type on the types of the fields not involving type or
+/// const parameters, with an error pointing at the field (also if its type does
+/// not implement `Checkable`), and on the instantiations of generic types used
+/// with the checked methods. See the [assertions section] of the documentation
+/// of the module `checked` for the details, including the meaning of the
 /// attributes on zero-copy types.
 ///
 /// # The `force_full_copy` field attribute

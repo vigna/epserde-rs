@@ -75,11 +75,12 @@ when you need the unchecked ones.
 
 Memory mapping a file is `unsafe` also with the checked methods, as the file
 might be modified while it is mapped, but that is the only safety requirement.
-The attributes `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
-`#[epserde(no_utf8_scan)]` assert at compile time that a type has no padding,
-so that it can be serialized by the checked methods, and that checked
-deserialization of the type does not validate in linear time the elements of
-sequences, or strings, respectively. See the
+The attribute `#[epserde(checkable)]` asserts at compile time that a type can be
+used with the checked methods, and the attributes `#[epserde(no_padding)]`,
+`#[epserde(no_bit_scan)]`, and `#[epserde(no_utf8_scan)]` assert that a type has
+no padding, so that it can be serialized by the checked methods, and that
+checked deserialization of the type does not validate in linear time the
+elements of sequences, or strings, respectively. See the
 [specification](#checked-serialization-and-deserialization) and the
 documentation of the [`checked`] module for the details.
 
@@ -1098,6 +1099,7 @@ unsafe impl Checkable for S<'_> {
     const NO_PADDING: () = epserde::checked::chain_no_padding::<&[u8]>();
     const NO_BIT_SCAN: bool = <&[u8] as Checkable>::NO_BIT_SCAN;
     const NO_UTF8_SCAN: bool = <&[u8] as Checkable>::NO_UTF8_SCAN;
+    const ASSERTIONS: () = epserde::checked::chain_assertions::<&[u8]>();
 }
 
 let s = [0_u8, 1, 2, 3];
@@ -1723,12 +1725,13 @@ methods are safe, except for [`Deserialize::mmap_checked`], whose only safety
 requirement is that the file is not modified while it is mapped.
 
 The absence of padding is verified at compile time when a checked serialization
-method is called (only by `cargo build`). The attributes
+method is called (only by `cargo build`). The attribute `#[epserde(checkable)]`
+asserts that a type implements [`Checkable`], and the attributes
 `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
 `#[epserde(no_utf8_scan)]` assert that a type has no padding, or that the
-boolean constants [`Checkable::NO_BIT_SCAN`] and [`Checkable::NO_UTF8_SCAN`]
-are true, that is, that checked deserialization of the type does not validate
-the elements of a sequence, or strings, respectively. They are checked at the
+boolean constants [`Checkable::NO_BIT_SCAN`] and [`Checkable::NO_UTF8_SCAN`] are
+true, that is, that checked deserialization of the type does not validate the
+elements of a sequence, or strings, respectively. They are checked at the
 definition of the type (also by `cargo check`) on the types of the fields not
 involving type or const parameters, with an error pointing at the offending
 field, also if its type is not [`Checkable`], and on the instantiations of
@@ -1746,12 +1749,12 @@ will make it fully functional with ε-serde. The attribute
 must satisfy [a few prerequisites]. Types are usable with the [checked
 methods](#checked-and-unchecked-methods) whenever the types of their fields are
 (and, for serialization, zero-copy types have no padding); the attributes
-`#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
-`#[epserde(no_utf8_scan)]` assert properties of the type (see the [specification
-of checked serialization and deserialization]). Types with hand-made
-implementations, instead, can be used only with the unchecked methods, unless
-they implement the unsafe trait [`Checkable`], whose documentation describes the
-requirements.
+`#[epserde(checkable)]`, `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`,
+and `#[epserde(no_utf8_scan)]` assert properties of the type (see the
+[specification of checked serialization and deserialization]). Types with
+hand-made implementations, instead, can be used only with the unchecked methods,
+unless they implement the unsafe trait [`Checkable`], whose documentation
+describes the requirements.
 
 The macro provides also an `#[epserde(bound(ser = ..., deser = ...))]` attribute,
 which can be used to add trait bounds to the generated code (see the example

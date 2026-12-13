@@ -89,7 +89,7 @@ pub(crate) fn bound_ser_deser_types(
                 lifetimes.push(GenericParam::Lifetime(LifetimeParam {
                     attrs: vec![],
                     lifetime: syn::Lifetime::new(
-                        "'__ඞඞඞepserdeඞඞඞ_desertype",
+                        "'__epserde__desertype",
                         proc_macro2::Span::call_site(),
                     ),
                     colon_token: None,
@@ -106,7 +106,7 @@ pub(crate) fn bound_ser_deser_types(
                             gt_token: token::Gt::default(),
                         }),
                         bounded_ty: syn::parse_quote!(
-                            ::epserde::deser::DeserType<'__ඞඞඞepserdeඞඞඞ_desertype, #ident>
+                            ::epserde::deser::DeserType<'__epserde__desertype, #ident>
                         ),
                         colon_token: token::Colon::default(),
                         bounds: bounds.clone(),
@@ -172,7 +172,7 @@ pub(crate) fn gen_generics_for_deser_type(
         .iter()
         .map(|ident| {
             if eps_params.contains(ident) {
-                quote!(::epserde::deser::DeserType<'__ඞඞඞepserdeඞඞඞ_desertype, #ident>)
+                quote!(::epserde::deser::DeserType<'__epserde__desertype, #ident>)
             } else {
                 quote!(#ident)
             }

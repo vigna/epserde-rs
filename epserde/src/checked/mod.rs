@@ -157,8 +157,12 @@
 //!
 //! # Assertions
 //!
-//! Three attributes of the [`Epserde`] derive macro assert properties of a
+//! Four attributes of the [`Epserde`] derive macro assert properties of a
 //! type at compile time:
+//!
+//! - `#[epserde(checkable)]` asserts that the type implements [`Checkable`],
+//!   so that it can be used with the checked methods; the other attributes
+//!   assert this property, too;
 //!
 //! - `#[epserde(no_padding)]` asserts that the type has no padding, so that it
 //!   can be used with the checked serialization methods;
@@ -184,7 +188,10 @@
 //! a checked method, as part of the evaluation of [`Checkable::ASSERTIONS`],
 //! also when the type is contained in another type: since this happens after
 //! monomorphization, the error is reported by `cargo build`, and not by `cargo
-//! check`.
+//! check`. In particular, `#[epserde(no_padding)]` on a generic type is
+//! checked also by the checked deserialization methods; the error names the
+//! attribute for the layout of a zero-copy type, and the type with padding for
+//! the types of the fields.
 //!
 //! The macros [`assert_no_padding!`], [`assert_no_bit_scan!`], and
 //! [`assert_no_utf8_scan!`] make the same assertions on given types, such as
@@ -199,11 +206,12 @@
 //! the trait, which its author can do if the code satisfies its requirements.
 //! A type containing such a type is not [`Checkable`] either: the compiler
 //! error of a checked method names the type that is not [`Checkable`]. To
-//! find the culprit, add `#[epserde(no_padding)]` to a type deriving
+//! find the culprit, add `#[epserde(checkable)]` to a type deriving
 //! [`Epserde`], so that the compiler reports an error pointing at the field
-//! whose type is not [`Checkable`], or use [`assert_no_padding!`] on the types
-//! it contains. Checked methods are also unavailable if the feature `checked`
-//! of ε-serde is not enabled.
+//! whose type is not [`Checkable`]; the attribute also makes sure that a
+//! modification of the type, or of the types it contains, does not make the
+//! checked methods unavailable by mistake. Checked methods are also
+//! unavailable if the feature `checked` of ε-serde is not enabled.
 //!
 //! # Examples
 //!
@@ -275,21 +283,34 @@ mod impls;
 /// the types of the fields implement it.
 ///
 /// Types with hand-written (de)serialization code can implement this trait
-/// if their code satisfies the requirements below. The constant
-/// [`NO_PADDING`] must evaluate the corresponding constants of the types the
-/// serialization code relies upon (usually, the types of the fields) through
-/// [`chain_no_padding`], so that a type with padding is reported when the
-/// implementing type is used with a checked serialization method, as for
-/// derived implementations. The constants [`NO_BIT_SCAN`] and
-/// [`NO_UTF8_SCAN`] must be the conjunction of the corresponding constants of
-/// the types the deserialization code relies upon (and `false` if the code
-/// itself performs the corresponding validation in linear time). A type that
-/// cannot be deserialized in some way (e.g., full-copy) can panic, but it
-/// should rather return an error (e.g., [`FullCopyUnsupported`]). If the type
-/// implements [`DeserInner`], its deserialization type should implement this
-/// trait, too, so that ε-copy deserialized values can be serialized again
-/// with the checked methods. See the [advanced example] in the crate
-/// documentation.
+/// if their code satisfies the requirements of the [Safety] section. The
+/// following requirements do not affect safety, but make the implementation
+/// behave as derived implementations do:
+///
+/// - The constant [`NO_PADDING`] should evaluate the constants of the types
+///   the serialization code relies upon through [`chain_no_padding`], so that
+///   a type with padding is reported only when the implementing type is used
+///   with a checked serialization method, and not at the definition of every
+///   type containing it.
+///
+/// - The constants [`NO_BIT_SCAN`] and [`NO_UTF8_SCAN`] must be the conjunction
+///   of the corresponding constants of the types the deserialization code relies
+///   upon (and `false` if the code itself performs the corresponding validation
+///   in linear time).
+///
+/// - The constant [`ASSERTIONS`] must evaluate the corresponding constants of
+///   the types the code relies upon through [`chain_assertions`], so that the
+///   assertions of the attributes of the [`Epserde`] derive macro on the
+///   instantiations of generic types are evaluated, too.
+///
+/// - A type that cannot be deserialized in some way (e.g., full-copy) can
+///   panic, but it should rather return an error (e.g., [`FullCopyUnsupported`]).
+///
+/// - If the type implements [`DeserInner`], its deserialization type should
+///   implement this trait, too, so that ε-copy deserialized values can be
+///   serialized again with the checked methods.
+///
+/// See the [advanced example] in the crate documentation.
 ///
 /// # Safety
 ///
@@ -304,10 +325,10 @@ mod impls;
 ///   it contains have no padding).
 ///
 /// The first guarantee must not depend on [`NO_PADDING`]. For the second
-/// guarantee, [`NO_PADDING`] must evaluate the constants of all
-/// implementations the serialization code relies upon, and code serializing
-/// values relying on this trait must evaluate [`NO_PADDING`], as the checked
-/// serialization methods do.
+/// guarantee, [`NO_PADDING`] must evaluate the constants of all the types the
+/// serialization code relies upon, and code serializing values relying on
+/// this trait must evaluate [`NO_PADDING`], as the checked serialization
+/// methods do.
 ///
 /// For a zero-copy type, the deserialization code of ε-serde validates values
 /// read in checked mode using [`CopyType::is_valid_bits`], unless
@@ -315,8 +336,9 @@ mod impls;
 /// two items must be correct for the type, and their default values are
 /// correct only if every bit pattern is a valid value of the type.
 ///
-/// The constants [`NO_BIT_SCAN`] and [`NO_UTF8_SCAN`] do not affect safety.
+/// The other constants do not affect safety.
 ///
+/// [Safety]: #safety
 /// [module documentation]: crate::checked
 /// [`Serialize`]: crate::ser::Serialize
 /// [`Deserialize`]: crate::deser::Deserialize
@@ -325,6 +347,7 @@ mod impls;
 /// [`NO_PADDING`]: Checkable::NO_PADDING
 /// [`NO_BIT_SCAN`]: Checkable::NO_BIT_SCAN
 /// [`NO_UTF8_SCAN`]: Checkable::NO_UTF8_SCAN
+/// [`ASSERTIONS`]: Checkable::ASSERTIONS
 /// [`FullCopyUnsupported`]: crate::deser::Error::FullCopyUnsupported
 /// [`DeserInner`]: crate::deser::DeserInner
 /// [advanced example]: crate#example-advanced-structures-containing-references
@@ -334,7 +357,7 @@ mod impls;
     message = "`{Self}` does not support checked (de)serialization",
     label = "`{Self}` is not `Checkable`",
     note = "types deriving `Epserde` are `Checkable` when the types of all their fields are; types with hand-written (de)serialization code are `Checkable` only if they implement it",
-    note = "to find which field is not `Checkable`, add `#[epserde(no_padding)]` to the types deriving `Epserde` you are interested in, or use `epserde::assert_no_padding!` on given types",
+    note = "to find which field is not `Checkable`, add `#[epserde(checkable)]` to the types deriving `Epserde` you are interested in",
     note = "see https://docs.rs/epserde/latest/epserde/checked/ for more information"
 )]
 pub unsafe trait Checkable {
@@ -374,14 +397,14 @@ pub unsafe trait Checkable {
     /// macro uses it to assert the properties stated by the attributes
     /// `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
     /// `#[epserde(no_utf8_scan)]` on the instantiations of generic types (see
-    /// the [module documentation]). The evaluation should chain, through
+    /// the [module documentation]). The evaluation chains, through
     /// [`chain_assertions`], the constants of the types involved, so that the
-    /// assertions of nested types are evaluated, too; the default value
-    /// asserts nothing. The constant does not affect safety.
+    /// assertions of nested types are evaluated, too. The constant does not
+    /// affect safety.
     ///
     /// [module documentation]: crate::checked#assertions
     /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
-    const ASSERTIONS: () = ();
+    const ASSERTIONS: ();
 }
 
 /// Evaluates [`Checkable::NO_PADDING`] for the given type, when the calling
@@ -400,7 +423,7 @@ pub unsafe trait Checkable {
 /// # Examples
 ///
 /// ```
-/// use epserde::checked::{Checkable, chain_no_padding};
+/// use epserde::checked::{Checkable, chain_assertions, chain_no_padding};
 ///
 /// struct Data<'a> {
 ///     bytes: &'a [u8],
@@ -418,6 +441,10 @@ pub unsafe trait Checkable {
 ///         <&[u8] as Checkable>::NO_BIT_SCAN && <String as Checkable>::NO_BIT_SCAN;
 ///     const NO_UTF8_SCAN: bool =
 ///         <&[u8] as Checkable>::NO_UTF8_SCAN && <String as Checkable>::NO_UTF8_SCAN;
+///     const ASSERTIONS: () = {
+///         chain_assertions::<&[u8]>();
+///         chain_assertions::<String>();
+///     };
 /// }
 /// ```
 ///

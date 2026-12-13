@@ -50,8 +50,8 @@ macro_rules! __checkable_impls {
 
 /// Expands to its input if the feature `checked` is enabled, and to an
 /// error otherwise. Used by the Epserde derive macro for types marked with
-/// `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, or
-/// `#[epserde(no_utf8_scan)]`.
+/// `#[epserde(checkable)]`, `#[epserde(no_padding)]`,
+/// `#[epserde(no_bit_scan)]`, or `#[epserde(no_utf8_scan)]`.
 #[doc(hidden)]
 #[cfg(feature = "checked")]
 #[macro_export]
@@ -61,15 +61,15 @@ macro_rules! __checkable_assert {
 
 /// Expands to its input if the feature `checked` is enabled, and to an
 /// error otherwise. Used by the Epserde derive macro for types marked with
-/// `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, or
-/// `#[epserde(no_utf8_scan)]`.
+/// `#[epserde(checkable)]`, `#[epserde(no_padding)]`,
+/// `#[epserde(no_bit_scan)]`, or `#[epserde(no_utf8_scan)]`.
 #[doc(hidden)]
 #[cfg(not(feature = "checked"))]
 #[macro_export]
 macro_rules! __checkable_assert {
     ($($tt:tt)*) => {
         ::core::compile_error!(
-            "the attributes #[epserde(no_padding)], #[epserde(no_bit_scan)], and #[epserde(no_utf8_scan)] require the feature \"checked\" of epserde"
+            "the attributes #[epserde(checkable)], #[epserde(no_padding)], #[epserde(no_bit_scan)], and #[epserde(no_utf8_scan)] require the feature \"checked\" of epserde"
         );
     };
 }

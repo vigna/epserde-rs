@@ -85,13 +85,12 @@ pub(crate) fn gen_epserde_enum_impl(
                     field_names.push(quote! { #field_name });
                     // The raw prefix, if any, must be stripped, or the
                     // generated identifier would be invalid (e.g., for a
-                    // field named r#type).
+                    // field named r#type). The identifier has the hygiene of
+                    // the macro and the location of the field, so that lints
+                    // on names do not apply to it.
                     field_bindings.push(syn::Ident::new(
-                        &format!(
-                            "__ඞඞඞepserdeඞඞඞ_field_{}",
-                            syn::ext::IdentExt::unraw(field_name)
-                        ),
-                        field_name.span(),
+                        &format!("__epserde__field_{}", syn::ext::IdentExt::unraw(field_name)),
+                        proc_macro2::Span::mixed_site().located_at(field_name.span()),
                     ));
                     field_types.push(field_type);
                     all_full_deser_fields.push(deser_full);
@@ -293,7 +292,7 @@ pub(crate) fn gen_epserde_enum_impl(
                     }
                 }
 
-                type DeserType<'__ඞඞඞepserdeඞඞඞ_desertype> = #name<#(#generics_for_deser_type,)*>;
+                type DeserType<'__epserde__desertype> = #name<#(#generics_for_deser_type,)*>;
 
                 unsafe fn _deser_eps_inner<'deser_eps_inner_lifetime>(
                     backend: &mut ::epserde::deser::SliceWithPos<'deser_eps_inner_lifetime>,

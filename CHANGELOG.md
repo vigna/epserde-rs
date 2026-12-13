@@ -18,20 +18,21 @@
   validated as UTF-8. To be serialized, zero-copy types must have no padding,
   which is checked at compile time: types with padding can be serialized only
   with the unchecked methods, but they can be deserialized with the checked
-  ones. The attributes `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
-  `#[epserde(no_utf8_scan)]` (and the macros `assert_no_padding!`,
-  `assert_no_bit_scan!`, and `assert_no_utf8_scan!`) assert at compile time that
-  a type has no padding, or that checked deserialization performs no validation
-  in linear time of the elements of sequences, or of strings, respectively; the
-  attributes are checked at the definition of the type and on the instantiations
-  of generic types used with the checked methods. Hand-written implementations
-  of `Checkable` chain the checks of the types they rely upon through
-  `checked::chain_no_padding` and `checked::chain_assertions`. Memory mapping a
-  file remains unsafe, but its only safety requirement is that the file is not
-  modified. The feature is enabled by default, and the examples (in the README
-  and in the examples directory, which now require the features `derive` and
-  `checked`) use the checked methods, except for those illustrating the
-  unchecked ones.
+  ones. The attribute `#[epserde(checkable)]` asserts at compile time that a
+  type implements `Checkable`, and the attributes `#[epserde(no_padding)]`,
+  `#[epserde(no_bit_scan)]`, and `#[epserde(no_utf8_scan)]` (and the macros
+  `assert_no_padding!`, `assert_no_bit_scan!`, and `assert_no_utf8_scan!`)
+  assert that a type has no padding, or that checked deserialization performs no
+  validation in linear time of the elements of sequences, or of strings,
+  respectively; the attributes are checked at the definition of the type and on
+  the instantiations of generic types used with the checked methods.
+  Hand-written implementations of `Checkable` chain the checks of the types they
+  rely upon through `checked::chain_no_padding` and `checked::chain_assertions`.
+  Memory mapping a file remains unsafe, but its only safety requirement is that
+  the file is not modified. The feature is enabled by default, and the examples
+  (in the README and in the examples directory, which now require the features
+  `derive` and `checked`) use the checked methods, except for those illustrating
+  the unchecked ones.
 
 - `CopyType` has a new constant `ANY_BITS` and a new method
   `is_valid_bits`, with default implementations, which checked deserialization
@@ -42,9 +43,18 @@
   deserialization, and `FullCopyUnsupported`, which hand-written code can
   return for types that cannot be full-copy deserialized.
 
+### Improved
+
+- The traits `CopyType`, `SerInner`, and `DeserInner`, and the helper traits
+  dispatching sequences, have custom diagnostics, so using a type not supported
+  by ε-serde, also as the element type of a sequence, yields readable errors.
+
 ### Fixed
 
 - Deriving `Epserde` on an enum without variants no longer fails to compile.
+
+- Deriving `Epserde` on an enum with named fields no longer causes
+  `uncommon_codepoints` warnings with recent compilers.
 
 ## [0.13.2] - 2026-10-12
 

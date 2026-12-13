@@ -266,7 +266,10 @@ pub trait Serialize {
     /// See [`serialize_unchecked`].
     ///
     /// [`serialize_unchecked`]: Self::serialize_unchecked
-    #[deprecated(since = "0.13.3", note = "use `serialize_checked` or `serialize_unchecked` instead")]
+    #[deprecated(
+        since = "0.13.3",
+        note = "use `serialize_checked` or `serialize_unchecked` instead"
+    )]
     unsafe fn serialize(&self, backend: &mut impl WriteNoStd) -> Result<usize> {
         let mut write_with_pos = WriterWithPos::new(backend);
         unsafe { self.ser_on_field_write(&mut write_with_pos) }?;
@@ -280,7 +283,10 @@ pub trait Serialize {
     /// See [`serialize_with_schema_unchecked`].
     ///
     /// [`serialize_with_schema_unchecked`]: Self::serialize_with_schema_unchecked
-    #[deprecated(since = "0.13.3", note = "use `serialize_with_schema_checked` or `serialize_with_schema_unchecked` instead")]
+    #[deprecated(
+        since = "0.13.3",
+        note = "use `serialize_with_schema_checked` or `serialize_with_schema_unchecked` instead"
+    )]
     unsafe fn serialize_with_schema(&self, backend: &mut impl WriteNoStd) -> Result<Schema> {
         let mut writer_with_pos = WriterWithPos::new(backend);
         let mut schema_writer = SchemaWriter::new(&mut writer_with_pos);
@@ -296,7 +302,10 @@ pub trait Serialize {
     ///
     /// [`store_unchecked`]: Self::store_unchecked
     #[cfg(feature = "std")]
-    #[deprecated(since = "0.13.3", note = "use `store_checked` or `store_unchecked` instead")]
+    #[deprecated(
+        since = "0.13.3",
+        note = "use `store_checked` or `store_unchecked` instead"
+    )]
     unsafe fn store(&self, path: impl AsRef<Path>) -> Result<()> {
         let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
         let mut buf_writer = BufWriter::new(file);
@@ -312,6 +321,11 @@ pub trait Serialize {
 /// of the recursion tree (e.g., to write the endianness marker).
 ///
 /// The user should not implement this trait directly, but rather derive it.
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be serialized by ε-serde, as it does not implement `SerInner`",
+    label = "`{Self}` does not implement `SerInner`",
+    note = "types deriving `Epserde` implement `SerInner` and `DeserInner`; the standard types supported by ε-serde implement them when their type parameters do"
+)]
 pub trait SerInner {
     /// This is the type whose [`TypeHash`] will be written in the header of the
     /// file. It is defined so that this type hash only depends on the
@@ -392,6 +406,11 @@ pub fn write_header<S: TypeHash + AlignHash>(backend: &mut impl WriteWithNames) 
 /// A helper trait that makes it possible to implement differently serialization
 /// for [`crate::traits::ZeroCopy`] and [`crate::traits::DeepCopy`] types. See
 /// [`crate::traits::CopyType`] for more information.
+#[diagnostic::on_unimplemented(
+    message = "the elements of `{Self}` cannot be serialized by ε-serde, as their type implements neither `ZeroCopy` nor `DeepCopy`",
+    label = "the element type of `{Self}` implements neither `ZeroCopy` nor `DeepCopy`",
+    note = "the element type must implement `CopyType` (e.g., by deriving `Epserde`), and the other traits required by `ZeroCopy` or `DeepCopy`"
+)]
 pub trait SerHelper<T: CopySelector> {
     /// # Safety
     ///

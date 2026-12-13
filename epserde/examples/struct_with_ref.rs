@@ -84,6 +84,7 @@ unsafe impl Checkable for S<'_> {
     const NO_PADDING: () = epserde::checked::chain_no_padding::<&[u8]>();
     const NO_BIT_SCAN: bool = <&[u8] as Checkable>::NO_BIT_SCAN;
     const NO_UTF8_SCAN: bool = <&[u8] as Checkable>::NO_UTF8_SCAN;
+    const ASSERTIONS: () = epserde::checked::chain_assertions::<&[u8]>();
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

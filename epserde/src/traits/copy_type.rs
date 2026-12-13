@@ -77,8 +77,7 @@ impl CopySelector for Deep {
 /// slices will be deserialized element by element, and the result will be a
 /// fully deserialized vector or boxed slice. If you do not implement either of
 /// these traits, the type will not be serializable inside vectors or boxed
-/// slices but error messages will be very unhelpful due to the contrived way we
-/// have to implement mutually exclusive types.
+/// slices.
 ///
 /// If you use the provided derive macros all this logic will be hidden from
 /// you. You'll just have to add `#[epserde(zero_copy)]` to your structures (if you want
@@ -92,6 +91,12 @@ impl CopySelector for Deep {
 /// [derive macro]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [working around the bug that prevents the compiler from understanding that implementations for the two flavors of `CopySelector` are mutually exclusive]: https://github.com/rust-lang/rfcs/pull/1672#issuecomment-1405377983
 /// [copy type]: Copy
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`",
+    label = "`{Self}` does not implement `CopyType`",
+    note = "types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap",
+    note = "if `{Self}` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`"
+)]
 pub unsafe trait CopyType: Sized {
     /// [`Zero`] for zero-copy types, [`Deep`] for deep-copy types.
     type Copy: CopySelector;

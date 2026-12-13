@@ -43,12 +43,14 @@ error[E0599]: the associated function or constant `IS_ZERO_COPY` exists for stru
            which is required by `&mut Vec<A>: epserde::ser::SerInner`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `A: CopyType` is not satisfied
+error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
   --> tests/fail/seq_param_not_deep.rs:10:10
    |
 10 | #[derive(Epserde)]
-   |          ^^^^^^^ the trait `CopyType` is not implemented for `A`
+   |          ^^^^^^^ `A` does not implement `CopyType`
    |
+   = note: types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap
+   = note: if `A` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`
    = note: required for `Vec<A>` to implement `epserde::ser::SerInner`
 note: required by a bound in `epserde::ser::WriteWithNames::write`
   --> src/ser/write_with_names.rs
@@ -59,12 +61,14 @@ note: required by a bound in `epserde::ser::WriteWithNames::write`
    |                        ^^^^^^^^ required by this bound in `WriteWithNames::write`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `Vec<A>: epserde::ser::SerInner` is not satisfied
+error[E0277]: `Vec<A>` cannot be serialized by ε-serde, as it does not implement `SerInner`
   --> tests/fail/seq_param_not_deep.rs:10:10
    |
 10 | #[derive(Epserde)]
-   |          ^^^^^^^ the trait `SerHelper<_>` is not implemented for `Vec<A>`
+   |          ^^^^^^^ `Vec<A>` does not implement `SerInner`
    |
+   = help: the trait `SerHelper<_>` is not implemented for `Vec<A>`
+   = note: types deriving `Epserde` implement `SerInner` and `DeserInner`; the standard types supported by ε-serde implement them when their type parameters do
 help: `Vec<T>` implements trait `SerHelper<T>`
   --> src/impls/vec.rs
    |
@@ -83,12 +87,14 @@ note: required by a bound in `epserde::ser::WriteWithNames::write`
    |                        ^^^^^^^^ required by this bound in `WriteWithNames::write`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `A: CopyType` is not satisfied
+error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
   --> tests/fail/seq_param_not_deep.rs:12:14
    |
 12 |     payload: Vec<A>,
-   |              ^^^^^^ the trait `CopyType` is not implemented for `A`
+   |              ^^^^^^ `A` does not implement `CopyType`
    |
+   = note: types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap
+   = note: if `A` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`
    = note: required for `Vec<A>` to implement `DeserInner`
 note: required by a bound in `__check_type_covariance`
   --> src/deser/mod.rs
@@ -96,12 +102,14 @@ note: required by a bound in `__check_type_covariance`
    | pub fn __check_type_covariance<T: DeserInner>() {
    |                                   ^^^^^^^^^^ required by this bound in `__check_type_covariance`
 
-error[E0277]: the trait bound `Vec<A>: DeserInner` is not satisfied
+error[E0277]: `Vec<A>` cannot be deserialized by ε-serde, as it does not implement `DeserInner`
   --> tests/fail/seq_param_not_deep.rs:12:14
    |
 12 |     payload: Vec<A>,
-   |              ^^^^^^ the trait `DeserHelper<_>` is not implemented for `Vec<A>`
+   |              ^^^^^^ `Vec<A>` does not implement `DeserInner`
    |
+   = help: the trait `DeserHelper<_>` is not implemented for `Vec<A>`
+   = note: types deriving `Epserde` implement `SerInner` and `DeserInner`; the standard types supported by ε-serde implement them when their type parameters do
 help: `Vec<T>` implements trait `DeserHelper<T>`
   --> src/impls/vec.rs
    |
@@ -117,20 +125,24 @@ note: required by a bound in `__check_type_covariance`
    | pub fn __check_type_covariance<T: DeserInner>() {
    |                                   ^^^^^^^^^^ required by this bound in `__check_type_covariance`
 
-error[E0277]: the trait bound `A: CopyType` is not satisfied
+error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
   --> tests/fail/seq_param_not_deep.rs:12:14
    |
 12 |     payload: Vec<A>,
-   |              ^^^^^^ the trait `CopyType` is not implemented for `A`
+   |              ^^^^^^ `A` does not implement `CopyType`
    |
+   = note: types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap
+   = note: if `A` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`
    = note: required for `Vec<A>` to implement `DeserInner`
 
-error[E0277]: the trait bound `Vec<A>: DeserInner` is not satisfied
+error[E0277]: `Vec<A>` cannot be deserialized by ε-serde, as it does not implement `DeserInner`
   --> tests/fail/seq_param_not_deep.rs:12:14
    |
 12 |     payload: Vec<A>,
-   |              ^^^^^^ the trait `DeserHelper<_>` is not implemented for `Vec<A>`
+   |              ^^^^^^ `Vec<A>` does not implement `DeserInner`
    |
+   = help: the trait `DeserHelper<_>` is not implemented for `Vec<A>`
+   = note: types deriving `Epserde` implement `SerInner` and `DeserInner`; the standard types supported by ε-serde implement them when their type parameters do
 help: `Vec<T>` implements trait `DeserHelper<T>`
   --> src/impls/vec.rs
    |
@@ -141,21 +153,25 @@ help: `Vec<T>` implements trait `DeserHelper<T>`
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<Deep>`
    = note: required for `Vec<A>` to implement `DeserInner`
 
-error[E0277]: the trait bound `A: CopyType` is not satisfied
+error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
   --> tests/fail/seq_param_not_deep.rs:10:10
    |
 10 | #[derive(Epserde)]
-   |          ^^^^^^^ the trait `CopyType` is not implemented for `A`
+   |          ^^^^^^^ `A` does not implement `CopyType`
    |
+   = note: types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap
+   = note: if `A` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`
    = note: required for `Vec<A>` to implement `DeserInner`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: the trait bound `Vec<A>: DeserHelper<_>` is not satisfied
+error[E0277]: the elements of `Vec<A>` cannot be deserialized by ε-serde, as their type implements neither `ZeroCopy` nor `DeepCopy`
   --> tests/fail/seq_param_not_deep.rs:10:10
    |
 10 | #[derive(Epserde)]
-   |          ^^^^^^^ the trait `DeserHelper<_>` is not implemented for `Vec<A>`
+   |          ^^^^^^^ the element type of `Vec<A>` implements neither `ZeroCopy` nor `DeepCopy`
    |
+   = help: the trait `DeserHelper<_>` is not implemented for `Vec<A>`
+   = note: the element type must implement `CopyType` (e.g., by deriving `Epserde`), and the other traits required by `ZeroCopy` or `DeepCopy`
 help: `Vec<T>` implements trait `DeserHelper<T>`
   --> src/impls/vec.rs
    |

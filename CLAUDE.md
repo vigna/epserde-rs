@@ -74,6 +74,7 @@ Each user-facing method comes in an unsafe `*_unchecked` form and a safe `*_chec
 `#[derive(Epserde)]` generates `CopyType`, `SerInner`, `DeserInner`, `TypeHash`, `AlignHash`, and `PadTo`. Key behavior:
 - **Type parameter replacement**: A *replaceable parameter* is a type parameter that occurs in *bare* form (as `T` itself — not inside `PhantomData`, not as a projection like `T::Assoc`) in a field's type. A replaceable parameter of an unmarked field is ε-copy: the derive substitutes it with `T::DeserType<'a>` in the deserialized form. Marking a field with `#[epserde(force_full_copy)]` opts it out (full-copy deserialization, type verbatim); a field with no replaceable parameter is full-copy as well. The type-level `#[epserde(full_copy(T, ...))]` pins listed parameters to full-copy in `DeserType` only (`SerType` still substitutes them): use it when a nested field type holds the parameter full-copy, so the syntactic walk would wrongly ε-substitute it. The naming is intentional: the field marker *forces* a field that could be ε-copy to full-copy, while the type-level form *declares* parameters the local walk cannot see are full-copy. The type-level `#[epserde(phantom(T, ...))]` is the stronger claim: the listed parameters are phantom throughout the type (nested field types hold them only in `PhantomData` slots), so they are excluded from the replaceable-parameter walk entirely — no `SerType`/`DeserType` substitution and no `SerInner`/`DeserInner` bounds — and can be instantiated with non-serializable types such as `str`. Const parameters are never replaceable (a forwarded const argument is syntactically indistinguishable from a type and must stay verbatim).
 - **Static zero-copy assertion**: Uses const blocks to verify zero-copy candidates at compile time
+- **Generated identifiers**: private names contain double underscores also in the middle (`__epserde__field_x`, `'__epserde__desertype`, `__Epserde__DiscrMirror`), so they cannot clash with user names; as rustc's naming lints reject such names, an identifier located at user code must have the macro's hygiene (`Span::mixed_site().located_at(user_span)`), or users get `non_snake_case` warnings
 - Supports structs and enums (unit, named, unnamed variants)
 
 ### Standard Type Implementations (`impls/`)
@@ -139,11 +140,13 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   `ANY_BITS == false`; single values are fine, as they are validated in time
   bounded by their size) and `NO_UTF8_SCAN: bool` (false on strings) are plain
   conjunctions of the fields' constants, so they can be chained directly. The
-  attributes `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
-  `#[epserde(no_utf8_scan)]` (through `epserde::__checkable_assert!`, an error
-  without the feature) emit, for each field type not mentioning type/const
-  parameters or `Self`, a free constant spanned at the field type evaluating
-  `<F as Checkable>::NO_PADDING` or asserting `<F as Checkable>::NO_..._SCAN`
+  attributes `#[epserde(checkable)]`, `#[epserde(no_padding)]`,
+  `#[epserde(no_bit_scan)]`, and `#[epserde(no_utf8_scan)]` (through
+  `epserde::__checkable_assert!`, an error without the feature) emit, for each
+  field type not mentioning type/const parameters or `Self`, a free constant
+  spanned at the field type naming `<F as Checkable>::NO_UTF8_SCAN`
+  (`checkable`, which only checks the bound), evaluating
+  `<F as Checkable>::NO_PADDING`, or asserting `<F as Checkable>::NO_..._SCAN`
   (a non-Checkable field type is an E0277 at the field). For a zero-copy type
   without type/const parameters, `no_padding` also emits a free constant with
   the type's own layout check (the `NO_PADDING` check with `Self` replaced by
@@ -151,12 +154,13 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   `ANY_BITS` (so sequences of the type are not scanned); it is rejected on
   zero-copy enums, and `no_utf8_scan` is rejected on zero-copy types.
   `assert_no_padding!`/`assert_no_bit_scan!`/`assert_no_utf8_scan!` assert the
-  constants of given types. A fourth constant, `ASSERTIONS: ()` (default `()`),
+  constants of given types. A fourth constant, `ASSERTIONS: ()`,
   is evaluated by every checked method (serialization and deserialization):
   std generic impls and derived impls chain it through
   `checked::chain_assertions::<F>()`, and for derived types with type/const
   parameters it also asserts the attributes on the instantiation
-  (`chain_no_padding::<Self>()`, `assert!(Self::NO_BIT_SCAN)`, ...), so
+  (the fields' `chain_no_padding`, plus, for zero-copy types, the layout check
+  with a message naming the attribute; `assert!(Self::NO_BIT_SCAN)`, ...), so
   instantiations violating an attribute fail at `cargo build`, also when
   nested. Non-generic types skip these asserts, as the definition-time free
   constants already cover all their fields (and would duplicate errors). The

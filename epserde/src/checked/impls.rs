@@ -40,6 +40,7 @@ macro_rules! impl_checkable_leaf {
             const NO_PADDING: () = ();
             const NO_BIT_SCAN: bool = true;
             const NO_UTF8_SCAN: bool = $no_utf8_scan;
+            const ASSERTIONS: () = ();
         }
     };
 }

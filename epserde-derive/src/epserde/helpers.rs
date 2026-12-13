@@ -229,7 +229,7 @@ pub(crate) fn gen_zero_copy_impl(
                 unsafe { ::epserde::deser::helpers::deser_full_zero::<Self>(backend) }
             }
 
-            type DeserType<'__ඞඞඞepserdeඞඞඞ_desertype> = &'__ඞඞඞepserdeඞඞඞ_desertype Self;
+            type DeserType<'__epserde__desertype> = &'__epserde__desertype Self;
 
             unsafe fn _deser_eps_inner<'deser_eps_inner_lifetime>(
                 backend: &mut ::epserde::deser::SliceWithPos<'deser_eps_inner_lifetime>,

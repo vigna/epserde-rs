@@ -66,6 +66,9 @@ pub(crate) struct EpserdeContext<'a> {
     pub(crate) is_zero_copy: bool,
     /// Whether the type has `#[epserde(deep_copy)]`
     pub(crate) is_deep_copy: bool,
+    /// Whether the type has `#[epserde(checkable)]`, which asserts that the
+    /// types of its fields implement `Checkable`.
+    pub(crate) checkable: bool,
     /// Whether the type has `#[epserde(no_padding)]`, which asserts that
     /// the type and the types of its fields have no padding.
     pub(crate) no_padding: bool,
@@ -277,6 +280,7 @@ pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream 
         is_repr_c: attrs.is_repr_c,
         is_zero_copy: attrs.is_zero_copy,
         is_deep_copy: attrs.is_deep_copy,
+        checkable: attrs.checkable,
         no_padding: attrs.no_padding,
         no_bit_scan: attrs.no_bit_scan,
         no_utf8_scan: attrs.no_utf8_scan,

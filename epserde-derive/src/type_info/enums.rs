@@ -259,10 +259,7 @@ pub(crate) fn gen_enum_type_info_impl(
     //
     // Deep-copy enums write a positional tag rather than the discriminant, so
     // their discriminant values are irrelevant and are not hashed.
-    let mirror_ident = syn::Ident::new(
-        "__ඞඞඞepserdeඞඞඞ_DiscrMirror",
-        proc_macro2::Span::call_site(),
-    );
+    let mirror_ident = syn::Ident::new("__Epserde__DiscrMirror", proc_macro2::Span::call_site());
     // The mirror is a local item in the type_hash body; it is emitted only for
     // zero-copy enums, where a repr is guaranteed to be present.
     let mirror_decl = ctx

@@ -133,7 +133,7 @@ pub(crate) fn gen_epserde_struct_impl(
                     })
                 }
 
-                type DeserType<'__ඞඞඞepserdeඞඞඞ_desertype> = #name<#(#generics_for_deser_type,)*>;
+                type DeserType<'__epserde__desertype> = #name<#(#generics_for_deser_type,)*>;
 
                 unsafe fn _deser_eps_inner<'deser_eps_inner_lifetime>(
                     backend: &mut ::epserde::deser::SliceWithPos<'deser_eps_inner_lifetime>,

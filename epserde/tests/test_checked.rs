@@ -42,7 +42,7 @@ struct Pair<A: ZeroCopy, B: ZeroCopy> {
 // Single values with invalid bit patterns and strings are allowed by
 // no_bit_scan
 #[derive(Epserde, Debug, PartialEq, Clone)]
-#[epserde(no_bit_scan)]
+#[epserde(checkable, no_bit_scan)]
 struct Shape<P> {
     points: P,
     origin: Point,
@@ -175,6 +175,7 @@ struct DerivedStruct<T> {
 }
 
 #[derive(Epserde)]
+#[epserde(checkable)]
 #[allow(dead_code)]
 enum DerivedEnum<T> {
     A,
@@ -256,6 +257,7 @@ unsafe impl Checkable for HandPadded {
     const NO_PADDING: () = epserde::checked::chain_no_padding::<Vec<Padding>>();
     const NO_BIT_SCAN: bool = <Vec<Padding> as Checkable>::NO_BIT_SCAN;
     const NO_UTF8_SCAN: bool = <Vec<Padding> as Checkable>::NO_UTF8_SCAN;
+    const ASSERTIONS: () = epserde::checked::chain_assertions::<Vec<Padding>>();
 }
 
 unsafe impl Checkable for HandWritten {
@@ -267,6 +269,10 @@ unsafe impl Checkable for HandWritten {
         <String as Checkable>::NO_BIT_SCAN && <Vec<bool> as Checkable>::NO_BIT_SCAN;
     const NO_UTF8_SCAN: bool =
         <String as Checkable>::NO_UTF8_SCAN && <Vec<bool> as Checkable>::NO_UTF8_SCAN;
+    const ASSERTIONS: () = {
+        epserde::checked::chain_assertions::<String>();
+        epserde::checked::chain_assertions::<Vec<bool>>();
+    };
 }
 
 const _: () = assert!(!<HandWritten as Checkable>::NO_BIT_SCAN);

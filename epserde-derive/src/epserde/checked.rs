@@ -14,8 +14,8 @@ use std::collections::HashSet;
 use syn::{Data, spanned::Spanned};
 
 /// Generates the implementation of `Checkable`, and the assertions of the
-/// attributes `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
-/// `#[epserde(no_utf8_scan)]`.
+/// attributes `#[epserde(checkable)]`, `#[epserde(no_padding)]`,
+/// `#[epserde(no_bit_scan)]`, and `#[epserde(no_utf8_scan)]`.
 ///
 /// The implementation applies when the types of the fields implement
 /// `Checkable`. Deep-copy types are sound on arbitrary input in checked mode
@@ -37,11 +37,12 @@ use syn::{Data, spanned::Spanned};
 /// reported only when the type is used with a checked serialization method.
 ///
 /// The constants `Checkable::NO_BIT_SCAN` and `Checkable::NO_UTF8_SCAN` are
-/// the conjunctions of those of the fields. The three attributes emit, for each
+/// the conjunctions of those of the fields. The four attributes emit, for each
 /// field type not involving type or const parameters, a free constant spanned
-/// at the field type asserting the corresponding constant of the field type,
-/// so that the compiler reports, also with `cargo check`, an error pointing at
-/// the field (also when the field type is not `Checkable`). For a zero-copy
+/// at the field type naming a constant of the field type (and asserting it,
+/// except for `#[epserde(checkable)]`), so that the compiler reports, also
+/// with `cargo check`, an error pointing at the field (in particular, when
+/// the field type is not `Checkable`). For a zero-copy
 /// type without parameters, `#[epserde(no_padding)]` asserts also the absence
 /// of padding in the layout of the type, with a free constant repeating the
 /// check of `Checkable::NO_PADDING` with `Self` replaced by the name of the
@@ -186,6 +187,15 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         .filter(|ty| !mentions_any(quote!(#ty), &params))
         .collect();
     let mut asserts = proc_macro2::TokenStream::new();
+    if ctx.checkable {
+        // Naming a constant that cannot fail makes a field type that is not
+        // Checkable an error at the field
+        for ty in &assertable {
+            asserts.extend(quote_spanned! {ty.span()=>
+                const _: bool = <#ty as ::epserde::checked::Checkable>::NO_UTF8_SCAN;
+            });
+        }
+    }
     if ctx.no_padding {
         for ty in &assertable {
             asserts.extend(quote_spanned! {ty.span()=>
@@ -252,12 +262,21 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     // parameters, whose fields involving parameters cannot be checked at the
     // definition, it asserts also the properties stated by the attributes on
     // the instantiation (calls to chain_no_padding are lazy, and the scan
-    // constants cannot fail)
+    // constants cannot fail). For zero-copy types, the layout of the
+    // instantiation is checked with a message naming the attribute, as the
+    // check might happen in a checked deserialization method.
     let mut instance_asserts = proc_macro2::TokenStream::new();
     if !params.is_empty() {
         if ctx.no_padding {
+            let msg = format!(
+                "An instantiation of zero-copy type {name_str} has padding, so it cannot be serialized by checked methods (#[epserde(no_padding)])"
+            );
+            let own_check = padding_check(quote!(Self), &msg);
             instance_asserts.extend(quote! {
-                ::epserde::checked::chain_no_padding::<Self>();
+                #(
+                    ::epserde::checked::chain_no_padding::<#field_types>();
+                )*
+                #own_check
             });
         }
         if ctx.no_bit_scan {
@@ -318,7 +337,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         #asserts
     };
 
-    if ctx.no_padding || ctx.no_bit_scan || ctx.no_utf8_scan {
+    if ctx.checkable || ctx.no_padding || ctx.no_bit_scan || ctx.no_utf8_scan {
         quote! { ::epserde::__checkable_assert! { #items } }
     } else {
         quote! { ::epserde::__checkable_impls! { #items } }
