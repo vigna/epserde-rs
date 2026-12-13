@@ -1100,10 +1100,7 @@ impl<'a> DeserInner for S<'a> {
 // deserialization returns an error. The constants evaluate those of the
 // field type.
 unsafe impl Checkable for S<'_> {
-    const NO_PADDING: () = epserde::checked::chain_no_padding::<&[u8]>();
-    const NO_BIT_SCAN: bool = <&[u8] as Checkable>::NO_BIT_SCAN;
-    const NO_UTF8_SCAN: bool = <&[u8] as Checkable>::NO_UTF8_SCAN;
-    const ASSERTIONS: () = epserde::checked::chain_assertions::<&[u8]>();
+    epserde::checkable_constants!(&[u8]);
 }
 
 let s = [0_u8, 1, 2, 3];
@@ -1241,7 +1238,7 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
 
 - `std` (default): support for the standard library; without it, the crate is
   `no_std` (but requires `alloc`), and the convenience methods based on files,
-  such as [`Deserialize::load_full_unchecked`], are not available.
+  such as [`Deserialize::load_full_checked`], are not available.
 
 - `mmap` (default): support for memory-mapped files based on [mmap_rs]
   (implies `std`).
@@ -1256,7 +1253,8 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
   data.
 
 - `checked` (default): the safe [checked
-  methods](#checked-and-unchecked-methods) for types implementing [`Checkable`].
+  methods](#checked-and-unchecked-methods) for types implementing [`Checkable`],
+  and the attributes and macros asserting properties of types.
 
 ## MemDbg / MemSize
 
@@ -1798,7 +1796,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`Serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html
 [`TypeInfo`]: https://docs.rs/epserde/latest/epserde/derive.TypeInfo.html
 [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
-[`Deserialize::load_full_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_unchecked
+[`Deserialize::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
 [`deserialize_full_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_full_unchecked
 [`deserialize_eps_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_unchecked
 [`DeserType`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html

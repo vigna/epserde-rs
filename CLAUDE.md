@@ -133,7 +133,11 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   evaluates eagerly (even in `cargo check`) any constant of a concrete type
   named in a compiled body, so derived impls chain the fields' `NO_PADDING`
   through the public generic const fn `checked::chain_no_padding::<F>()`,
-  which defers evaluation (hand-written impls are told to use it too): types
+  which defers evaluation (hand-written impls are told to use it too, usually
+  through `checkable_constants!`; the derive emits the hidden
+  `epserde::__checkable_constants!([F, ...] { own layout check } { instance
+  asserts })`, which `checkable_constants!` also expands to, so the chaining
+  of all four constants is defined in one place): types
   containing a padded zero-copy struct must compile when they are not used
   with the checked serialization methods. `NO_BIT_SCAN: bool`
   (false if a vector, boxed slice, or slice has a zero-copy element type with
@@ -157,7 +161,12 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   `assert_no_padding!`/`assert_no_bit_scan!`/`assert_no_utf8_scan!` assert the
   constants of given types; all four macros, `assert_checkable!` included,
   evaluate the types' `ASSERTIONS` (checking the bound and the
-  instantiation), mirroring the attributes. A fourth constant, `ASSERTIONS: ()`,
+  instantiation), mirroring the attributes. `checkable_constants!(T, ...)`,
+  invoked inside a hand-written `unsafe impl Checkable`, defines the four
+  constants by chaining those of the given types. Without the feature, all
+  five macros exist as hidden fallbacks expanding to `compile_error!`, like
+  the attributes (tested by the doctests of `CompileChecksWithoutChecked` in
+  `lib.rs`). A fourth constant, `ASSERTIONS: ()`,
   is evaluated by every checked method (serialization and deserialization):
   std generic impls and derived impls chain it through
   `checked::chain_assertions::<F>()`, and for derived types with type/const

@@ -73,6 +73,66 @@ macro_rules! __checkable_assert {
         );
     };
 }
+/// Without the feature `checked`, a use of the macro is an error.
+#[doc(hidden)]
+#[cfg(not(feature = "checked"))]
+#[macro_export]
+macro_rules! checkable_constants {
+    ($($tt:tt)*) => {
+        ::core::compile_error!(
+            "the macro epserde::checkable_constants! requires the feature \"checked\" of epserde"
+        );
+    };
+}
+
+/// Without the feature `checked`, a use of the macro is an error.
+#[doc(hidden)]
+#[cfg(not(feature = "checked"))]
+#[macro_export]
+macro_rules! assert_checkable {
+    ($($tt:tt)*) => {
+        ::core::compile_error!(
+            "the macro epserde::assert_checkable! requires the feature \"checked\" of epserde"
+        );
+    };
+}
+
+/// Without the feature `checked`, a use of the macro is an error.
+#[doc(hidden)]
+#[cfg(not(feature = "checked"))]
+#[macro_export]
+macro_rules! assert_no_padding {
+    ($($tt:tt)*) => {
+        ::core::compile_error!(
+            "the macro epserde::assert_no_padding! requires the feature \"checked\" of epserde"
+        );
+    };
+}
+
+/// Without the feature `checked`, a use of the macro is an error.
+#[doc(hidden)]
+#[cfg(not(feature = "checked"))]
+#[macro_export]
+macro_rules! assert_no_bit_scan {
+    ($($tt:tt)*) => {
+        ::core::compile_error!(
+            "the macro epserde::assert_no_bit_scan! requires the feature \"checked\" of epserde"
+        );
+    };
+}
+
+/// Without the feature `checked`, a use of the macro is an error.
+#[doc(hidden)]
+#[cfg(not(feature = "checked"))]
+#[macro_export]
+macro_rules! assert_no_utf8_scan {
+    ($($tt:tt)*) => {
+        ::core::compile_error!(
+            "the macro epserde::assert_no_utf8_scan! requires the feature \"checked\" of epserde"
+        );
+    };
+}
+
 /// Compile-time checks without the feature `checked`.
 ///
 /// The attributes asserting properties of a type require the feature
@@ -91,6 +151,21 @@ macro_rules! __checkable_assert {
 /// #[derive(Epserde)]
 /// #[epserde(no_padding)]
 /// struct Data { v: Vec<u64> }
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde)]
+/// #[epserde(checkable)]
+/// struct Data { v: Vec<u64> }
+/// ```
+///
+/// The macros asserting properties of types require the feature `checked`,
+/// too:
+///
+/// ```compile_fail
+/// epserde::assert_checkable!(Vec<u64>);
 /// ```
 #[cfg(all(doctest, feature = "derive", not(feature = "checked")))]
 pub struct CompileChecksWithoutChecked;

@@ -148,14 +148,6 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     };
     let self_padding_check = padding_check(quote!(Self), &padding_msg);
 
-    // The constants of the fields are chained through a const function that
-    // defers their evaluation to that of the constant of the type
-    let padding_chain = quote! {
-        #(
-            ::epserde::checked::chain_no_padding::<#field_types>();
-        )*
-    };
-
     let is_enum = matches!(input.data, Data::Enum(_));
     if ctx.is_zero_copy && ctx.no_utf8_scan {
         return syn::Error::new_spanned(
@@ -309,32 +301,17 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         }
     }
 
-    // Zero-copy types contain no sequences
-    let no_bit_scan = if ctx.is_zero_copy {
-        quote!(true)
-    } else {
-        quote!(true #(&& <#field_types as ::epserde::checked::Checkable>::NO_BIT_SCAN)*)
-    };
-
     let items = quote! {
         #[automatically_derived]
         unsafe impl #generics_for_impl ::epserde::checked::Checkable for #name #generics_for_type
         where
             #(#bounds,)*
         {
-            const NO_PADDING: () = {
-                #padding_chain
-                #self_padding_check
-            };
-            const NO_BIT_SCAN: bool = #no_bit_scan;
-            const NO_UTF8_SCAN: bool =
-                true #(&& <#field_types as ::epserde::checked::Checkable>::NO_UTF8_SCAN)*;
-            const ASSERTIONS: () = {
-                #(
-                    ::epserde::checked::chain_assertions::<#field_types>();
-                )*
-                #instance_asserts
-            };
+            // The constants of the fields are chained through const functions
+            // that defer their evaluation to that of the constants of the type
+            ::epserde::__checkable_constants!(
+                [#(#field_types),*] { #self_padding_check } { #instance_asserts }
+            );
         }
 
         #asserts

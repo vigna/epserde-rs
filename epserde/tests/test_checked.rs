@@ -261,18 +261,7 @@ unsafe impl Checkable for HandPadded {
 }
 
 unsafe impl Checkable for HandWritten {
-    const NO_PADDING: () = {
-        epserde::checked::chain_no_padding::<String>();
-        epserde::checked::chain_no_padding::<Vec<bool>>();
-    };
-    const NO_BIT_SCAN: bool =
-        <String as Checkable>::NO_BIT_SCAN && <Vec<bool> as Checkable>::NO_BIT_SCAN;
-    const NO_UTF8_SCAN: bool =
-        <String as Checkable>::NO_UTF8_SCAN && <Vec<bool> as Checkable>::NO_UTF8_SCAN;
-    const ASSERTIONS: () = {
-        epserde::checked::chain_assertions::<String>();
-        epserde::checked::chain_assertions::<Vec<bool>>();
-    };
+    epserde::checkable_constants!(String, Vec<bool>);
 }
 
 const _: () = assert!(!<HandWritten as Checkable>::NO_BIT_SCAN);

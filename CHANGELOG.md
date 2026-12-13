@@ -28,11 +28,12 @@
   definition of the type and on the instantiations of generic types used with
   the checked methods. Hand-written implementations of `Checkable` chain the
   checks of the types they rely upon through `checked::chain_no_padding` and
-  `checked::chain_assertions`. Memory mapping a file remains unsafe, but its
-  only safety requirement is that the file is not modified. The feature is
-  enabled by default, and the examples (in the README and in the examples
-  directory, which now require the features `derive` and `checked`) use the
-  checked methods, except for those illustrating the unchecked ones.
+  `checked::chain_assertions`, or define all constants with the macro
+  `checkable_constants!`. Memory mapping a file remains unsafe, but its only
+  safety requirement is that the file is not modified. The feature is enabled by
+  default, and the examples (in the README and in the examples directory, which
+  now require the features `derive` and `checked`) use the checked methods,
+  except for those illustrating the unchecked ones.
 
 - `CopyType` has a new constant `ANY_BITS` and a new method
   `is_valid_bits`, with default implementations, which checked deserialization
