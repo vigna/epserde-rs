@@ -155,8 +155,9 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   `ANY_BITS` (so sequences of the type are not scanned); it is rejected on
   zero-copy enums, and `no_utf8_scan` is rejected on zero-copy types.
   `assert_no_padding!`/`assert_no_bit_scan!`/`assert_no_utf8_scan!` assert the
-  constants of given types, and `assert_checkable!` evaluates their
-  `ASSERTIONS` (so it checks the bound and the instantiation). A fourth constant, `ASSERTIONS: ()`,
+  constants of given types; all four macros, `assert_checkable!` included,
+  evaluate the types' `ASSERTIONS` (checking the bound and the
+  instantiation), mirroring the attributes. A fourth constant, `ASSERTIONS: ()`,
   is evaluated by every checked method (serialization and deserialization):
   std generic impls and derived impls chain it through
   `checked::chain_assertions::<F>()`, and for derived types with type/const

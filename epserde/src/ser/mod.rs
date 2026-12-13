@@ -111,7 +111,9 @@ pub enum Error {
 /// the output is undefined behavior.
 ///
 /// Types implementing [`Checkable`] can be serialized safely using the checked
-/// methods, which check at compile time that they contain no padding. To make
+/// methods, which check at compile time that they contain no padding, and the
+/// assertions of the attributes of the types involved (see the [assertions]
+/// section of the [`checked`] module). To make
 /// a zero-copy structure usable with the checked serialization methods, replace
 /// its padding with explicit fields.
 ///
@@ -138,6 +140,7 @@ pub enum Error {
 ///
 /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
+/// [assertions]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
 /// [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
 /// [`store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
 /// [`Serialize::store_unchecked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_unchecked

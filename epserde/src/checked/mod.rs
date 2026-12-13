@@ -157,51 +157,51 @@
 //!
 //! # Assertions
 //!
-//! Four attributes of the [`Epserde`] derive macro assert properties of a
-//! type at compile time:
+//! Four attributes of the [`Epserde`] derive macro, and four corresponding
+//! macros, assert properties of types at compile time. All of them assert
+//! that the types involved can be used with the checked methods, that is, that
+//! they implement [`Checkable`] and satisfy the assertions of their own
+//! attributes (see [`Checkable::ASSERTIONS`]): for example, a field of type
+//! `Holder<bool>`, where `Holder` has the attribute `#[epserde(no_bit_scan)]`,
+//! is reported. `#[epserde(checkable)]` and [`assert_checkable!`] assert just
+//! this property; the others assert a further property:
 //!
-//! - `#[epserde(checkable)]` asserts that the type implements [`Checkable`],
-//!   so that it can be used with the checked methods; the other attributes
-//!   assert this property, too;
+//! - `#[epserde(no_padding)]` and [`assert_no_padding!`] assert that the type
+//!   has no padding, so that it can be used with the checked serialization
+//!   methods;
 //!
-//! - `#[epserde(no_padding)]` asserts that the type has no padding, so that it
-//!   can be used with the checked serialization methods;
+//! - `#[epserde(no_bit_scan)]` and [`assert_no_bit_scan!`] assert that checked
+//!   deserialization of the type validates no element of a vector, boxed
+//!   slice, or slice (see [`Checkable::NO_BIT_SCAN`]); on a zero-copy type,
+//!   which contains no sequences, the attribute asserts instead that the type
+//!   accepts every bit pattern, so that the elements of a sequence of the type
+//!   are not validated (the corresponding macro assertion is
+//!   `assert_no_bit_scan!(Vec<T>)`), and it cannot be used on zero-copy enums,
+//!   whose tags have invalid bit patterns;
 //!
-//! - `#[epserde(no_bit_scan)]` asserts that checked deserialization of the
-//!   type validates no element of a vector, boxed slice, or slice (see
-//!   [`Checkable::NO_BIT_SCAN`]); on a zero-copy type, which contains no
-//!   sequences, it asserts instead that the type accepts every bit pattern,
-//!   so that the elements of a sequence of the type are not validated, and it
-//!   cannot be used on zero-copy enums, whose tags have invalid bit patterns;
+//! - `#[epserde(no_utf8_scan)]` and [`assert_no_utf8_scan!`] assert that the
+//!   type contains no strings (see [`Checkable::NO_UTF8_SCAN`]); the attribute
+//!   cannot be used on zero-copy types, which contain no strings.
 //!
-//! - `#[epserde(no_utf8_scan)]` asserts that the type contains no strings
-//!   (see [`Checkable::NO_UTF8_SCAN`]); it cannot be used on zero-copy types,
-//!   which contain no strings.
-//!
-//! The assertions are checked at the definition of the type, also by `cargo
+//! The attributes are checked at the definition of the type, also by `cargo
 //! check`, on the types of the fields not involving type or const parameters,
 //! and, for `#[epserde(no_padding)]` on a zero-copy type without type or const
-//! parameters, on the layout of the type itself: if an assertion does not hold,
-//! or if the type of a field is not [`Checkable`], the compiler reports an
-//! error pointing at the field (or at the type). Moreover, the assertions of
-//! the types of such fields are checked, so an instantiation of a generic type
-//! violating its attributes is reported at the field, too.
+//! parameters, on the layout of the type itself: if an assertion does not
+//! hold, the compiler reports an error pointing at the field (or at the type).
+//! The macros are checked by `cargo check`, too, so they are useful to check
+//! specific instantiations of generic types.
 //!
-//! For a type with type or const parameters, the assertions are checked also
-//! on the instantiations used with a checked method, as part of the evaluation
-//! of [`Checkable::ASSERTIONS`], also when the type is contained in another
-//! type: since this happens after monomorphization, the error is reported by
-//! `cargo build`, and not by `cargo check` (an instantiation that is not
-//! [`Checkable`] cannot be used with the checked methods at all, so
-//! `#[epserde(checkable)]` needs no such check). In particular, `#[epserde(no_padding)]` on a generic type is
-//! checked also by the checked deserialization methods; the error names the
-//! attribute for the layout of a zero-copy type, and the type with padding for
-//! the types of the fields.
-//!
-//! The macros [`assert_checkable!`], [`assert_no_padding!`],
-//! [`assert_no_bit_scan!`], and [`assert_no_utf8_scan!`] make the same
-//! assertions on given types, such as specific instantiations of a generic
-//! type, also with `cargo check`.
+//! For a type with type or const parameters, the assertions of its attributes
+//! are checked also on the instantiations used with a checked method, as part
+//! of the evaluation of [`Checkable::ASSERTIONS`], also when the type is
+//! contained in another type: since this happens after monomorphization, the
+//! error is reported by `cargo build`, and not by `cargo check` (an
+//! instantiation that is not [`Checkable`] cannot be used with the checked
+//! methods at all, so `#[epserde(checkable)]` needs no such check). In
+//! particular, `#[epserde(no_padding)]` on a generic type is checked also by
+//! the checked deserialization methods; the error names the attribute for the
+//! layout of a zero-copy type, and the type with padding for the types of the
+//! fields.
 //!
 //! # Hand-written code
 //!
@@ -517,6 +517,8 @@ macro_rules! assert_checkable {
 /// types have no padding (see [`Checkable::NO_PADDING`]), so that the given
 /// types can be used with all checked methods.
 ///
+/// The macro asserts also what [`assert_checkable!`] asserts.
+///
 /// The assertion is checked by `cargo check`, too, so it is useful to check
 /// specific instantiations of generic types. If a type is not [`Checkable`],
 /// the compiler reports which of the types it contains is the culprit.
@@ -543,6 +545,7 @@ macro_rules! assert_checkable {
 macro_rules! assert_no_padding {
     ($($ty:ty),+ $(,)?) => {
         $(
+            const _: () = <$ty as $crate::checked::Checkable>::ASSERTIONS;
             const _: () = <$ty as $crate::checked::Checkable>::NO_PADDING;
         )+
     };
@@ -551,6 +554,8 @@ macro_rules! assert_no_padding {
 /// Asserts at compile time that checked deserialization of the given types
 /// does not validate the elements of a sequence (see
 /// [`Checkable::NO_BIT_SCAN`]).
+///
+/// The macro asserts also what [`assert_checkable!`] asserts.
 ///
 /// The assertion is checked by `cargo check`, too, so it is useful to check
 /// specific instantiations of generic types.
@@ -575,6 +580,7 @@ macro_rules! assert_no_padding {
 macro_rules! assert_no_bit_scan {
     ($($ty:ty),+ $(,)?) => {
         $(
+            const _: () = <$ty as $crate::checked::Checkable>::ASSERTIONS;
             const _: () = ::core::assert!(
                 <$ty as $crate::checked::Checkable>::NO_BIT_SCAN,
                 ::core::concat!(
@@ -589,6 +595,8 @@ macro_rules! assert_no_bit_scan {
 
 /// Asserts at compile time that checked deserialization of the given types
 /// does not check strings (see [`Checkable::NO_UTF8_SCAN`]).
+///
+/// The macro asserts also what [`assert_checkable!`] asserts.
 ///
 /// The assertion is checked by `cargo check`, too, so it is useful to check
 /// specific instantiations of generic types.
@@ -613,6 +621,7 @@ macro_rules! assert_no_bit_scan {
 macro_rules! assert_no_utf8_scan {
     ($($ty:ty),+ $(,)?) => {
         $(
+            const _: () = <$ty as $crate::checked::Checkable>::ASSERTIONS;
             const _: () = ::core::assert!(
                 <$ty as $crate::checked::Checkable>::NO_UTF8_SCAN,
                 ::core::concat!(

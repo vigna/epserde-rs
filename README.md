@@ -639,7 +639,9 @@ struct Point {
     y: u32,
 }
 
+// Usable with the checked methods, checked at the definition
 #[derive(Epserde, Debug, PartialEq)]
+#[epserde(checkable)]
 struct Shape<P> {
     points: P,
     name: String,
@@ -743,11 +745,11 @@ cannot introduce linear-time validation by mistake. On a zero-copy type,
 `#[epserde(no_bit_scan)]` asserts that the type accepts every bit pattern, so
 that the elements of a vector of the type are not checked. Similarly,
 `#[epserde(no_padding)]` asserts that a type has no padding, so that it can be
-used with the checked serialization methods. The macros [`assert_no_padding!`],
+used with the checked serialization methods, and `#[epserde(checkable)]` asserts
+just that a type can be used with the checked methods, which all attributes
+assert, too. The macros [`assert_checkable!`], [`assert_no_padding!`],
 [`assert_no_bit_scan!`], and [`assert_no_utf8_scan!`] make the same assertions
-on given types, such as instantiations of generic types, and the macro
-[`assert_checkable!`] asserts that given types can be used with the checked
-methods:
+on given types, such as instantiations of generic types:
 
 ```rust
 # use epserde::prelude::*;

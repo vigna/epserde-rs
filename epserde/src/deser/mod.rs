@@ -513,13 +513,17 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 ///
 /// Deserialization methods come in two families: the _checked_ methods, whose
 /// names end with `_checked`, are safe, and are available with the feature
-/// `checked` for types implementing [`Checkable`] (see the [`checked`]
-/// module); the _unchecked_ methods, whose names end with `_unchecked`, are
-/// available for all types, but they are unsafe. Besides methods deserializing
-/// from a backend, there are several convenience methods to load or map into
-/// memory structures that have been previously serialized. See, for example,
-/// [`Deserialize::load_full_checked`], [`Deserialize::load_mem_checked`], and
-/// [`Deserialize::mmap_checked`], and their unchecked variants.
+/// `checked` for types implementing [`Checkable`] (see the [`checked`] module);
+/// the _unchecked_ methods, whose names end with `_unchecked`, are available
+/// for all types, but they are unsafe. The checked methods evaluate at compile
+/// time the assertions of the attributes of the types involved (see the
+/// [assertions] section of the [`checked`] module), so using them on an
+/// instantiation of a generic type violating its attributes is a compile-time
+/// error. Besides methods deserializing from a backend, there are several
+/// convenience methods to load or map into memory structures that have been
+/// previously serialized. See, for example, [`Deserialize::load_full_checked`],
+/// [`Deserialize::load_mem_checked`], and [`Deserialize::mmap_checked`], and
+/// their unchecked variants.
 ///
 /// # Alignment
 ///
@@ -592,6 +596,7 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// [`Read::read`]: https://doc.rust-lang.org/std/io/trait.Read.html#tymethod.read
 /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
+/// [assertions]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
 /// [`Deserialize::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
 /// [`Deserialize::load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
 /// [`Deserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
