@@ -745,7 +745,9 @@ that the elements of a vector of the type are not checked. Similarly,
 `#[epserde(no_padding)]` asserts that a type has no padding, so that it can be
 used with the checked serialization methods. The macros [`assert_no_padding!`],
 [`assert_no_bit_scan!`], and [`assert_no_utf8_scan!`] make the same assertions
-on given types, such as instantiations of generic types:
+on given types, such as instantiations of generic types, and the macro
+[`assert_checkable!`] asserts that given types can be used with the checked
+methods:
 
 ```rust
 # use epserde::prelude::*;
@@ -1734,11 +1736,13 @@ true, that is, that checked deserialization of the type does not validate the
 elements of a sequence, or strings, respectively. They are checked at the
 definition of the type (also by `cargo check`) on the types of the fields not
 involving type or const parameters, with an error pointing at the offending
-field, also if its type is not [`Checkable`], and on the instantiations of
-generic types used with a checked method (by `cargo build`). The macros
-[`assert_no_padding!`], [`assert_no_bit_scan!`], and [`assert_no_utf8_scan!`]
-make the same assertions on given types. The [assertions section] of the
-documentation of the [`checked`] module contains the details.
+field, also if its type is not [`Checkable`] or if it is an instantiation of a
+generic type violating its attributes, and on the instantiations of generic
+types used with a checked method (by `cargo build`). The macros
+[`assert_checkable!`], [`assert_no_padding!`], [`assert_no_bit_scan!`], and
+[`assert_no_utf8_scan!`] make the same assertions on given types. The
+[assertions section] of the documentation of the [`checked`] module contains the
+details.
 
 ## Derived and hand-made implementations
 
@@ -1851,6 +1855,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`AnyBitPattern`]: https://docs.rs/bytemuck/latest/bytemuck/trait.AnyBitPattern.html
 [`bytemuck`]: https://docs.rs/bytemuck/latest/bytemuck/
 [`Deserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
+[`assert_checkable!`]: https://docs.rs/epserde/latest/epserde/macro.assert_checkable.html
 [`assert_no_padding!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_padding.html
 [`assert_no_bit_scan!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_bit_scan.html
 [assertions section]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions

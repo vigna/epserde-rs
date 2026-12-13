@@ -144,17 +144,19 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   `#[epserde(no_bit_scan)]`, and `#[epserde(no_utf8_scan)]` (through
   `epserde::__checkable_assert!`, an error without the feature) emit, for each
   field type not mentioning type/const parameters or `Self`, a free constant
-  spanned at the field type naming `<F as Checkable>::NO_UTF8_SCAN`
-  (`checkable`, which only checks the bound), evaluating
-  `<F as Checkable>::NO_PADDING`, or asserting `<F as Checkable>::NO_..._SCAN`
-  (a non-Checkable field type is an E0277 at the field). For a zero-copy type
+  spanned at the field type evaluating `<F as Checkable>::ASSERTIONS` (all
+  four, so a non-Checkable field type is an E0277 at the field, and a concrete
+  instantiation of a generic type violating its attributes is an error at the
+  field, under `cargo check`), plus `<F as Checkable>::NO_PADDING` or an
+  assertion of `<F as Checkable>::NO_..._SCAN` for the other three. For a zero-copy type
   without type/const parameters, `no_padding` also emits a free constant with
   the type's own layout check (the `NO_PADDING` check with `Self` replaced by
   the type name). On zero-copy types `no_bit_scan` asserts the fields'
   `ANY_BITS` (so sequences of the type are not scanned); it is rejected on
   zero-copy enums, and `no_utf8_scan` is rejected on zero-copy types.
   `assert_no_padding!`/`assert_no_bit_scan!`/`assert_no_utf8_scan!` assert the
-  constants of given types. A fourth constant, `ASSERTIONS: ()`,
+  constants of given types, and `assert_checkable!` evaluates their
+  `ASSERTIONS` (so it checks the bound and the instantiation). A fourth constant, `ASSERTIONS: ()`,
   is evaluated by every checked method (serialization and deserialization):
   std generic impls and derived impls chain it through
   `checked::chain_assertions::<F>()`, and for derived types with type/const

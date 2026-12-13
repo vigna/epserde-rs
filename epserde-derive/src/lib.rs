@@ -74,7 +74,8 @@ mod utils;
 /// contains no strings, respectively. The attributes are checked at the
 /// definition of the type on the types of the fields not involving type or
 /// const parameters, with an error pointing at the field (also if its type does
-/// not implement `Checkable`), and on the instantiations of generic types used
+/// not implement `Checkable`, or if it is an instantiation of a generic type
+/// violating its attributes), and on the instantiations of generic types used
 /// with the checked methods. See the [assertions section] of the documentation
 /// of the module `checked` for the details, including the meaning of the
 /// attributes on zero-copy types.

@@ -38,11 +38,13 @@ use syn::{Data, spanned::Spanned};
 ///
 /// The constants `Checkable::NO_BIT_SCAN` and `Checkable::NO_UTF8_SCAN` are
 /// the conjunctions of those of the fields. The four attributes emit, for each
-/// field type not involving type or const parameters, a free constant spanned
-/// at the field type naming a constant of the field type (and asserting it,
-/// except for `#[epserde(checkable)]`), so that the compiler reports, also
-/// with `cargo check`, an error pointing at the field (in particular, when
-/// the field type is not `Checkable`). For a zero-copy
+/// field type not involving type or const parameters, free constants spanned
+/// at the field type evaluating the constant `Checkable::ASSERTIONS` of the
+/// field type and, except for `#[epserde(checkable)]`, asserting the
+/// corresponding constant of the field type, so that the compiler reports,
+/// also with `cargo check`, an error pointing at the field (in particular,
+/// when the field type is not `Checkable`, or when it is an instantiation of a
+/// generic type violating its attributes). For a zero-copy
 /// type without parameters, `#[epserde(no_padding)]` asserts also the absence
 /// of padding in the layout of the type, with a free constant repeating the
 /// check of `Checkable::NO_PADDING` with `Self` replaced by the name of the
@@ -187,12 +189,13 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         .filter(|ty| !mentions_any(quote!(#ty), &params))
         .collect();
     let mut asserts = proc_macro2::TokenStream::new();
-    if ctx.checkable {
-        // Naming a constant that cannot fail makes a field type that is not
-        // Checkable an error at the field
+    if ctx.checkable || ctx.no_padding || ctx.no_bit_scan || ctx.no_utf8_scan {
+        // Evaluating the constant ASSERTIONS of a field type makes a field
+        // type that is not Checkable, or an instantiation of a generic type
+        // violating its attributes, an error at the field
         for ty in &assertable {
             asserts.extend(quote_spanned! {ty.span()=>
-                const _: bool = <#ty as ::epserde::checked::Checkable>::NO_UTF8_SCAN;
+                const _: () = <#ty as ::epserde::checked::Checkable>::ASSERTIONS;
             });
         }
     }
