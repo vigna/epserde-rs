@@ -1,3 +1,8 @@
 /target
+/elias_fano/target
+/runs
 /rerun-2026-12
 __pycache__
+# The lock files fix the versions used for the results
+!/Cargo.lock
+!/elias_fano/Cargo.lock
