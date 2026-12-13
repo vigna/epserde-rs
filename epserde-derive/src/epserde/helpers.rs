@@ -88,7 +88,7 @@ pub(crate) fn gen_epserde_parts(
         &mut conflict_params,
     );
     let fixed_point_check = gen_fixed_point_check(&conflict_params);
-    let deser_eps_lifetime: syn::Lifetime = syn::parse_quote!('deser_eps_inner_lifetime);
+    let deser_eps_lifetime: syn::Lifetime = syn::parse_quote!('__epserde__deser__eps);
     let full_copy_consistency_check = gen_full_copy_consistency_check(
         &cls.full_copy_check_fields,
         &cls.eps_params,
@@ -217,9 +217,9 @@ pub(crate) fn gen_zero_copy_impl(
         impl #generics_for_impl ::epserde::deser::DeserInner for #name #generics_for_type #deser_where_clause
         {
             #[inline(always)]
-            fn __check_covariance<'__long: '__short, '__short>(
-                proof: ::epserde::deser::CovariantProof<Self::DeserType<'__long>>,
-            ) -> ::epserde::deser::CovariantProof<Self::DeserType<'__short>> {
+            fn __check_covariance<'__epserde__long: '__epserde__short, '__epserde__short>(
+                proof: ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__long>>,
+            ) -> ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__short>> {
                 proof
             }
 
@@ -231,9 +231,9 @@ pub(crate) fn gen_zero_copy_impl(
 
             type DeserType<'__epserde__desertype> = &'__epserde__desertype Self;
 
-            unsafe fn _deser_eps_inner<'deser_eps_inner_lifetime>(
-                backend: &mut ::epserde::deser::SliceWithPos<'deser_eps_inner_lifetime>,
-            ) -> ::core::result::Result<Self::DeserType<'deser_eps_inner_lifetime>, ::epserde::deser::Error>
+            unsafe fn _deser_eps_inner<'__epserde__deser__eps>(
+                backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps>,
+            ) -> ::core::result::Result<Self::DeserType<'__epserde__deser__eps>, ::epserde::deser::Error>
             {
                 unsafe { ::epserde::deser::helpers::deser_eps_zero::<Self>(backend) }
             }

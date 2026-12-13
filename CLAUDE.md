@@ -74,7 +74,7 @@ Each user-facing method comes in an unsafe `*_unchecked` form and a safe `*_chec
 `#[derive(Epserde)]` generates `CopyType`, `SerInner`, `DeserInner`, `TypeHash`, `AlignHash`, and `PadTo`. Key behavior:
 - **Type parameter replacement**: A *replaceable parameter* is a type parameter that occurs in *bare* form (as `T` itself — not inside `PhantomData`, not as a projection like `T::Assoc`) in a field's type. A replaceable parameter of an unmarked field is ε-copy: the derive substitutes it with `T::DeserType<'a>` in the deserialized form. Marking a field with `#[epserde(force_full_copy)]` opts it out (full-copy deserialization, type verbatim); a field with no replaceable parameter is full-copy as well. The type-level `#[epserde(full_copy(T, ...))]` pins listed parameters to full-copy in `DeserType` only (`SerType` still substitutes them): use it when a nested field type holds the parameter full-copy, so the syntactic walk would wrongly ε-substitute it. The naming is intentional: the field marker *forces* a field that could be ε-copy to full-copy, while the type-level form *declares* parameters the local walk cannot see are full-copy. The type-level `#[epserde(phantom(T, ...))]` is the stronger claim: the listed parameters are phantom throughout the type (nested field types hold them only in `PhantomData` slots), so they are excluded from the replaceable-parameter walk entirely — no `SerType`/`DeserType` substitution and no `SerInner`/`DeserInner` bounds — and can be instantiated with non-serializable types such as `str`. Const parameters are never replaceable (a forwarded const argument is syntactically indistinguishable from a type and must stay verbatim).
 - **Static zero-copy assertion**: Uses const blocks to verify zero-copy candidates at compile time
-- **Generated identifiers**: private names contain double underscores also in the middle (`__epserde__field_x`, `'__epserde__desertype`, `__Epserde__DiscrMirror`), so they cannot clash with user names; as rustc's naming lints reject such names, an identifier located at user code must have the macro's hygiene (`Span::mixed_site().located_at(user_span)`), or users get `non_snake_case` warnings
+- **Generated identifiers**: private names the user never sees start with a double underscore and use double underscores as their only separators; the names in the exported macros (e.g., `check_covariance!`), which users invoke and read, follow the usual conventions (`__epserde__field__x`, `'__epserde__desertype`, `'__epserde__deser__eps`, `__Epserde__DiscrMirror`, `__Epserde__Tag`, `__EPSERDE__TAGS`), so they cannot clash with user names; as rustc's naming lints reject such names, an identifier located at user code must have the macro's hygiene (`Span::mixed_site().located_at(user_span)`), or users get `non_snake_case` warnings
 - Supports structs and enums (unit, named, unnamed variants)
 
 ### Standard Type Implementations (`impls/`)
@@ -112,7 +112,7 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   certifies that deserialization in checked mode (`ReadWithPos::is_checked`)
   is sound on any input. All standard types and all derived types implement it
   (derived impls use higher-ranked field bounds
-  `for<'__epserde_checked> F: Checkable`, so an impl whose field bound does not
+  `for<'__epserde__checked> F: Checkable`, so an impl whose field bound does not
   hold, e.g. for a hand-written field type without `Checkable`, silently does
   not apply; the output goes through `epserde::__checkable_impls!`, which
   expands to nothing without the feature). Zero-copy values are validated in
@@ -171,8 +171,9 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   std generic impls and derived impls chain it through
   `checked::chain_assertions::<F>()`, and for derived types with type/const
   parameters it also asserts the attributes on the instantiation
-  (the fields' `chain_no_padding`, plus, for zero-copy types, the layout check
-  with a message naming the attribute; `assert!(Self::NO_BIT_SCAN)`, ...), so
+  (`chain_no_padding::<Self>()`, whose layout check then names the attribute,
+  so checked serialization reports a padded instantiation once;
+  `assert!(Self::NO_BIT_SCAN)`, ...), so
   instantiations violating an attribute fail at `cargo build`, also when
   nested. Non-generic types skip these asserts, as the definition-time free
   constants already cover all their fields (and would duplicate errors). The

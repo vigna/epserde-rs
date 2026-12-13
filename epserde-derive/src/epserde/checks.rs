@@ -64,23 +64,23 @@ pub(crate) fn gen_fixed_point_check(conflict_params: &[syn::Ident]) -> proc_macr
     if conflict_params.is_empty() {
         return quote!();
     }
-    // The failing bound is on __Slot (the deserialization type), not on the
-    // bare parameter, so re-spanning the parameter alone leaves the error on the
-    // derive invocation. Emitting each call with quote_spanned! at the field
+    // The failing bound is on __Epserde__Slot (the deserialization type), not on
+    // the bare parameter, so re-spanning the parameter alone leaves the error on
+    // the derive invocation. Emitting each call with quote_spanned! at the field
     // span makes the whole call expression carry that span, so the diagnostic
     // points at the ε-copy field.
     let checks = conflict_params.iter().map(|param| {
         quote::quote_spanned! {param.span()=>
-            __epserde_fixed_point_check::<
+            __epserde__fixed__point__check::<
                 #param,
                 <#param as ::epserde::deser::DeserInner>::DeserType<'_>,
             >();
         }
     });
     quote! {
-        fn __epserde_fixed_point_check<__Outer, __Slot: ?Sized>()
+        fn __epserde__fixed__point__check<__Epserde__Outer, __Epserde__Slot: ?Sized>()
         where
-            __Slot: ::epserde::deser::EitherFullOrEpsCopy<__Outer>,
+            __Epserde__Slot: ::epserde::deser::EitherFullOrEpsCopy<__Epserde__Outer>,
         {}
         #(#checks)*
     }
@@ -176,16 +176,16 @@ pub(crate) fn gen_full_copy_consistency_check(
         };
         let slot_ty = syn::fold::Fold::fold_type(&mut subst, (*field_ty).clone());
         quote::quote_spanned! {type_diag_span(field_ty)=>
-            __epserde_full_copy_consistency::<
+            __epserde__full__copy__consistency::<
                 <#field_ty as ::epserde::deser::DeserInner>::DeserType<#lifetime>,
                 #slot_ty,
             >();
         }
     });
     quote! {
-        fn __epserde_full_copy_consistency<__A: ?Sized, __B: ?Sized>()
+        fn __epserde__full__copy__consistency<__Epserde__A: ?Sized, __Epserde__B: ?Sized>()
         where
-            __A: ::epserde::deser::FullCopyConsistent<__B>,
+            __Epserde__A: ::epserde::deser::FullCopyConsistent<__Epserde__B>,
         {}
         #(#checks)*
     }
@@ -214,10 +214,10 @@ pub(crate) fn gen_seq_deep_check(
     }
     quote! {
         const _: () = {
-            fn __epserde_seq_deep_assert #generics_for_impl () #where_clause {
-                fn __check<__SeqElem: ::epserde::deser::DeepCopyInSeq>() {}
+            fn __epserde__seq__deep__assert #generics_for_impl () #where_clause {
+                fn __epserde__check<__Epserde__SeqElem: ::epserde::deser::DeepCopyInSeq>() {}
                 #(
-                    __check::<#seq_deep_idents>();
+                    __epserde__check::<#seq_deep_idents>();
                 )*
             }
         };

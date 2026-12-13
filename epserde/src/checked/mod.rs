@@ -171,17 +171,20 @@
 //!   methods;
 //!
 //! - `#[epserde(no_bit_scan)]` and [`assert_no_bit_scan!`] assert that checked
-//!   deserialization of the type validates no element of a vector, boxed
-//!   slice, or slice (see [`Checkable::NO_BIT_SCAN`]); on a zero-copy type,
+//!   deserialization of the type does not validate the elements of vectors,
+//!   boxed slices, or slices of zero-copy values, that is, that the zero-copy
+//!   element types of the sequences involved accept every bit pattern (see
+//!   [`Checkable::NO_BIT_SCAN`]); on a zero-copy type,
 //!   which contains no sequences, the attribute asserts instead that the type
 //!   accepts every bit pattern, so that the elements of a sequence of the type
 //!   are not validated (the corresponding macro assertion is
 //!   `assert_no_bit_scan!(Vec<T>)`), and it cannot be used on zero-copy enums,
 //!   whose tags have invalid bit patterns;
 //!
-//! - `#[epserde(no_utf8_scan)]` and [`assert_no_utf8_scan!`] assert that the
-//!   type contains no strings (see [`Checkable::NO_UTF8_SCAN`]); the attribute
-//!   cannot be used on zero-copy types, which contain no strings.
+//! - `#[epserde(no_utf8_scan)]` and [`assert_no_utf8_scan!`] assert that
+//!   checked deserialization of the type does not validate strings (see
+//!   [`Checkable::NO_UTF8_SCAN`]); the attribute cannot be used on zero-copy
+//!   types, which contain no strings.
 //!
 //! The attributes are checked at the definition of the type, also by `cargo
 //! check`, on the types of the fields not involving type or const parameters,
@@ -383,10 +386,10 @@ pub unsafe trait Checkable {
     /// has padding. The deserialization guarantee does not depend on it.
     const NO_PADDING: ();
 
-    /// Whether checked deserialization does not validate the elements of a
-    /// sequence (a vector, boxed slice, or slice), that is, whether the
-    /// zero-copy element types of the sequences involved accept every bit
-    /// pattern.
+    /// Whether checked deserialization does not validate the elements of
+    /// sequences (vectors, boxed slices, or slices) of zero-copy values, that
+    /// is, whether the zero-copy element types of the sequences involved accept
+    /// every bit pattern.
     ///
     /// The value is the conjunction of the constants of the types involved.
     /// See the [module documentation].
@@ -394,8 +397,8 @@ pub unsafe trait Checkable {
     /// [module documentation]: crate::checked#linear-time-validation
     const NO_BIT_SCAN: bool;
 
-    /// Whether checked deserialization does not check that strings are valid
-    /// UTF-8, that is, whether no strings are involved.
+    /// Whether checked deserialization does not validate strings, that is,
+    /// whether it does not check that strings are valid UTF-8.
     ///
     /// The value is the conjunction of the constants of the types involved.
     /// See the [module documentation].
@@ -629,7 +632,7 @@ macro_rules! assert_no_padding {
 }
 
 /// Asserts at compile time that checked deserialization of the given types
-/// does not validate the elements of a sequence (see
+/// does not validate the elements of sequences of zero-copy values (see
 /// [`Checkable::NO_BIT_SCAN`]).
 ///
 /// The macro asserts also what [`assert_checkable!`] asserts.

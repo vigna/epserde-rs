@@ -28,12 +28,12 @@ use syn::{Data, DataEnum};
 /// Returns the name of the field-less enum mirroring the tag of a zero-copy
 /// enum.
 pub(crate) fn tag_name() -> syn::Ident {
-    format_ident!("__EpserdeTag")
+    format_ident!("__Epserde__Tag")
 }
 
 /// Generates the definition of a local field-less enum with the
 /// representation and the discriminants of the tag of the given enum (see
-/// [`gen_tag_mirror`]), and of a constant `__EPSERDE_TAGS` containing its
+/// [`gen_tag_mirror`]), and of a constant `__EPSERDE__TAGS` containing its
 /// values in order of declaration.
 pub(crate) fn gen_tag_def(ctx: &EpserdeContext, e: &DataEnum) -> proc_macro2::TokenStream {
     let tag = tag_name();
@@ -45,7 +45,7 @@ pub(crate) fn gen_tag_def(ctx: &EpserdeContext, e: &DataEnum) -> proc_macro2::To
     let num_variants = e.variants.len();
     quote! {
         #mirror
-        const __EPSERDE_TAGS: [#tag; #num_variants] = [#(#tag::#idents,)*];
+        const __EPSERDE__TAGS: [#tag; #num_variants] = [#(#tag::#idents,)*];
     }
 }
 
@@ -141,7 +141,7 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
                     #tag_def
                     let tag_size = ::core::mem::size_of::<#tag>();
                     let tag_bytes = &bytes[..tag_size];
-                    let Some(variant) = __EPSERDE_TAGS.iter().position(|t| {
+                    let Some(variant) = __EPSERDE__TAGS.iter().position(|t| {
                         // SAFETY: a field-less enum has no padding, so all its
                         // bytes are initialized
                         let valid = unsafe {

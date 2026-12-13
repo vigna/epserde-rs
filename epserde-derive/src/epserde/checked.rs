@@ -64,7 +64,10 @@ use syn::{Data, spanned::Spanned};
 /// chains those of the fields through `epserde::checked::chain_assertions`; for
 /// types with type or const parameters, whose fields involving parameters
 /// cannot be checked at the definition, it asserts also the properties stated
-/// by the attributes on the instantiation.
+/// by the attributes on the instantiation. For `#[epserde(no_padding)]`, it
+/// evaluates the constant `Checkable::NO_PADDING` of the type, whose layout
+/// check then has a message naming the attribute: checked serialization, which
+/// evaluates both constants, reports a padded instantiation once.
 ///
 /// Bounds on field types are higher-ranked bounds with a dummy lifetime, so an
 /// implementation whose field bound does not hold (e.g., for a field of a type
@@ -99,12 +102,28 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         .collect();
 
     let bounds = field_types.iter().map(|ty| {
-        quote_spanned! {ty.span()=> for<'__epserde_checked> #ty: ::epserde::checked::Checkable }
+        // The lifetime is located at the field type, so that errors point at
+        // the field, with the hygiene of the macro, so that rustc's naming
+        // lints do not apply to it
+        let lifetime = syn::Lifetime::new(
+            "'__epserde__checked",
+            proc_macro2::Span::mixed_site().located_at(ty.span()),
+        );
+        quote_spanned! {ty.span()=> for<#lifetime> #ty: ::epserde::checked::Checkable }
     });
 
-    let padding_msg = format!(
-        "Type {name_str} has padding, so it cannot be serialized by checked methods (its fields do not fill it)"
-    );
+    // The message names the attribute if present, as the check is then also
+    // evaluated by the constant ASSERTIONS, possibly in a checked
+    // deserialization method
+    let padding_msg = if ctx.no_padding {
+        format!(
+            "Type {name_str} has padding, so it cannot be serialized by checked methods (its fields do not fill it; #[epserde(no_padding)])"
+        )
+    } else {
+        format!(
+            "Type {name_str} has padding, so it cannot be serialized by checked methods (its fields do not fill it)"
+        )
+    };
     // The check of the layout of the type itself, where the type is named by
     // the given tokens (Self in the implementation, the name of the type in
     // the assertion of #[epserde(no_padding)])
@@ -206,8 +225,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         if ctx.is_zero_copy && params.is_empty() && assertable.len() == field_types.len() {
             // All tokens are spanned at the name of the type, so that the
             // error points at it, and not at the derive
-            let msg = format!("{padding_msg} (#[epserde(no_padding)])");
-            let check = respan(padding_check(quote!(#name), &msg), name.span());
+            let check = respan(padding_check(quote!(#name), &padding_msg), name.span());
             asserts.extend(quote_spanned! {name.span()=>
                 #[allow(clippy::identity_op)]
                 const _: () = { #check };
@@ -260,22 +278,14 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     // The constant ASSERTIONS chains those of the fields; for types with
     // parameters, whose fields involving parameters cannot be checked at the
     // definition, it asserts also the properties stated by the attributes on
-    // the instantiation (calls to chain_no_padding are lazy, and the scan
-    // constants cannot fail). For zero-copy types, the layout of the
-    // instantiation is checked with a message naming the attribute, as the
-    // check might happen in a checked deserialization method.
+    // the instantiation. For no_padding, it evaluates the constant NO_PADDING
+    // of the type, so that checked serialization, which evaluates both
+    // constants, reports a padded instantiation once.
     let mut instance_asserts = proc_macro2::TokenStream::new();
     if !params.is_empty() {
         if ctx.no_padding {
-            let msg = format!(
-                "An instantiation of zero-copy type {name_str} has padding, so it cannot be serialized by checked methods (#[epserde(no_padding)])"
-            );
-            let own_check = padding_check(quote!(Self), &msg);
             instance_asserts.extend(quote! {
-                #(
-                    ::epserde::checked::chain_no_padding::<#field_types>();
-                )*
-                #own_check
+                ::epserde::checked::chain_no_padding::<Self>();
             });
         }
         if ctx.no_bit_scan {

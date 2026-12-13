@@ -737,19 +737,20 @@ assert_eq!(w, v);
 If you want to make sure that the checked methods take constant time on a type,
 apart from the validation of single values, you can mark it with
 `#[epserde(no_bit_scan)]`, which asserts that the elements of vectors, boxed
-slices, and slices are not checked, and with `#[epserde(no_utf8_scan)]`, which
-asserts that the type contains no strings. If an assertion does not hold, the
-compiler will report an error at the definition of the type, pointing at the
-offending field, so a modification of the type (or of the types it contains)
-cannot introduce linear-time validation by mistake. On a zero-copy type,
-`#[epserde(no_bit_scan)]` asserts that the type accepts every bit pattern, so
-that the elements of a vector of the type are not checked. Similarly,
-`#[epserde(no_padding)]` asserts that a type has no padding, so that it can be
-used with the checked serialization methods, and `#[epserde(checkable)]` asserts
-just that a type can be used with the checked methods, which all attributes
-assert, too. The macros [`assert_checkable!`], [`assert_no_padding!`],
-[`assert_no_bit_scan!`], and [`assert_no_utf8_scan!`] make the same assertions
-on given types, such as instantiations of generic types:
+slices, and slices of zero-copy values are not checked, and with
+`#[epserde(no_utf8_scan)]`, which asserts that strings are not checked. If an
+assertion does not hold, the compiler will report an error at the definition of
+the type, pointing at the offending field, so a modification of the type (or of
+the types it contains) cannot introduce linear-time validation by mistake. On a
+zero-copy type, `#[epserde(no_bit_scan)]` asserts that the type accepts every
+bit pattern, so that the elements of a vector of the type are not checked.
+Similarly, `#[epserde(no_padding)]` asserts that a type has no padding, so that
+it can be used with the checked serialization methods, and
+`#[epserde(checkable)]` asserts just that a type can be used with the checked
+methods, which all attributes assert, too. The macros [`assert_checkable!`],
+[`assert_no_padding!`], [`assert_no_bit_scan!`], and [`assert_no_utf8_scan!`]
+make the same assertions on given types, such as instantiations of generic
+types:
 
 ```rust
 # use epserde::prelude::*;
@@ -1735,16 +1736,16 @@ asserts that a type implements [`Checkable`], and the attributes
 `#[epserde(no_utf8_scan)]` assert that a type has no padding, or that the
 boolean constants [`Checkable::NO_BIT_SCAN`] and [`Checkable::NO_UTF8_SCAN`] are
 true, that is, that checked deserialization of the type does not validate the
-elements of a sequence, or strings, respectively. They are checked at the
-definition of the type (also by `cargo check`) on the types of the fields not
-involving type or const parameters, with an error pointing at the offending
-field, also if its type is not [`Checkable`] or if it is an instantiation of a
-generic type violating its attributes, and on the instantiations of generic
-types used with a checked method (by `cargo build`). The macros
-[`assert_checkable!`], [`assert_no_padding!`], [`assert_no_bit_scan!`], and
-[`assert_no_utf8_scan!`] make the same assertions on given types. The
-[assertions section] of the documentation of the [`checked`] module contains the
-details.
+elements of sequences of zero-copy values, or strings, respectively. They are
+checked at the definition of the type (also by `cargo check`) on the types of
+the fields not involving type or const parameters, with an error pointing at the
+offending field, also if its type is not [`Checkable`] or if it is an
+instantiation of a generic type violating its attributes, and on the
+instantiations of generic types used with a checked method (by `cargo build`).
+The macros [`assert_checkable!`], [`assert_no_padding!`],
+[`assert_no_bit_scan!`], and [`assert_no_utf8_scan!`] make the same assertions
+on given types. The [assertions section] of the documentation of the [`checked`]
+module contains the details.
 
 ## Derived and hand-made implementations
 

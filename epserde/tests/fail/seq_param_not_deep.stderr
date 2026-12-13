@@ -7,11 +7,11 @@ error[E0277]: type parameter `A` must be deep-copy: it occurs as an element of a
    = note: consider restricting type parameter `A` with trait `DeepCopy` (more targeted)
    = note: alternatively, mark the field with `#[epserde(force_full_copy)]`
    = note: alternatively, pin `A` to full-copy with `#[epserde(full_copy(A))]` on the type, which makes `A` full-copy in every field
-note: required by a bound in `__check`
+note: required by a bound in `__epserde__check`
   --> tests/fail/seq_param_not_deep.rs:10:10
    |
 10 | #[derive(Epserde)]
-   |          ^^^^^^^ required by this bound in `__check`
+   |          ^^^^^^^ required by this bound in `__epserde__check`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 help: consider restricting type parameter `A` with trait `DeepCopyInSeq`
    |

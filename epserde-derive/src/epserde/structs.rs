@@ -111,9 +111,9 @@ pub(crate) fn gen_epserde_struct_impl(
             impl #generics_for_impl ::epserde::deser::DeserInner for #name #generics_for_type #deser_where_clause {
                 #[allow(clippy::useless_transmute)]
                 #[inline(always)]
-                fn __check_covariance<'__long: '__short, '__short>(
-                    proof: ::epserde::deser::CovariantProof<Self::DeserType<'__long>>,
-                ) -> ::epserde::deser::CovariantProof<Self::DeserType<'__short>> {
+                fn __check_covariance<'__epserde__long: '__epserde__short, '__epserde__short>(
+                    proof: ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__long>>,
+                ) -> ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__short>> {
                     // SAFETY: structs are covariant in all their fields, and each
                     // field's DeserType is covariant (enforced by its own
                     // __check_covariance, which is called below).
@@ -135,9 +135,9 @@ pub(crate) fn gen_epserde_struct_impl(
 
                 type DeserType<'__epserde__desertype> = #name<#(#generics_for_deser_type,)*>;
 
-                unsafe fn _deser_eps_inner<'deser_eps_inner_lifetime>(
-                    backend: &mut ::epserde::deser::SliceWithPos<'deser_eps_inner_lifetime>,
-                ) -> ::core::result::Result<Self::DeserType<'deser_eps_inner_lifetime>, ::epserde::deser::Error>
+                unsafe fn _deser_eps_inner<'__epserde__deser__eps>(
+                    backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps>,
+                ) -> ::core::result::Result<Self::DeserType<'__epserde__deser__eps>, ::epserde::deser::Error>
                 {
                     use ::epserde::deser::DeserInner;
 
