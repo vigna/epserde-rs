@@ -1,0 +1,18 @@
+error[E0080]: evaluation panicked: Checked deserialization validates the elements of a sequence, in time linear in its length, as their zero-copy type has invalid bit patterns
+ --> $RUST/core/src/panic.rs
+  |
+  |         $crate::panicking::panic_fmt($crate::const_format_args!($($t)+));
+  |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ evaluation of `epserde::checked::impls::<impl epserde::checked::Checkable for std::vec::Vec<Entry>>::NO_BIT_SCAN` failed here
+  |
+ ::: src/checked/impls.rs
+  |
+  | impl_checkable_seq!(Vec<T>, Box<[T]>, &[T], &mut [T]);
+  | ----------------------------------------------------- in this macro invocation
+  |
+  = note: this error originates in the macro `$crate::panic::panic_2021` which comes from the expansion of the macro `impl_checkable_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+note: erroneous constant encountered
+  --> tests/fail/checked_no_bit_scan_field.rs:16:8
+   |
+16 |     v: Vec<Entry>,
+   |        ^^^
