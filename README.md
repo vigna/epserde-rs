@@ -572,7 +572,7 @@ struct MyStruct<A: ZeroCopy> {
     data: A,
 }
 
-// Create a structure where A is a Vec<isize>
+// Create a structure where A is an i32
 let s: MyStruct<i32> = MyStruct { data: 0 };
 // Serialize it
 let mut file = std::env::temp_dir();
@@ -597,11 +597,10 @@ zero-copy, they must be `repr(C)`, and thus you will lose the possibility that
 the compiler optimizes their memory representation (moreover, the [checked
 methods](#example-checked-and-unchecked-methods) check their tags, so the
 elements of a vector of zero-copy enums are checked in linear time); second, if
-you have type
-parameters that are not used by all variants you must be careful to specify
-always the same type parameter when serializing and deserializing. This is
-obvious for non-enum types, but with enum types with default type parameters it
-can become tricky. For example,
+you have type parameters that are not used by all variants you must be careful
+to specify always the same type parameter when serializing and deserializing.
+This is obvious for non-enum types, but with enum types with default type
+parameters it can become tricky. For example,
 
 ```rust
 # use epserde::prelude::*;
@@ -1760,7 +1759,8 @@ and `#[epserde(no_utf8_scan)]` assert properties of the type (see the
 [specification of checked serialization and deserialization]). Types with
 hand-made implementations, instead, can be used only with the unchecked methods,
 unless they implement the unsafe trait [`Checkable`], whose documentation
-describes the requirements.
+describes the requirements (the macro [`checkable_constants!`] defines its
+constants).
 
 The macro provides also an `#[epserde(bound(ser = ..., deser = ...))]` attribute,
 which can be used to add trait bounds to the generated code (see the example

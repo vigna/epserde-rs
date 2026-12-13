@@ -70,8 +70,8 @@ mod utils;
 /// `#[epserde(no_utf8_scan)]` assert that the type has no padding, so that it
 /// can be used with the checked serialization methods, that checked
 /// deserialization of the type does not validate, in time linear in their
-/// length, the elements of vectors, boxed slices, or slices, and that the type
-/// contains no strings, respectively. The attributes are checked at the
+/// length, the elements of vectors, boxed slices, or slices, and that it does
+/// not validate strings, respectively. The attributes are checked at the
 /// definition of the type on the types of the fields not involving type or
 /// const parameters, with an error pointing at the field (also if its type does
 /// not implement `Checkable`, or if it is an instantiation of a generic type

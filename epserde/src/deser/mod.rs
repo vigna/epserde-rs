@@ -747,7 +747,7 @@ pub trait Deserialize: DeserInner {
     ///
     /// See the [trait documentation].
     ///
-    /// [`load_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_unchecked
+    /// [`load_mmap_unchecked`]: Self::load_mmap_unchecked
     /// [trait documentation]: Deserialize
     #[cfg(feature = "mmap")]
     #[allow(deprecated)]
@@ -837,8 +837,8 @@ pub trait Deserialize: DeserInner {
     where
         Self: Checkable,
     {
-        let mut backend = ReaderWithPos::new_checked(backend);
         const { <Self as Checkable>::ASSERTIONS };
+        let mut backend = ReaderWithPos::new_checked(backend);
         Self::__check_header(&mut backend)?;
         // SAFETY: Self is Checkable and the backend is in checked mode
         unsafe { Self::_deser_full_inner(&mut backend) }
@@ -862,8 +862,8 @@ pub trait Deserialize: DeserInner {
     where
         Self: Checkable,
     {
-        let mut backend = SliceWithPos::new_checked(backend);
         const { <Self as Checkable>::ASSERTIONS };
+        let mut backend = SliceWithPos::new_checked(backend);
         Self::__check_header(&mut backend)?;
         // SAFETY: Self is Checkable and the backend is in checked mode
         unsafe { Self::_deser_eps_inner(&mut backend) }
@@ -930,7 +930,7 @@ pub trait Deserialize: DeserInner {
     /// This is the checked version of [`read_mmap_unchecked`]: see the
     /// [`checked`] module.
     ///
-    /// [`read_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_unchecked
+    /// [`read_mmap_unchecked`]: Self::read_mmap_unchecked
     /// [`checked`]: crate::checked
     #[cfg(all(feature = "checked", feature = "mmap"))]
     fn read_mmap_checked(
@@ -953,7 +953,7 @@ pub trait Deserialize: DeserInner {
     /// This is the checked version of [`load_mmap_unchecked`]: see the
     /// [`checked`] module.
     ///
-    /// [`load_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_unchecked
+    /// [`load_mmap_unchecked`]: Self::load_mmap_unchecked
     /// [`checked`]: crate::checked
     #[cfg(all(feature = "checked", feature = "mmap", feature = "std"))]
     fn load_mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>>
@@ -981,7 +981,7 @@ pub trait Deserialize: DeserInner {
     /// cannot be guaranteed, use [`load_mmap_checked`] or
     /// [`load_mem_checked`], which copy the file into private memory.
     ///
-    /// [`mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_unchecked
+    /// [`mmap_unchecked`]: Self::mmap_unchecked
     /// [`checked`]: crate::checked
     /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
     /// [`load_mmap_checked`]: Self::load_mmap_checked

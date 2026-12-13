@@ -106,8 +106,8 @@ pub enum MemBackend {
     /// The backend is the result to a call to `mmap()`. This variant is
     /// returned by [`load_mmap_unchecked`] and [`mmap_unchecked`].
     ///
-    /// [`load_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_unchecked
-    /// [`mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_unchecked
+    /// [`load_mmap_unchecked`]: crate::deser::Deserialize::load_mmap_unchecked
+    /// [`mmap_unchecked`]: crate::deser::Deserialize::mmap_unchecked
     #[cfg(feature = "mmap")]
     Mmap(mmap_rs::Mmap),
 }

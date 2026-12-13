@@ -266,6 +266,20 @@ unsafe impl Checkable for HandWritten {
 
 const _: () = assert!(!<HandWritten as Checkable>::NO_BIT_SCAN);
 const _: () = assert!(!<HandWritten as Checkable>::NO_UTF8_SCAN);
+
+// A hand-written implementation for a type whose code relies on no other
+// type: with no types, the macro defines constants asserting nothing
+#[allow(dead_code)]
+struct HandLeaf([u8; 4]);
+
+unsafe impl Checkable for HandLeaf {
+    epserde::checkable_constants!();
+}
+
+const _: () = <HandLeaf as Checkable>::NO_PADDING;
+const _: () = <HandLeaf as Checkable>::ASSERTIONS;
+const _: () = assert!(<HandLeaf as Checkable>::NO_BIT_SCAN);
+const _: () = assert!(<HandLeaf as Checkable>::NO_UTF8_SCAN);
 const _: () = assert!(<Vec<Option<bool>> as Checkable>::NO_BIT_SCAN);
 const _: () = assert!(!<Vec<WithBool> as Checkable>::NO_BIT_SCAN);
 const _: () = assert!(<Vec<Point> as Checkable>::NO_BIT_SCAN);
@@ -875,6 +889,12 @@ fn test_validated_sequences() -> Result<()> {
     let t = (false, true, true);
     round_trip_full(t)?;
     assert_invalid::<(bool, bool, bool)>(&corrupt_tail(&ser(&t)?, &[0xFF]));
+
+    // The elements of a sequence of tuples are validated by the tuple's
+    // is_valid_bits, without calling its deserialization methods
+    let v = vec![(true, false), (false, true)];
+    round_trip_full(v.clone())?;
+    assert_invalid::<Vec<(bool, bool)>>(&corrupt_tail(&ser(&v)?, &[2]));
 
     // A deep-copy array is validated element by element
     let a = [vec![true], vec![false]];

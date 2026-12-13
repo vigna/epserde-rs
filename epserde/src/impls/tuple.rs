@@ -51,11 +51,21 @@ macro_rules! impl_tuples {
             type Copy = Zero;
             const ANY_BITS: bool = T::ANY_BITS;
 
-            // The size of the tuple is the sum of the sizes of its elements
-            // (it is checked at compile time when the tuple is serialized or
-            // deserialized), so the elements tile the tuple
+            // If the size of the tuple is the sum of the sizes of its elements,
+            // the elements tile the tuple at multiples of the size of T. The
+            // assumption is checked at compile time here, as validation
+            // depends on it, and this method is called also when the tuple
+            // is the element of a sequence or the field of a structure
             #[inline(always)]
             fn is_valid_bits(bytes: &[u8]) -> bool {
+                const {
+                    assert!(
+                        ::core::mem::size_of::<($($t,)*)>()
+                            == (0_usize $( + { let _ = ::core::stringify!($t); 1_usize } )*)
+                                * ::core::mem::size_of::<T>(),
+                        "epserde: homogeneous tuple layout assumption violated by this compiler"
+                    );
+                }
                 crate::deser::helpers::all_valid_bits::<T>(bytes)
             }
         }
