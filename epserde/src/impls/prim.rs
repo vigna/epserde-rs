@@ -226,7 +226,7 @@ impl DeserInner for bool {
     #[allow(clippy::transmute_int_to_bool)]
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<bool> {
         let byte = unsafe { u8::_deser_full_inner(backend)? };
-        if backend.is_checked() && byte > 1 {
+        if backend.is_checked() && !<bool as CopyType>::is_valid_bits(&[byte]) {
             return Err(deser::Error::InvalidValue("bool"));
         }
         // SAFETY: the byte is 0 or 1 because we checked it or because the
@@ -243,7 +243,7 @@ impl DeserInner for bool {
     ) -> deser::Result<Self::DeserType<'a>> {
         let byte = *backend.data.first().ok_or(deser::Error::ReadError)?;
         backend.skip(1)?;
-        if backend.is_checked() && byte > 1 {
+        if backend.is_checked() && !<bool as CopyType>::is_valid_bits(&[byte]) {
             return Err(deser::Error::InvalidValue("bool"));
         }
         // SAFETY: the byte is 0 or 1 because we checked it or because the

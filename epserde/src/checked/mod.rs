@@ -72,13 +72,21 @@
 //!
 //! - `#[epserde(no_utf8_scan)]` asserts that the type contains no strings.
 //!
-//! If the assertion does not hold for a field type not involving type or const
-//! parameters, the compiler reports an error at the definition of the type.
-//! The assertions are useful to make sure that a modification of the type, or
-//! of the types it contains, does not introduce linear-time validation by
+//! On a zero-copy type, which contains no sequences, `#[epserde(no_bit_scan)]`
+//! asserts instead that the type accepts every bit pattern, so that the
+//! elements of a sequence of the type are not validated; zero-copy enums
+//! cannot satisfy this assertion, as their tags have invalid bit patterns, and
+//! `#[epserde(no_utf8_scan)]` cannot be used on zero-copy types.
+//!
+//! If an assertion does not hold for a field type not involving type or const
+//! parameters, or if the field type is not [`Checkable`], the compiler reports
+//! an error at the definition of the type, pointing at the field. The
+//! assertions are useful to make sure that a modification of the type, or of
+//! the types it contains, does not introduce linear-time validation by
 //! mistake. The macros [`assert_no_bit_scan!`] and [`assert_no_utf8_scan!`]
 //! make the same assertions on given types, such as specific instantiations of
-//! a generic type.
+//! a generic type. The constants [`Checkable::NO_BIT_SCAN`] and
+//! [`Checkable::NO_UTF8_SCAN`] contain the corresponding properties.
 //!
 //! ```rust
 //! # #[cfg(feature = "derive")]
@@ -130,7 +138,9 @@
 //! checked serialization method, so the check works also for generic
 //! structures, but a structure with padding is reported by `cargo build`, and
 //! not by `cargo check`. The macro [`assert_checkable!`] checks given types,
-//! also with `cargo check`.
+//! also with `cargo check`: to detect the padding of a zero-copy type at its
+//! definition, invoke the macro on the type right after its definition (or, for
+//! a generic type, on the instantiations you use).
 //!
 //! ```rust
 //! # #[cfg(all(feature = "derive", feature = "std"))]
@@ -148,7 +158,7 @@
 //! let v = vec![Padded { a: 0, b: 1 }];
 //! let mut cursor = <AlignedCursor>::new();
 //! // SAFETY: the padding bytes of the output are never accessed
-//! unsafe { v.serialize(&mut cursor)? };
+//! unsafe { v.serialize_unchecked(&mut cursor)? };
 //! // No unsafe code, although the structure has padding
 //! let eps = <Vec<Padded>>::deserialize_eps_checked(cursor.as_bytes())?;
 //! assert_eq!(eps, v.as_slice());
@@ -240,12 +250,16 @@ mod impls;
 /// the types of the fields implement it.
 ///
 /// Types with hand-written (de)serialization code can implement this trait
-/// if their code satisfies the requirements below. The constants of the trait
-/// must evaluate the corresponding constants of the types the code relies upon
-/// (usually, the types of the fields), e.g., `<&[u8] as
-/// Checkable>::NO_PADDING`: as constants of types without parameters are
-/// evaluated at the definition, if one of these types has padding the compiler
-/// reports an error at the definition of the implementation. A type that
+/// if their code satisfies the requirements below. The constant
+/// [`NO_PADDING`] must evaluate the corresponding constants of the types the
+/// serialization code relies upon (usually, the types of the fields), e.g.,
+/// `<&[u8] as Checkable>::NO_PADDING`: as constants of types without
+/// parameters are evaluated at the definition, if one of these types has
+/// padding the compiler reports an error at the definition of the
+/// implementation. The constants [`NO_BIT_SCAN`] and [`NO_UTF8_SCAN`] must be
+/// the conjunction of the corresponding constants of the types the
+/// deserialization code relies upon (and `false` if the code itself performs
+/// the corresponding validation in linear time). A type that
 /// cannot be deserialized in some way (e.g., full-copy) can panic, but it
 /// should rather return an error (e.g., [`FullCopyUnsupported`]). If the type
 /// implements [`DeserInner`], its deserialization type should implement this
@@ -304,30 +318,29 @@ pub unsafe trait Checkable {
     /// of this trait.
     ///
     /// The evaluation chains the constants of the types involved (e.g., of
-    /// the types of the fields), and fails, naming the structure, if one of
-    /// them has padding. The deserialization guarantee does not depend on it.
+    /// the types of the fields), and fails, naming the type, if one of them
+    /// has padding. The deserialization guarantee does not depend on it.
     const NO_PADDING: ();
 
-    /// A constant whose evaluation asserts at compile time that checked
-    /// deserialization does not validate the elements of a sequence (a
-    /// vector, boxed slice, or slice), that is, that the zero-copy element
-    /// types of the sequences involved accept every bit pattern.
+    /// Whether checked deserialization does not validate the elements of a
+    /// sequence (a vector, boxed slice, or slice), that is, whether the
+    /// zero-copy element types of the sequences involved accept every bit
+    /// pattern.
     ///
-    /// The evaluation chains the constants of the types involved. See the
-    /// [module documentation].
+    /// The value is the conjunction of the constants of the types involved.
+    /// See the [module documentation].
     ///
     /// [module documentation]: crate::checked#linear-time-validation
-    const NO_BIT_SCAN: ();
+    const NO_BIT_SCAN: bool;
 
-    /// A constant whose evaluation asserts at compile time that checked
-    /// deserialization does not check that strings are valid UTF-8, that
-    /// is, that no strings are involved.
+    /// Whether checked deserialization does not check that strings are valid
+    /// UTF-8, that is, whether no strings are involved.
     ///
-    /// The evaluation chains the constants of the types involved. See the
-    /// [module documentation].
+    /// The value is the conjunction of the constants of the types involved.
+    /// See the [module documentation].
     ///
     /// [module documentation]: crate::checked#linear-time-validation
-    const NO_UTF8_SCAN: ();
+    const NO_UTF8_SCAN: bool;
 }
 
 /// Evaluates [`Checkable::NO_PADDING`] for the given type.
@@ -341,20 +354,6 @@ pub unsafe trait Checkable {
 #[doc(hidden)]
 pub const fn __verify<T: Checkable + ?Sized>() {
     T::NO_PADDING
-}
-
-/// Evaluates [`Checkable::NO_BIT_SCAN`] for the given type, as [`__verify`]
-/// does for [`Checkable::NO_PADDING`].
-#[doc(hidden)]
-pub const fn __verify_no_bit_scan<T: Checkable + ?Sized>() {
-    T::NO_BIT_SCAN
-}
-
-/// Evaluates [`Checkable::NO_UTF8_SCAN`] for the given type, as [`__verify`]
-/// does for [`Checkable::NO_PADDING`].
-#[doc(hidden)]
-pub const fn __verify_no_utf8_scan<T: Checkable + ?Sized>() {
-    T::NO_UTF8_SCAN
 }
 
 /// Asserts at compile time that the given types are [`Checkable`] and can be
@@ -420,7 +419,14 @@ macro_rules! assert_checkable {
 macro_rules! assert_no_bit_scan {
     ($($ty:ty),+ $(,)?) => {
         $(
-            const _: () = <$ty as $crate::checked::Checkable>::NO_BIT_SCAN;
+            const _: () = ::core::assert!(
+                <$ty as $crate::checked::Checkable>::NO_BIT_SCAN,
+                ::core::concat!(
+                    "Checked deserialization of ",
+                    ::core::stringify!($ty),
+                    " validates, in time linear in their length, the elements of a sequence whose zero-copy type has invalid bit patterns"
+                )
+            );
         )+
     };
 }
@@ -451,7 +457,14 @@ macro_rules! assert_no_bit_scan {
 macro_rules! assert_no_utf8_scan {
     ($($ty:ty),+ $(,)?) => {
         $(
-            const _: () = <$ty as $crate::checked::Checkable>::NO_UTF8_SCAN;
+            const _: () = ::core::assert!(
+                <$ty as $crate::checked::Checkable>::NO_UTF8_SCAN,
+                ::core::concat!(
+                    "Checked deserialization of ",
+                    ::core::stringify!($ty),
+                    " checks that strings are valid UTF-8, in time linear in their length"
+                )
+            );
         )+
     };
 }
@@ -661,7 +674,7 @@ macro_rules! assert_no_utf8_scan {
 /// #[derive(Epserde)]
 /// struct Holder { v: Vec<Padding> }
 ///
-/// let _ = unsafe { Holder { v: vec![] }.serialize(&mut <AlignedCursor>::new()) };
+/// let _ = unsafe { Holder { v: vec![] }.serialize_unchecked(&mut <AlignedCursor>::new()) };
 /// ```
 ///
 /// ```compile_fail
@@ -742,6 +755,28 @@ macro_rules! assert_no_utf8_scan {
 /// #[derive(Epserde)]
 /// #[epserde(no_bit_scan)]
 /// struct Outer { kinds: Vec<Kind> }
+/// ```
+///
+/// On a zero-copy type, `#[epserde(no_bit_scan)]` asserts that the types of
+/// its fields accept every bit pattern, so that the elements of a sequence of
+/// the type are not validated:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy, no_bit_scan)]
+/// struct Entry { flag: u8, value: [u8; 3] }
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy, no_bit_scan)]
+/// struct Entry { flag: u8, value: [bool; 3] }
 /// ```
 ///
 /// For generic types, the field types not involving parameters are checked

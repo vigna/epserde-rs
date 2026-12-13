@@ -1,0 +1,5 @@
+error: #[epserde(no_utf8_scan)] is meaningless on zero-copy type Point, as zero-copy types contain no strings
+ --> tests/fail/checked_no_utf8_scan_zero_copy.rs:7:8
+  |
+7 | struct Point {
+  |        ^^^^^

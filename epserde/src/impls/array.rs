@@ -7,7 +7,7 @@
 
 //! Implementations for arrays.
 
-use crate::deser::helpers::check_zero_bits;
+use crate::deser::helpers::{all_valid_bits, check_zero_bits};
 use crate::prelude::*;
 use core::hash::Hash;
 use core::mem::MaybeUninit;
@@ -20,8 +20,7 @@ unsafe impl<T: CopyType, const N: usize> CopyType for [T; N] {
 
     #[inline(always)]
     fn is_valid_bits(bytes: &[u8]) -> bool {
-        let size = size_of::<T>();
-        size == 0 || bytes.chunks_exact(size).all(T::is_valid_bits)
+        all_valid_bits::<T>(bytes)
     }
 }
 

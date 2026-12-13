@@ -15,13 +15,13 @@ fn test_ser_iter_zero_copy() -> anyhow::Result<()> {
     let data = [1_i32, 2, 3];
     let iter = SerIter::<i32, _>::new(data.iter());
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { iter.serialize(&mut cursor)? };
+    unsafe { iter.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <Vec<i32>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Vec<i32>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, vec![1, 2, 3]);
 
-    let eps = unsafe { <Vec<i32>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <Vec<i32>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps, &[1, 2, 3]);
     Ok(())
 }
@@ -31,13 +31,13 @@ fn test_ser_iter_deep_copy() -> anyhow::Result<()> {
     let data = vec!["a".to_string(), "b".to_string(), "longer".to_string()];
     let iter = SerIter::<String, _>::new(data.iter());
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { iter.serialize(&mut cursor)? };
+    unsafe { iter.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <Vec<String>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Vec<String>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, data);
 
-    let eps = unsafe { <Vec<String>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <Vec<String>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps, vec!["a", "b", "longer"]);
     Ok(())
 }
@@ -77,7 +77,7 @@ fn test_ser_iter_len_over_reported() -> anyhow::Result<()> {
         delta: 1,
     });
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let err = match unsafe { iter.serialize(&mut cursor) } {
+    let err = match unsafe { iter.serialize_unchecked(&mut cursor) } {
         Ok(_) => anyhow::bail!("serialization should have failed"),
         Err(err) => err,
     };
@@ -100,7 +100,7 @@ fn test_ser_iter_len_under_reported() -> anyhow::Result<()> {
         delta: -1,
     });
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let err = match unsafe { iter.serialize(&mut cursor) } {
+    let err = match unsafe { iter.serialize_unchecked(&mut cursor) } {
         Ok(_) => anyhow::bail!("serialization should have failed"),
         Err(err) => err,
     };
@@ -122,14 +122,14 @@ fn test_ser_iter_serialized_twice() -> anyhow::Result<()> {
     let data = [1_i32, 2, 3];
     let iter = SerIter::<i32, _>::new(data.iter());
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { iter.serialize(&mut cursor)? };
+    unsafe { iter.serialize_unchecked(&mut cursor)? };
 
     // Serialization consumes the wrapped iterator: a second serialization
     // must produce a valid, empty sequence.
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { iter.serialize(&mut cursor)? };
+    unsafe { iter.serialize_unchecked(&mut cursor)? };
     cursor.set_position(0);
-    let full = unsafe { <Vec<i32>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Vec<i32>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, Vec::<i32>::new());
     Ok(())
 }

@@ -8,11 +8,12 @@
 //! Serialization traits and types.
 //!
 //! [`Serialize`] is the main serialization trait, providing a
-//! [`Serialize::serialize`] method that serializes the type into a generic
-//! [`WriteNoStd`] backend, and a [`Serialize::serialize_with_schema`] method
-//! that additionally returns a [`Schema`] describing the data that has been
-//! written. The implementation of this trait is based on [`SerInner`],
-//! which is automatically derived with `#[derive(Epserde)]`.
+//! [`Serialize::serialize_unchecked`] method that serializes the type into a
+//! generic [`WriteNoStd`] backend, and a
+//! [`Serialize::serialize_with_schema_unchecked`] method that additionally
+//! returns a [`Schema`] describing the data that has been written. The
+//! implementation of this trait is based on [`SerInner`], which is
+//! automatically derived with `#[derive(Epserde)]`.
 
 use crate::traits::*;
 use crate::*;
@@ -44,7 +45,7 @@ pub type SerType<T> = <T as SerInner>::SerType;
 #[non_exhaustive]
 /// Errors that can happen during serialization.
 pub enum Error {
-    /// [`Serialize::store`] could not open the provided file.
+    /// [`Serialize::store_unchecked`] could not open the provided file.
     #[cfg(feature = "std")]
     #[error("Error opening file during ε-serde serialization: {0}")]
     FileOpenError(#[source] std::io::Error),
@@ -95,8 +96,8 @@ pub enum Error {
 /// Main serialization trait. It is separated from [`SerInner`] to avoid
 /// that the user modify its behavior, and hide internal serialization methods.
 ///
-/// It provides a convenience method [`Serialize::store`] that serializes the
-/// type to a file.
+/// It provides a convenience method [`Serialize::store_unchecked`] that
+/// serializes the type to a file.
 ///
 /// With the feature `checked`, types implementing [`Checkable`] have safe
 /// counterparts of the serialization methods, [`serialize_checked`] and
@@ -127,7 +128,7 @@ pub enum Error {
 /// let value = [Example(0), Example(1)];
 ///
 /// let mut bytes = vec![];
-/// unsafe { value.serialize(&mut bytes).unwrap(); }
+/// unsafe { value.serialize_unchecked(&mut bytes).unwrap(); }
 ///
 /// for chunk in bytes.chunks(8) {
 ///     println!("{:016x}", u64::from_ne_bytes(chunk.try_into().unwrap()));
@@ -138,7 +139,7 @@ pub enum Error {
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
 /// [`store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
-/// [`Serialize::store`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store
+/// [`Serialize::store_unchecked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_unchecked
 pub trait Serialize {
     /// Serializes the type using the given backend, returning the number of
     /// bytes written.
@@ -148,10 +149,10 @@ pub trait Serialize {
     /// See the [trait documentation].
     ///
     /// [trait documentation]: Serialize
-    unsafe fn serialize(&self, backend: &mut impl WriteNoStd) -> Result<usize> {
-        let mut write_with_pos = WriterWithPos::new(backend);
-        unsafe { self.ser_on_field_write(&mut write_with_pos) }?;
-        Ok(write_with_pos.pos())
+    #[allow(deprecated)]
+    unsafe fn serialize_unchecked(&self, backend: &mut impl WriteNoStd) -> Result<usize> {
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { self.serialize(backend) }
     }
 
     /// Serializes the type using the given backend and return a [schema]
@@ -166,11 +167,13 @@ pub trait Serialize {
     ///
     /// [schema]: Schema
     /// [trait documentation]: Serialize
-    unsafe fn serialize_with_schema(&self, backend: &mut impl WriteNoStd) -> Result<Schema> {
-        let mut writer_with_pos = WriterWithPos::new(backend);
-        let mut schema_writer = SchemaWriter::new(&mut writer_with_pos);
-        unsafe { self.ser_on_field_write(&mut schema_writer) }?;
-        Ok(schema_writer.schema)
+    #[allow(deprecated)]
+    unsafe fn serialize_with_schema_unchecked(
+        &self,
+        backend: &mut impl WriteNoStd,
+    ) -> Result<Schema> {
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { self.serialize_with_schema(backend) }
     }
 
     /// Serializes the type using the given [`WriteWithNames`].
@@ -190,20 +193,19 @@ pub trait Serialize {
     ///
     /// [trait documentation]: Serialize
     #[cfg(feature = "std")]
-    unsafe fn store(&self, path: impl AsRef<Path>) -> Result<()> {
-        let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
-        let mut buf_writer = BufWriter::new(file);
-        unsafe { self.serialize(&mut buf_writer)? };
-        Ok(())
+    #[allow(deprecated)]
+    unsafe fn store_unchecked(&self, path: impl AsRef<Path>) -> Result<()> {
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { self.store(path) }
     }
 
     /// Safely serializes the type using the given backend, returning the
     /// number of bytes written.
     ///
-    /// This is the checked version of [`serialize`]: see the [`checked`]
-    /// module.
+    /// This is the checked version of [`serialize_unchecked`]: see the
+    /// [`checked`] module.
     ///
-    /// [`serialize`]: Self::serialize
+    /// [`serialize_unchecked`]: Self::serialize_unchecked
     /// [`checked`]: crate::checked
     #[cfg(feature = "checked")]
     fn serialize_checked(&self, backend: &mut impl WriteNoStd) -> Result<usize>
@@ -213,17 +215,17 @@ pub trait Serialize {
         const { <Self as Checkable>::NO_PADDING };
         // SAFETY: Checkable types whose constant NO_PADDING evaluates
         // successfully write only initialized bytes
-        unsafe { self.serialize(backend) }
+        unsafe { self.serialize_unchecked(backend) }
     }
 
     /// Safely serializes the type using the given backend and returns a
     /// [schema] describing the data that has been written.
     ///
-    /// This is the checked version of [`serialize_with_schema`]: see the
-    /// [`checked`] module.
+    /// This is the checked version of [`serialize_with_schema_unchecked`]: see
+    /// the [`checked`] module.
     ///
     /// [schema]: Schema
-    /// [`serialize_with_schema`]: Self::serialize_with_schema
+    /// [`serialize_with_schema_unchecked`]: Self::serialize_with_schema_unchecked
     /// [`checked`]: crate::checked
     #[cfg(feature = "checked")]
     fn serialize_with_schema_checked(&self, backend: &mut impl WriteNoStd) -> Result<Schema>
@@ -233,14 +235,15 @@ pub trait Serialize {
         const { <Self as Checkable>::NO_PADDING };
         // SAFETY: Checkable types whose constant NO_PADDING evaluates
         // successfully write only initialized bytes
-        unsafe { self.serialize_with_schema(backend) }
+        unsafe { self.serialize_with_schema_unchecked(backend) }
     }
 
     /// Convenience method to safely serialize to a file.
     ///
-    /// This is the checked version of [`store`]: see the [`checked`] module.
+    /// This is the checked version of [`store_unchecked`]: see the [`checked`]
+    /// module.
     ///
-    /// [`store`]: Self::store
+    /// [`store_unchecked`]: Self::store_unchecked
     /// [`checked`]: crate::checked
     #[cfg(all(feature = "checked", feature = "std"))]
     fn store_checked(&self, path: impl AsRef<Path>) -> Result<()>
@@ -250,6 +253,51 @@ pub trait Serialize {
         let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
         let mut buf_writer = BufWriter::new(file);
         self.serialize_checked(&mut buf_writer)?;
+        Ok(())
+    }
+
+    /// Deprecated alias of [`serialize_unchecked`].
+    ///
+    /// # Safety
+    ///
+    /// See [`serialize_unchecked`].
+    ///
+    /// [`serialize_unchecked`]: Self::serialize_unchecked
+    #[deprecated(since = "0.13.3", note = "use serialize_unchecked instead")]
+    unsafe fn serialize(&self, backend: &mut impl WriteNoStd) -> Result<usize> {
+        let mut write_with_pos = WriterWithPos::new(backend);
+        unsafe { self.ser_on_field_write(&mut write_with_pos) }?;
+        Ok(write_with_pos.pos())
+    }
+
+    /// Deprecated alias of [`serialize_with_schema_unchecked`].
+    ///
+    /// # Safety
+    ///
+    /// See [`serialize_with_schema_unchecked`].
+    ///
+    /// [`serialize_with_schema_unchecked`]: Self::serialize_with_schema_unchecked
+    #[deprecated(since = "0.13.3", note = "use serialize_with_schema_unchecked instead")]
+    unsafe fn serialize_with_schema(&self, backend: &mut impl WriteNoStd) -> Result<Schema> {
+        let mut writer_with_pos = WriterWithPos::new(backend);
+        let mut schema_writer = SchemaWriter::new(&mut writer_with_pos);
+        unsafe { self.ser_on_field_write(&mut schema_writer) }?;
+        Ok(schema_writer.schema)
+    }
+
+    /// Deprecated alias of [`store_unchecked`].
+    ///
+    /// # Safety
+    ///
+    /// See [`store_unchecked`].
+    ///
+    /// [`store_unchecked`]: Self::store_unchecked
+    #[cfg(feature = "std")]
+    #[deprecated(since = "0.13.3", note = "use store_unchecked instead")]
+    unsafe fn store(&self, path: impl AsRef<Path>) -> Result<()> {
+        let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
+        let mut buf_writer = BufWriter::new(file);
+        unsafe { self.serialize_unchecked(&mut buf_writer)? };
         Ok(())
     }
 }

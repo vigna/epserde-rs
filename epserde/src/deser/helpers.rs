@@ -39,16 +39,23 @@ const fn checked_prealloc_len<T>(len: usize) -> usize {
     if len < max { len } else { max }
 }
 
+/// Returns whether `bytes`, whose length is a multiple of the size of `T`,
+/// contains valid values of the zero-copy type `T`, as established by
+/// [`CopyType::is_valid_bits`].
+#[inline(always)]
+pub(crate) fn all_valid_bits<T: CopyType>(bytes: &[u8]) -> bool {
+    let size = core::mem::size_of::<T>();
+    size == 0 || bytes.chunks_exact(size).all(T::is_valid_bits)
+}
+
 /// Checks that `bytes` contains valid values of the zero-copy type `T`.
 ///
 /// The length of `bytes` must be a multiple of the size of `T`. Nothing is
 /// inspected if every bit pattern is a valid value of `T` (see
-/// [`CopyType::ANY_BITS`]), so in that case the check takes constant
-/// time.
+/// [`CopyType::ANY_BITS`]), so in that case the check takes constant time.
 #[inline(always)]
 pub(crate) fn check_zero_bits<T: CopyType>(bytes: &[u8]) -> deser::Result<()> {
-    let size = core::mem::size_of::<T>();
-    if T::ANY_BITS || size == 0 || bytes.chunks_exact(size).all(T::is_valid_bits) {
+    if T::ANY_BITS || all_valid_bits::<T>(bytes) {
         Ok(())
     } else {
         Err(deser::Error::InvalidValue(core::any::type_name::<T>()))

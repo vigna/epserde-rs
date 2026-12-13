@@ -99,13 +99,15 @@ pub unsafe trait CopyType: Sized {
     /// Whether every bit pattern of [`size_of::<Self>()`] bytes is a valid
     /// value of this type.
     ///
-    /// This constant and [`is_valid_bits`] are used only for zero-copy types,
-    /// by checked deserialization, which validates with [`is_valid_bits`] the
+    /// This constant and [`is_valid_bits`] are meaningful only for zero-copy
+    /// types. Checked deserialization validates with [`is_valid_bits`] the
     /// zero-copy values it reads or references in place, unless this constant
-    /// is `true`. The [`Epserde`] derive macro and the implementations for
-    /// standard types define both items. The default values are correct only
-    /// for types accepting every bit pattern: implementations of the trait
-    /// `Checkable` for zero-copy types rely on these items being correct.
+    /// is `true`; the constant is also used by the constant `NO_BIT_SCAN` of
+    /// the trait `Checkable`. The default values are correct only for types
+    /// accepting every bit pattern, such as the primitive numeric types: the
+    /// standard types with invalid bit patterns and the [`Epserde`] derive
+    /// macro override them, and implementations of the trait `Checkable` for
+    /// zero-copy types rely on these items being correct.
     ///
     /// [`size_of::<Self>()`]: core::mem::size_of
     /// [`is_valid_bits`]: CopyType::is_valid_bits

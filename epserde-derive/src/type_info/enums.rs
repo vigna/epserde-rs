@@ -107,6 +107,77 @@ pub(crate) fn replace_self(
         .collect()
 }
 
+/// Generates a local fieldless enum named `mirror` with the representation and
+/// the discriminants of the tag of the zero-copy enum `name`.
+///
+/// The fieldless enum has the same discriminants of the original enum, as
+/// fields never affect discriminant values, and, by RFC 2195, it is laid out as
+/// the tag of the original enum, so its values are exactly the valid tags. It
+/// is used to hash the discriminant values and to validate tags.
+///
+/// The mirror needs the repr that fixes the discriminant values. A primitive
+/// integer repr sets both the discriminant type and its wrapping, so when one
+/// is present it alone is mirrored: pairing it with C (as the original
+/// data-carrying enum may, e.g. repr(C, u8)) is a conflicting-repr error on a
+/// fieldless enum, where C would independently pick the discriminant type.
+/// Otherwise C is mirrored, giving C-int-sized discriminants. align/packed
+/// govern layout, not discriminant values, and are dropped.
+///
+/// Each variant keeps its explicit discriminant expression, where present.
+/// Rust forbids enum discriminants from mentioning the enum's generic
+/// parameters, so the expressions are safe to copy into this non-generic
+/// mirror. Self, however, is permitted, and inside the mirror it would denote
+/// the mirror itself, so it is replaced with the enum's name; the substitution
+/// is exact because a discriminant mentioning Self compiles only for
+/// non-generic enums. A Self variant reference thus resolves to the same value,
+/// and a layout query such as size_of::<Self>() cannot occur at all: it is
+/// rejected upstream as a query cycle.
+pub(crate) fn gen_tag_mirror(
+    repr_hints: &[String],
+    name: &syn::Ident,
+    e: &syn::DataEnum,
+    mirror: &syn::Ident,
+) -> proc_macro2::TokenStream {
+    let repr = repr_hints
+        .iter()
+        .find(|hint| {
+            matches!(
+                hint.as_str(),
+                "u8" | "u16"
+                    | "u32"
+                    | "u64"
+                    | "u128"
+                    | "usize"
+                    | "i8"
+                    | "i16"
+                    | "i32"
+                    | "i64"
+                    | "i128"
+                    | "isize"
+            )
+        })
+        .map(String::as_str)
+        .unwrap_or("C");
+    let repr = syn::Ident::new(repr, proc_macro2::Span::call_site());
+    let variants = e.variants.iter().map(|variant| {
+        let ident = &variant.ident;
+        match &variant.discriminant {
+            Some((_, expr)) => {
+                let expr = replace_self(quote! { #expr }, name);
+                quote! { #ident = #expr }
+            }
+            None => quote! { #ident },
+        }
+    });
+    quote! {
+        #[repr(#repr)]
+        #[allow(dead_code, non_camel_case_types, clippy::enum_variant_names)]
+        enum #mirror {
+            #(#variants,)*
+        }
+    }
+}
+
 /// Extends the per-variant `TypeHash`, `AlignHash`, and `PadTo` fragments with
 /// the code for one field.
 ///
@@ -192,64 +263,11 @@ pub(crate) fn gen_enum_type_info_impl(
         "__ඞඞඞepserdeඞඞඞ_DiscrMirror",
         proc_macro2::Span::call_site(),
     );
-    // The mirror needs the repr that fixes the discriminant values. A primitive
-    // integer repr sets both the discriminant type and its wrapping, so when one
-    // is present it alone is mirrored: pairing it with C (as the original
-    // data-carrying enum may, e.g. repr(C, u8)) is a conflicting-repr error on a
-    // fieldless enum, where C would independently pick the discriminant type.
-    // Otherwise C is mirrored, giving C-int-sized discriminants. align/packed
-    // govern layout, not discriminant values, and are dropped.
-    let mirror_repr = ctx
-        .repr_attrs
-        .iter()
-        .find(|hint| {
-            matches!(
-                hint.as_str(),
-                "u8" | "u16"
-                    | "u32"
-                    | "u64"
-                    | "u128"
-                    | "usize"
-                    | "i8"
-                    | "i16"
-                    | "i32"
-                    | "i64"
-                    | "i128"
-                    | "isize"
-            )
-        })
-        .or_else(|| ctx.repr_attrs.iter().find(|hint| hint.as_str() == "C"))
-        .map(|hint| syn::Ident::new(hint, proc_macro2::Span::call_site()));
-    // One unit variant per original variant, keeping its explicit discriminant
-    // expression where present. Rust forbids enum discriminants from mentioning
-    // the enum's generic parameters, so the expressions are safe to copy into
-    // this non-generic mirror. Self, however, is permitted, and inside the
-    // mirror it would denote the mirror itself, so it is replaced with the
-    // enum's name; the substitution is exact because a discriminant mentioning
-    // Self compiles only for non-generic enums. A Self variant reference thus
-    // resolves to the same value, and a layout query such as size_of::<Self>()
-    // cannot occur at all: it is rejected upstream as a query cycle.
-    let mirror_variants = e.variants.iter().map(|variant| {
-        let ident = &variant.ident;
-        match &variant.discriminant {
-            Some((_, expr)) => {
-                let expr = replace_self(quote! { #expr }, ctx.name);
-                quote! { #ident = #expr }
-            }
-            None => quote! { #ident },
-        }
-    });
     // The mirror is a local item in the type_hash body; it is emitted only for
     // zero-copy enums, where a repr is guaranteed to be present.
-    let mirror_decl = ctx.is_zero_copy.then(|| {
-        quote! {
-            #[repr(#mirror_repr)]
-            #[allow(dead_code)]
-            enum #mirror_ident {
-                #(#mirror_variants,)*
-            }
-        }
-    });
+    let mirror_decl = ctx
+        .is_zero_copy
+        .then(|| gen_tag_mirror(&ctx.repr_attrs, ctx.name, e, &mirror_ident));
 
     // Process each variant
     for variant in &e.variants {

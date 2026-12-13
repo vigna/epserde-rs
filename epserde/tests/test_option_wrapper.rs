@@ -21,13 +21,13 @@ fn test_option_wrapper_some() -> anyhow::Result<()> {
         inner: Some(vec![1, 2, 3]),
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize(&mut cursor)? };
+    unsafe { original.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <OptionWrapper<Vec<u32>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <OptionWrapper<Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(original, full);
 
-    let eps = unsafe { <OptionWrapper<Vec<u32>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <OptionWrapper<Vec<u32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     match eps.inner {
         Some(inner) => {
             let slice: &[u32] = inner;
@@ -43,13 +43,13 @@ fn test_option_wrapper_some() -> anyhow::Result<()> {
 fn test_option_wrapper_none() -> anyhow::Result<()> {
     let original: OptionWrapper<Vec<u32>> = OptionWrapper { inner: None };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize(&mut cursor)? };
+    unsafe { original.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <OptionWrapper<Vec<u32>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <OptionWrapper<Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(original, full);
 
-    let eps = unsafe { <OptionWrapper<Vec<u32>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <OptionWrapper<Vec<u32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert!(eps.inner.is_none());
 
     Ok(())

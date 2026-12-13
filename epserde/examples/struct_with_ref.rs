@@ -82,8 +82,8 @@ impl DeserInner for S<'_> {
 // field type.
 unsafe impl Checkable for S<'_> {
     const NO_PADDING: () = <&[u8] as Checkable>::NO_PADDING;
-    const NO_BIT_SCAN: () = <&[u8] as Checkable>::NO_BIT_SCAN;
-    const NO_UTF8_SCAN: () = <&[u8] as Checkable>::NO_UTF8_SCAN;
+    const NO_BIT_SCAN: bool = <&[u8] as Checkable>::NO_BIT_SCAN;
+    const NO_UTF8_SCAN: bool = <&[u8] as Checkable>::NO_UTF8_SCAN;
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

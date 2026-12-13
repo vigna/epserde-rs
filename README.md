@@ -60,8 +60,8 @@ which use the same format:
   ε-copy deserialization of a vector of such data takes constant time; vectors
   of zero-copy values with a validity invariant, and strings, are checked in
   linear time. Types to be serialized must contain no padding, which is checked
-  at compile time. The standard types and the types deriving [`Epserde`] can be
-  used with the checked methods.
+  at compile time. The standard types can be used with the checked methods, and
+  so can the types deriving [`Epserde`] whose fields can.
 
 - The _unchecked_ methods are available for all types, but they are `unsafe`,
   as they perform no validation: they must be used only on data coming from a
@@ -115,9 +115,10 @@ These are the main limitations you should be aware of before choosing to use
   for a lifetime. If you need to store the deserialized instance in a field of a
   new structure you will need to couple permanently the instance with its
   serialization support, which is obtained by putting it in a [`MemCase`] using
-  the convenience methods [`Deserialize::load_mem`], [`Deserialize::read_mem`],
-  [`Deserialize::load_mmap`], [`Deserialize::read_mmap`], [`Deserialize::mmap`],
-  and their checked variants.
+  the convenience methods [`Deserialize::load_mem_unchecked`],
+  [`Deserialize::read_mem_unchecked`], [`Deserialize::load_mmap_unchecked`],
+  [`Deserialize::read_mmap_unchecked`], [`Deserialize::mmap_unchecked`], and
+  their checked variants.
 
 - You must write `impl` blocks that work both for `T` and for
   `DeserType<'_,T>`. For example, if you have a field of type `Vec<T>`, you will
@@ -126,11 +127,11 @@ These are the main limitations you should be aware of before choosing to use
 
 - Safe serialization through the [checked
   methods](#checked-and-unchecked-methods) requires types without padding, and
-  safe deserialization checks in linear time strings and zero-copy data with
-  invalid bit patterns (e.g., vectors of booleans). The unchecked methods,
-  available for all types, are `unsafe`, as they perform no validation and do
-  not clean padding: if you use them to serialize data and distribute it, you
-  must take care of these issues.
+  safe deserialization checks in linear time strings and sequences of
+  zero-copy values with invalid bit patterns (e.g., vectors of booleans). The
+  unchecked methods, available for all types, are `unsafe`, as they perform no
+  validation and do not clean padding: if you use them to serialize data and
+  distribute it, you must take care of these issues.
 
 - The serialized format is endianness-dependent.
 
@@ -679,10 +680,10 @@ let s = Shape {
 let mut file = std::env::temp_dir();
 file.push("serialized_unchecked");
 // SAFETY: Shape<Vec<bool>> has no padding
-unsafe { s.store(&file)? };
+unsafe { s.store_unchecked(&file)? };
 
 // SAFETY: the file comes from a correct serialization
-let t = unsafe { <Shape<Vec<bool>>>::load_full(&file)? };
+let t = unsafe { <Shape<Vec<bool>>>::load_full_unchecked(&file)? };
 assert_eq!(t, s);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
@@ -715,7 +716,7 @@ let v = vec![Padded { a: 0, b: 1 }, Padded { a: 2, b: 3 }];
 let mut file = std::env::temp_dir();
 file.push("serialized_padded");
 // SAFETY: the padding bytes of the file are never accessed
-unsafe { v.store(&file)? };
+unsafe { v.store_unchecked(&file)? };
 
 // No unsafe code, although the structure has padding
 let w = <Vec<Padded>>::load_full_checked(&file)?;
@@ -730,7 +731,9 @@ slices, and slices are not checked, and with `#[epserde(no_utf8_scan)]`, which
 asserts that the type contains no strings. If an assertion does not hold, the
 compiler will report an error at the definition of the type, pointing at the
 offending field, so a modification of the type (or of the types it contains)
-cannot introduce linear-time validation by mistake. The macros
+cannot introduce linear-time validation by mistake. On a zero-copy type,
+`#[epserde(no_bit_scan)]` asserts that the type accepts every bit pattern, so
+that the elements of a vector of the type are not checked. The macros
 [`assert_no_bit_scan!`] and [`assert_no_utf8_scan!`] make the same assertions
 on given types, such as instantiations of generic types:
 
@@ -1083,8 +1086,8 @@ impl<'a> DeserInner for S<'a> {
 // field type.
 unsafe impl Checkable for S<'_> {
     const NO_PADDING: () = <&[u8] as Checkable>::NO_PADDING;
-    const NO_BIT_SCAN: () = <&[u8] as Checkable>::NO_BIT_SCAN;
-    const NO_UTF8_SCAN: () = <&[u8] as Checkable>::NO_UTF8_SCAN;
+    const NO_BIT_SCAN: bool = <&[u8] as Checkable>::NO_BIT_SCAN;
+    const NO_UTF8_SCAN: bool = <&[u8] as Checkable>::NO_UTF8_SCAN;
 }
 
 let s = [0_u8, 1, 2, 3];
@@ -1222,7 +1225,7 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
 
 - `std` (default): support for the standard library; without it, the crate is
   `no_std` (but requires `alloc`), and the convenience methods based on files,
-  such as [`Deserialize::load_full`], are not available.
+  such as [`Deserialize::load_full_unchecked`], are not available.
 
 - `mmap` (default): support for memory-mapped files based on [mmap_rs]
   (implies `std`).
@@ -1533,20 +1536,20 @@ For example:
 There are now two types of deserialization, to which two different _deserialized
 types_ correspond:
 
-- [`deserialize_full`] performs _full-copy deserialization_, which recursively
-  full-copy deserializes the serialized data from a [`Read`] and builds an
-  instance of `D`. This is basically a standard deserialization, except that it
-  is usually much faster if you have large sequences of zero-copy types, as they
-  are deserialized in a single [`read_exact`].
+- [`deserialize_full_unchecked`] performs _full-copy deserialization_, which
+  recursively full-copy deserializes the serialized data from a [`Read`] and
+  builds an instance of `D`. This is basically a standard deserialization,
+  except that it is usually much faster if you have large sequences of zero-copy
+  types, as they are deserialized in a single [`read_exact`].
 
-- [`deserialize_eps`] performs _ε-copy deserialization_, which accesses the
-  serialized data as a byte slice, and builds an instance of `D::DeserType<'_>`
-  that refers to the data inside the byte slice. In this case, if the
-  deserializing type is zero-copy, [`deserialize_eps`] just returns a reference
-  to the data; if it is a sequence of zero-copy types (e.g., a vector), it returns
-  a reference to a slice; if it is a deep-copy type, it recursively ε-copy
-  deserializes the ε-copy fields and full-copy deserializes the full-copy
-  fields.
+- [`deserialize_eps_unchecked`] performs _ε-copy deserialization_, which
+  accesses the serialized data as a byte slice, and builds an instance of
+  `D::DeserType<'_>` that refers to the data inside the byte slice. In this
+  case, if the deserializing type is zero-copy, [`deserialize_eps_unchecked`]
+  just returns a reference to the data; if it is a sequence of zero-copy types
+  (e.g., a vector), it returns a reference to a slice; if it is a deep-copy
+  type, it recursively ε-copy deserializes the ε-copy fields and full-copy
+  deserializes the full-copy fields.
 
 For the standard types and for types deriving [`Epserde`], deserialization never
 changes the serialization type: the serialization type of `D::DeserType<'_>` is
@@ -1580,8 +1583,8 @@ the type attribute `#[epserde(full_copy(X))]`, or with the field attribute
 field is ε-copy, the deserialization type of `Vec<Z>` is `&[Z]` if `Z` is
 zero-copy, but `Unstable(&[Z])` cannot be expressed by changing the type
 parameters of `Unstable`; as a consequence, the result of the recursive
-[`deserialize_eps`] is `&[Z]`, but the derive-generated code tries to assign it
-to a field of type `Vec<X>`.
+[`deserialize_eps_unchecked`] is `&[Z]`, but the derive-generated code tries to
+assign it to a field of type `Vec<X>`.
 
 It is also worth noting that in ε-copy deserialization, once the recursion
 traverses a full-copy field the rest of the deserialization process for that
@@ -1602,7 +1605,8 @@ struct Eps<X>(Full<X>);
 In this case, `X` is ε-copy, so the deserialization type of `Eps(Full(X))` is
 `Eps(Full(X::DeserType<'_>))`, and the compiler complains that it expected
 `Full<<X as DeserInner>::DeserType<'_>>` (the return value of
-[`deserialize_eps`]), but found `Full<X>` (the type of the only field of `Eps`).
+[`deserialize_eps_unchecked`]), but found `Full<X>` (the type of the only field
+of `Eps`).
 
 ### Serialization and deserialization types
 
@@ -1715,16 +1719,19 @@ The absence of padding is verified at compile time when a checked serialization
 method is called (only by `cargo build`), or by the macro [`assert_checkable!`]
 (also by `cargo check`).
 
-The constants [`Checkable::NO_BIT_SCAN`] and [`Checkable::NO_UTF8_SCAN`], whose
-evaluation fails if checked deserialization of the type checks the elements of
-a sequence, or strings, respectively, are evaluated at compile time for the
-types of the fields of a type marked with `#[epserde(no_bit_scan)]` or
-`#[epserde(no_utf8_scan)]`, respectively (the error points at the offending
-field), and for the types passed to the macros [`assert_no_bit_scan!`] and
+The boolean constants [`Checkable::NO_BIT_SCAN`] and
+[`Checkable::NO_UTF8_SCAN`] are true if checked deserialization of the type
+does not check the elements of a sequence, or strings, respectively. They are
+asserted at compile time for the types of the fields of a type marked with
+`#[epserde(no_bit_scan)]` or `#[epserde(no_utf8_scan)]`, respectively (the
+error points at the offending field, also if its type is not [`Checkable`]),
+and for the types passed to the macros [`assert_no_bit_scan!`] and
 [`assert_no_utf8_scan!`]. In both cases the error is reported also by `cargo
 check`. For a type with type parameters, the attributes verify the types of the
-fields not involving the parameters: the macros can verify its
-instantiations.
+fields not involving the parameters: the macros can verify its instantiations.
+On a zero-copy type, `#[epserde(no_bit_scan)]` asserts instead that the types
+of its fields accept every bit pattern, so that the elements of a sequence of
+the type are not checked.
 
 ## Derived and hand-made implementations
 
@@ -1779,15 +1786,15 @@ European Union nor the Italian MUR can be held responsible for them.
 [`Serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html
 [`TypeInfo`]: https://docs.rs/epserde/latest/epserde/derive.TypeInfo.html
 [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
-[`Deserialize::load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full
-[`deserialize_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#tymethod.deserialize_full
-[`deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#tymethod.deserialize_eps
+[`Deserialize::load_full_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_unchecked
+[`deserialize_full_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_full_unchecked
+[`deserialize_eps_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_unchecked
 [`DeserType`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html
-[`Deserialize::load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem
-[`Deserialize::load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap
-[`Deserialize::read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem
-[`Deserialize::read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap
-[`Deserialize::mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap
+[`Deserialize::load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_unchecked
+[`Deserialize::load_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_unchecked
+[`Deserialize::read_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_unchecked
+[`Deserialize::read_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_unchecked
+[`Deserialize::mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_unchecked
 [a few prerequisites]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html
 [deserialization type]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html#associatedtype.DeserType
 [`DeserType<'_>`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html

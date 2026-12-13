@@ -56,8 +56,7 @@ macro_rules! impl_tuples {
             // deserialized), so the elements tile the tuple
             #[inline(always)]
             fn is_valid_bits(bytes: &[u8]) -> bool {
-                let size = ::core::mem::size_of::<T>();
-                size == 0 || bytes.chunks_exact(size).all(T::is_valid_bits)
+                crate::deser::helpers::all_valid_bits::<T>(bytes)
             }
         }
 

@@ -53,12 +53,14 @@ This distinction drives specialization throughout the crate via `SerHelper<Zero>
 ### Trait Hierarchy
 
 **Serialization** (`ser/`):
-- `Serialize` — user-facing (provides `serialize()`, `store()`)
+- `Serialize` — user-facing (provides `serialize_unchecked()`, `store_unchecked()`)
 - `SerInner` — derived/implemented (has `SerType` associated type for type normalization/erasure, `_ser_inner()`)
 
 **Deserialization** (`deser/`):
-- `Deserialize` — user-facing (provides `deserialize_full()`, `deserialize_eps()`, `load_full()`, `mmap()`)
+- `Deserialize` — user-facing (provides `deserialize_full_unchecked()`, `deserialize_eps_unchecked()`, `load_full_unchecked()`, `mmap_unchecked()`)
 - `DeserInner` — derived/implemented (has `DeserType<'a>` associated type for lifetime-dependent deserialized form, `_deser_full_inner()`, `_deser_eps_inner()`)
+
+Each user-facing method comes in an unsafe `*_unchecked` form and a safe `*_checked` form (see the `checked` feature). The unsuffixed names (`serialize()`, `deserialize_eps()`, `load_full()`, `mmap()`, ...) are deprecated aliases of the `*_unchecked` methods, which in turn have default implementations delegating to them (so `deserialize_full`/`deserialize_eps` stay the required methods implemented by the blanket impl, and adding the aliases is not semver-breaking); internal code must call the `*_unchecked` names. The plan for the next breaking release is to make the unsuffixed names the checked methods and deprecate the `*_checked` names.
 
 **Type identity** (`traits/`):
 - `TypeHash`, `AlignHash` — compute hashes for type/alignment validation during deserialization; `PadTo` — the power-of-two boundary serialized zero-copy data is padded to (size-based for primitives; distinct from `align_of`, which governs reference validity)
@@ -122,25 +124,29 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   `offset_of!`, and zero-copy enums, via a local field-less mirror of the tag
   with the same repr and discriminants, `Self` replaced by the enum name, and
   the `repr(C)` layout of each variant's fields after the union-aligned tag).
-  `Checkable` has three constants, evaluated only when referenced: `NO_PADDING`
-  (evaluated by the checked serialization methods and `assert_checkable!`;
-  padding bytes accept every value, so checked deserialization of padded types
-  is sound and must stay available: data serialized unsafely can be loaded
-  safely; for zero-copy enums, bytes after a variant shorter than the enum are
-  padding), `NO_BIT_SCAN` (fails if a vector, boxed slice, or slice has a
-  zero-copy element type with `ANY_BITS == false`; single values are
-  fine, as they are validated in time bounded by their size), and
-  `NO_UTF8_SCAN` (fails on strings). The attributes `#[epserde(no_bit_scan)]`
-  and `#[epserde(no_utf8_scan)]` (through `epserde::__checkable_assert!`, an
-  error without the feature) chain the fields' constants directly, with all
-  tokens (including the constant's name) spanned at the field type, so errors
-  point at the field; `assert_no_bit_scan!`/`assert_no_utf8_scan!` check given
-  types. rustc evaluates eagerly (even in `cargo check`) any constant of a
-  concrete type named in a compiled body, so automatic impls must chain fields
-  through the generic const fns `checked::__verify*::<F>()`, which defer
-  evaluation: types containing a padded zero-copy struct, a `Vec<bool>`, or a
-  string must compile when they are not used with the attributes or the
-  checked serialization methods
+  `Checkable` has three constants. `NO_PADDING: ()` is evaluated only by the
+  checked serialization methods and `assert_checkable!` (padding bytes accept
+  every value, so checked deserialization of padded types is sound and must
+  stay available: data serialized unsafely can be loaded safely; for zero-copy
+  enums, bytes after a variant shorter than the enum are padding). rustc
+  evaluates eagerly (even in `cargo check`) any constant of a concrete type
+  named in a compiled body, so derived impls chain the fields' `NO_PADDING`
+  through the generic const fn `checked::__verify::<F>()`, which defers
+  evaluation: types containing a padded zero-copy struct must compile when
+  they are not used with the checked serialization methods. `NO_BIT_SCAN: bool`
+  (false if a vector, boxed slice, or slice has a zero-copy element type with
+  `ANY_BITS == false`; single values are fine, as they are validated in time
+  bounded by their size) and `NO_UTF8_SCAN: bool` (false on strings) are plain
+  conjunctions of the fields' constants, so they can be chained directly. The
+  attributes `#[epserde(no_bit_scan)]` and `#[epserde(no_utf8_scan)]` (through
+  `epserde::__checkable_assert!`, an error without the feature) emit, for each
+  field type not mentioning type/const parameters or `Self`, a free
+  `const _: () = assert!(<F as Checkable>::NO_..., msg)` spanned at the field
+  type (a non-Checkable field type is an E0277 at the field). On zero-copy
+  types `no_bit_scan` asserts the fields' `ANY_BITS` (so sequences of the
+  type are not scanned); it is rejected on zero-copy enums, and `no_utf8_scan`
+  is rejected on zero-copy types. `assert_no_bit_scan!`/`assert_no_utf8_scan!`
+  assert the constants of given types.
 
 Every feature must compile in isolation with `--no-default-features`.
 

@@ -4,6 +4,10 @@
 
 ### New
 
+- The unsafe methods of `Serialize` and `Deserialize` have new names ending
+  with `_unchecked` (e.g., `deserialize_eps_unchecked`), symmetrically to the
+  safe methods ending with `_checked`; the names without suffix are deprecated.
+
 - A new `checked` feature provides safe serialization and deserialization
   through new methods of `Serialize` and `Deserialize` whose names end with
   `_checked`, available for types implementing the marker trait `Checkable`,

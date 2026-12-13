@@ -1,0 +1,5 @@
+error: The tags of zero-copy enum Kind have invalid bit patterns, so checked deserialization validates in linear time the elements of a sequence of Kind: #[epserde(no_bit_scan)] cannot hold
+ --> tests/fail/checked_no_bit_scan_zero_copy_enum.rs:7:6
+  |
+7 | enum Kind {
+  |      ^^^^

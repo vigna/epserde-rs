@@ -21,13 +21,13 @@ fn test_box_wrapper() -> anyhow::Result<()> {
         inner: Box::new(vec![1, 2, 3]),
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize(&mut cursor)? };
+    unsafe { original.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <BoxWrapper<Vec<u32>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <BoxWrapper<Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(original, full);
 
-    let eps = unsafe { <BoxWrapper<Vec<u32>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <BoxWrapper<Vec<u32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     let inner_slice: &[u32] = *eps.inner;
     assert_eq!(inner_slice, [1u32, 2, 3].as_slice());
 

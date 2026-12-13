@@ -70,8 +70,14 @@ mod utils;
 /// their zero-copy element types accept every bit pattern; the attribute
 /// `#[epserde(no_utf8_scan)]` asserts that the type contains no strings, which
 /// are validated as UTF-8 in linear time. If an assertion does not hold for
-/// the type of a field not involving type or const parameters, the compiler
-/// reports an error at the definition of the type, pointing at the field.
+/// the type of a field not involving type or const parameters, or if the type
+/// of the field does not implement `Checkable`, the compiler reports an error
+/// at the definition of the type, pointing at the field. On a zero-copy type,
+/// `#[epserde(no_bit_scan)]` asserts instead that the types of the fields
+/// accept every bit pattern, so that the elements of a sequence of the type are
+/// not validated (zero-copy enums cannot satisfy it, as their tags have
+/// invalid bit patterns); `#[epserde(no_utf8_scan)]` cannot be used on
+/// zero-copy types.
 ///
 /// # The `force_full_copy` field attribute
 ///

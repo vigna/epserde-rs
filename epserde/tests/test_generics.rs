@@ -21,17 +21,17 @@ fn test_inner_param_full() -> anyhow::Result<()> {
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { person.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { person.serialize_unchecked(&mut cursor)? };
 
     // Do a full-copy deserialization
     cursor.set_position(0);
-    let full = unsafe { <Data<Vec<usize>, 2>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Data<Vec<usize>, 2>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, person);
 
     println!();
 
     // Do an ε-copy deserialization
-    let eps = unsafe { <Data<Vec<usize>, 2>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <Data<Vec<usize>, 2>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps.a, person.a);
     assert_eq!(eps.b, person.b);
     Ok(())
@@ -57,15 +57,15 @@ fn test_inner_param_eps() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { data.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { data.serialize_unchecked(&mut cursor)? };
 
     // Do a full-copy deserialization
     cursor.set_position(0);
-    let full = unsafe { <Data2<usize, Vec<usize>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Data2<usize, Vec<usize>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, data);
     // Do an ε-copy deserialization
 
-    let eps = unsafe { <Data2<usize, Vec<usize>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <Data2<usize, Vec<usize>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps.a, data.a);
     Ok(())
 }
@@ -82,24 +82,24 @@ fn test_consts() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { data.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { data.serialize_unchecked(&mut cursor)? };
     cursor.set_position(0);
 
     // with a different const the deserialization should fail
-    let eps = unsafe { <Data3<12>>::deserialize_full(&mut cursor) };
+    let eps = unsafe { <Data3<12>>::deserialize_full_unchecked(&mut cursor) };
     assert!(eps.is_err());
 
     // Do a full-copy deserialization
     cursor.set_position(0);
-    let full = unsafe { <Data3<11>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Data3<11>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, data);
 
     // Do an ε-copy deserialization
-    let eps = unsafe { <Data3<11>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <Data3<11>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps, &data);
 
     // with a different const the deserialization should fail
-    let eps = unsafe { <Data3<12>>::deserialize_eps(cursor.as_bytes()) };
+    let eps = unsafe { <Data3<12>>::deserialize_eps_unchecked(cursor.as_bytes()) };
     assert!(eps.is_err());
     Ok(())
 }
@@ -194,17 +194,19 @@ fn test_relaxed_bound_param() -> anyhow::Result<()> {
     };
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let _bytes_written = unsafe { val.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { val.serialize_unchecked(&mut cursor)? };
 
     // Full-copy deserialization
     cursor.set_position(0);
-    let full =
-        unsafe { <UsesMaybeUnsizedHolder<usize, Vec<usize>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe {
+        <UsesMaybeUnsizedHolder<usize, Vec<usize>>>::deserialize_full_unchecked(&mut cursor)?
+    };
     assert_eq!(full, val);
 
     // ε-copy deserialization
-    let eps =
-        unsafe { <UsesMaybeUnsizedHolder<usize, Vec<usize>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe {
+        <UsesMaybeUnsizedHolder<usize, Vec<usize>>>::deserialize_eps_unchecked(cursor.as_bytes())?
+    };
     assert_eq!(eps.h.a, val.h.a);
     Ok(())
 }
@@ -230,15 +232,18 @@ fn test_phantom_param() -> anyhow::Result<()> {
     };
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let _bytes_written = unsafe { val.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { val.serialize_unchecked(&mut cursor)? };
 
     // Full-copy deserialization
     cursor.set_position(0);
-    let full = unsafe { <PhantomParamOuter<str, Vec<usize>>>::deserialize_full(&mut cursor)? };
+    let full =
+        unsafe { <PhantomParamOuter<str, Vec<usize>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, val);
 
     // ε-copy deserialization
-    let eps = unsafe { <PhantomParamOuter<str, Vec<usize>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe {
+        <PhantomParamOuter<str, Vec<usize>>>::deserialize_eps_unchecked(cursor.as_bytes())?
+    };
     assert_eq!(eps.h.a, val.h.a);
     Ok(())
 }
@@ -262,15 +267,16 @@ fn test_forwarded_const_param() -> anyhow::Result<()> {
     };
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let _bytes_written = unsafe { val.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { val.serialize_unchecked(&mut cursor)? };
 
     // Full-copy deserialization
     cursor.set_position(0);
-    let full = unsafe { <ConstParamOuter<Vec<usize>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <ConstParamOuter<Vec<usize>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, val);
 
     // ε-copy deserialization
-    let eps = unsafe { <ConstParamOuter<Vec<usize>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps =
+        unsafe { <ConstParamOuter<Vec<usize>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps.inner.a, val.inner.a);
     Ok(())
 }
@@ -283,15 +289,15 @@ fn test_bound_attr() -> anyhow::Result<()> {
     };
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let _bytes_written = unsafe { val.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { val.serialize_unchecked(&mut cursor)? };
 
     // Full-copy deserialization
     cursor.set_position(0);
-    let full = unsafe { <WithAssocType<Vec<usize>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <WithAssocType<Vec<usize>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, val);
 
     // ε-copy deserialization
-    let eps = unsafe { <WithAssocType<Vec<usize>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <WithAssocType<Vec<usize>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps.data, val.data);
     assert_eq!(eps.word, val.word);
     Ok(())

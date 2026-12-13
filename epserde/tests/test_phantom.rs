@@ -21,17 +21,17 @@ fn test_phantom() -> anyhow::Result<()> {
     let obj = PhantomData::<usize>;
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { obj.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { obj.serialize_unchecked(&mut cursor)? };
 
     // Do a full-copy deserialization
     cursor.set_position(0);
-    let full = unsafe { <PhantomData<usize>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <PhantomData<usize>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, obj);
 
     println!();
 
     // Do an ε-copy deserialization
-    let eps = unsafe { <PhantomData<usize>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <PhantomData<usize>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps, obj);
     Ok(())
 }
@@ -55,18 +55,19 @@ fn test_not_serializable_in_phantom() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { obj.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { obj.serialize_unchecked(&mut cursor)? };
 
     // Do a full-copy deserialization
     cursor.set_position(0);
-    let full = unsafe { <DataFull<NotSerializableType>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <DataFull<NotSerializableType>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, obj);
 
     println!();
 
     // Do an ε-copy deserialization
     cursor.set_position(0);
-    let eps = unsafe { <DataFull<NotSerializableType>>::deserialize_eps(cursor.as_bytes())? };
+    let eps =
+        unsafe { <DataFull<NotSerializableType>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps.a, obj.a);
     Ok(())
 }
@@ -93,18 +94,18 @@ fn test_phantom_zero_copy() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { obj.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { obj.serialize_unchecked(&mut cursor)? };
 
     // Do a full-copy deserialization
     cursor.set_position(0);
-    let zero = unsafe { <DataZero<ZeroCopyType>>::deserialize_full(&mut cursor)? };
+    let zero = unsafe { <DataZero<ZeroCopyType>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(zero, obj);
 
     println!();
 
     // Do an ε-copy deserialization
     cursor.set_position(0);
-    let eps = unsafe { <DataZero<ZeroCopyType>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <DataZero<ZeroCopyType>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps.a, obj.a);
     Ok(())
 }
@@ -126,18 +127,18 @@ fn test_only_phantom() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { obj.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { obj.serialize_unchecked(&mut cursor)? };
 
     // Do a full-copy deserialization
     cursor.set_position(0);
-    let zero = unsafe { <OnlyPhantom<ZeroCopyType>>::deserialize_full(&mut cursor)? };
+    let zero = unsafe { <OnlyPhantom<ZeroCopyType>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(zero, obj);
 
     println!();
 
     // Do an ε-copy deserialization
     cursor.set_position(0);
-    let eps = unsafe { <OnlyPhantom<ZeroCopyType>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <OnlyPhantom<ZeroCopyType>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps.a, obj.a);
 
     // Zero copy needs a zero-copy type, even if inside a PhantomData
@@ -145,18 +146,20 @@ fn test_only_phantom() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { vec.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { vec.serialize_unchecked(&mut cursor)? };
 
     // Do a full-copy deserialization
     cursor.set_position(0);
-    let zero = unsafe { <Vec<OnlyPhantom<ZeroCopyType>>>::deserialize_full(&mut cursor)? };
+    let zero =
+        unsafe { <Vec<OnlyPhantom<ZeroCopyType>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(zero, vec);
 
     println!();
 
     // Do an ε-copy deserialization
     cursor.set_position(0);
-    let eps = unsafe { <Vec<OnlyPhantom<ZeroCopyType>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps =
+        unsafe { <Vec<OnlyPhantom<ZeroCopyType>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps, vec);
     Ok(())
 }
@@ -178,16 +181,19 @@ fn test_deser_phantom_deep_copy() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { obj.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { obj.serialize_unchecked(&mut cursor)? };
 
     // Do a full-copy deserialization
     cursor.set_position(0);
-    let full = unsafe { <DataWithPhantomDeserData<Vec<i32>>>::deserialize_full(&mut cursor)? };
+    let full =
+        unsafe { <DataWithPhantomDeserData<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, obj);
 
     // Do an ε-copy deserialization
     cursor.set_position(0);
-    let eps = unsafe { <DataWithPhantomDeserData<Vec<i32>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe {
+        <DataWithPhantomDeserData<Vec<i32>>>::deserialize_eps_unchecked(cursor.as_bytes())?
+    };
 
     // The data field should be transformed from Vec<i32> to &[i32]
     assert_eq!(eps.data, obj.data.as_slice());
@@ -217,17 +223,20 @@ fn test_deser_phantom_zero_copy() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { obj.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { obj.serialize_unchecked(&mut cursor)? };
 
     // Do a full-copy deserialization
     cursor.set_position(0);
-    let full = unsafe { <DataZeroWithPhantomDeserData<[i32; 4]>>::deserialize_full(&mut cursor)? };
+    let full = unsafe {
+        <DataZeroWithPhantomDeserData<[i32; 4]>>::deserialize_full_unchecked(&mut cursor)?
+    };
     assert_eq!(full, obj);
 
     // Do an ε-copy deserialization
     cursor.set_position(0);
-    let eps =
-        unsafe { <DataZeroWithPhantomDeserData<[i32; 4]>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe {
+        <DataZeroWithPhantomDeserData<[i32; 4]>>::deserialize_eps_unchecked(cursor.as_bytes())?
+    };
 
     // The data field should be transformed from Vec<i32> to &[i32]
     assert_eq!(eps.data, obj.data.as_slice());
@@ -286,13 +295,14 @@ fn test_phantom_data_substitution() -> anyhow::Result<()> {
     };
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { obj.serialize(&mut cursor)? };
+    unsafe { obj.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <DataWithPhantomData<Vec<i32>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <DataWithPhantomData<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, obj);
 
-    let eps = unsafe { <DataWithPhantomData<Vec<i32>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps =
+        unsafe { <DataWithPhantomData<Vec<i32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     // The data field comes back as &[i32] (Vec<i32>::DeserType<'_>).
     assert_eq!(eps.data, obj.data.as_slice());
     // The phantom field has type PhantomData<&[i32]>. The annotation
@@ -322,13 +332,15 @@ fn test_only_phantom_deser_data() -> anyhow::Result<()> {
     };
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { obj.serialize(&mut cursor)? };
+    unsafe { obj.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <OnlyPhantomDeserData<Vec<i32>>>::deserialize_full(&mut cursor)? };
+    let full =
+        unsafe { <OnlyPhantomDeserData<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, obj);
 
-    let eps = unsafe { <OnlyPhantomDeserData<Vec<i32>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps =
+        unsafe { <OnlyPhantomDeserData<Vec<i32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps.other, obj.other);
     // The phantom slot must be PhantomDeserData<&[i32]> after T is
     // substituted into <Vec<i32> as DeserInner>::DeserType<'_>.
@@ -352,11 +364,11 @@ fn test_leading_separator_phantom_data() -> anyhow::Result<()> {
         marker: PhantomData,
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { obj.serialize(&mut cursor)? };
+    unsafe { obj.serialize_unchecked(&mut cursor)? };
     cursor.set_position(0);
-    let full = unsafe { <Data<Vec<i32>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Data<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, obj);
-    let eps = unsafe { <Data<Vec<i32>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <Data<Vec<i32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps.data, vec![&[1_i32][..], &[2, 3][..]]);
     Ok(())
 }
@@ -396,13 +408,14 @@ fn test_fn_ptr_phantom() -> anyhow::Result<()> {
     };
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { obj.serialize(&mut cursor)? };
+    unsafe { obj.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <FnPtrMarker<str, Vec<usize>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <FnPtrMarker<str, Vec<usize>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, obj);
 
-    let eps = unsafe { <FnPtrMarker<str, Vec<usize>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps =
+        unsafe { <FnPtrMarker<str, Vec<usize>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps.a, obj.a.as_slice());
 
     // Rc<u8> is neither Send nor Sync, but the structure is

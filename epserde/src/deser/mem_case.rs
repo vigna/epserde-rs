@@ -9,7 +9,7 @@
 //!
 //! Please refer to the documentation of [`MemCase`] for details.
 //!
-//! [ε-copy deserialized]: crate::deser::Deserialize::deserialize_eps
+//! [ε-copy deserialized]: crate::deser::Deserialize::deserialize_eps_unchecked
 
 use crate::{DeserInner, deser::DeserType, ser::SerInner};
 use aliasable::boxed::AliasableBox;
@@ -18,11 +18,12 @@ use core::fmt;
 use maybe_dangling::MaybeDangling;
 
 bitflags! {
-    /// Flags for [`mmap`], [`load_mmap`], and [`read_mmap`].
+    /// Flags for [`mmap_unchecked`], [`load_mmap_unchecked`], and
+    /// [`read_mmap_unchecked`].
     ///
-    /// [`mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap
-    /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap
-    /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap
+    /// [`mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_unchecked
+    /// [`load_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_unchecked
+    /// [`read_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_unchecked
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct Flags: u32 {
         /// Suggest to map a region using transparent huge pages. This flag
@@ -92,7 +93,7 @@ pub enum MemBackend {
     /// [`MemCase::encase`].
     None,
     /// The backend is heap-allocated in a memory region aligned to 64 bytes.
-    /// This variant is returned by [`load_mem`].
+    /// This variant is returned by [`load_mem_unchecked`].
     ///
     /// The allocation is held in an [`AliasableBox`] rather than a plain `Box`
     /// because a [`MemCase`] also stores references pointing inside this region:
@@ -100,13 +101,13 @@ pub enum MemBackend {
     /// those aliasing references under the stricter aliasing models checked by
     /// Miri.
     ///
-    /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem
+    /// [`load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_unchecked
     Memory(AliasableBox<[MemoryAlignment]>),
     /// The backend is the result to a call to `mmap()`. This variant is
-    /// returned by [`load_mmap`] and [`mmap`].
+    /// returned by [`load_mmap_unchecked`] and [`mmap_unchecked`].
     ///
-    /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap
-    /// [`mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap
+    /// [`load_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_unchecked
+    /// [`mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_unchecked
     #[cfg(feature = "mmap")]
     Mmap(mmap_rs::Mmap),
 }

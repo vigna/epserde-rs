@@ -18,7 +18,7 @@ use epserde::prelude::*;
 /// Serializes the given value and returns the raw byte stream.
 fn serialized_bytes<T: Serialize>(value: &T) -> anyhow::Result<Vec<u8>> {
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { value.serialize(&mut cursor)? };
+    unsafe { value.serialize_unchecked(&mut cursor)? };
     Ok(cursor.as_bytes().to_vec())
 }
 
@@ -29,13 +29,13 @@ fn test_align_hash_mismatch() -> anyhow::Result<()> {
     bytes[45] ^= 0xff;
 
     let mut cursor = <AlignedCursor>::from_slice(&bytes);
-    let err = match unsafe { <Vec<i64>>::deserialize_full(&mut cursor) } {
+    let err = match unsafe { <Vec<i64>>::deserialize_full_unchecked(&mut cursor) } {
         Ok(_) => anyhow::bail!("deserialization should have failed"),
         Err(err) => err,
     };
     assert!(matches!(err, deser::Error::AlignHashMismatch { .. }));
 
-    let err = match unsafe { <Vec<i64>>::deserialize_eps(cursor.as_bytes()) } {
+    let err = match unsafe { <Vec<i64>>::deserialize_eps_unchecked(cursor.as_bytes()) } {
         Ok(_) => anyhow::bail!("deserialization should have failed"),
         Err(err) => err,
     };
@@ -51,7 +51,7 @@ fn test_usize_size_mismatch() -> anyhow::Result<()> {
     bytes[12] = 3;
 
     let mut cursor = <AlignedCursor>::from_slice(&bytes);
-    let err = match unsafe { <Vec<i64>>::deserialize_full(&mut cursor) } {
+    let err = match unsafe { <Vec<i64>>::deserialize_full_unchecked(&mut cursor) } {
         Ok(_) => anyhow::bail!("deserialization should have failed"),
         Err(err) => err,
     };
@@ -60,7 +60,7 @@ fn test_usize_size_mismatch() -> anyhow::Result<()> {
         err => anyhow::bail!("wrong error type: {:?}", err),
     }
 
-    let err = match unsafe { <Vec<i64>>::deserialize_eps(cursor.as_bytes()) } {
+    let err = match unsafe { <Vec<i64>>::deserialize_eps_unchecked(cursor.as_bytes()) } {
         Ok(_) => anyhow::bail!("deserialization should have failed"),
         Err(err) => err,
     };
@@ -80,7 +80,7 @@ fn test_invalid_tag() -> anyhow::Result<()> {
     bytes[last] = 7;
 
     let mut cursor = <AlignedCursor>::from_slice(&bytes);
-    let err = match unsafe { <Option<u8>>::deserialize_full(&mut cursor) } {
+    let err = match unsafe { <Option<u8>>::deserialize_full_unchecked(&mut cursor) } {
         Ok(_) => anyhow::bail!("deserialization should have failed"),
         Err(err) => err,
     };
@@ -89,7 +89,7 @@ fn test_invalid_tag() -> anyhow::Result<()> {
         err => anyhow::bail!("wrong error type: {:?}", err),
     }
 
-    let err = match unsafe { <Option<u8>>::deserialize_eps(cursor.as_bytes()) } {
+    let err = match unsafe { <Option<u8>>::deserialize_eps_unchecked(cursor.as_bytes()) } {
         Ok(_) => anyhow::bail!("deserialization should have failed"),
         Err(err) => err,
     };
@@ -109,7 +109,7 @@ fn test_alignment_error() -> anyhow::Result<()> {
     padded.extend_from_slice(&bytes);
     let cursor = <AlignedCursor>::from_slice(&padded);
 
-    let err = match unsafe { <Vec<i64>>::deserialize_eps(&cursor.as_bytes()[1..]) } {
+    let err = match unsafe { <Vec<i64>>::deserialize_eps_unchecked(&cursor.as_bytes()[1..]) } {
         Ok(_) => anyhow::bail!("deserialization should have failed"),
         Err(err) => err,
     };
@@ -120,7 +120,7 @@ fn test_alignment_error() -> anyhow::Result<()> {
 #[cfg(feature = "std")]
 #[test]
 fn test_file_open_error() -> anyhow::Result<()> {
-    let result = unsafe { <Vec<i64>>::load_full("/nonexistent/epserde-test") };
+    let result = unsafe { <Vec<i64>>::load_full_unchecked("/nonexistent/epserde-test") };
     let err = match result {
         Ok(_) => anyhow::bail!("loading a nonexistent file should have failed"),
         Err(err) => err,
@@ -138,7 +138,7 @@ fn test_ser_file_open_error() -> anyhow::Result<()> {
     use std::error::Error;
 
     let v = vec![1_i64];
-    let err = match unsafe { v.store("/nonexistent/epserde-ser-test") } {
+    let err = match unsafe { v.store_unchecked("/nonexistent/epserde-ser-test") } {
         Ok(_) => anyhow::bail!("storing to a nonexistent directory should have failed"),
         Err(err) => err,
     };

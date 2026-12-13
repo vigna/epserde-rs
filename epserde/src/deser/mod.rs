@@ -8,10 +8,11 @@
 //! Deserialization traits and types
 //!
 //! [`Deserialize`] is the main deserialization trait, providing methods
-//! [`Deserialize::deserialize_eps`] and [`Deserialize::deserialize_full`] which
-//! implement ε-copy and full-copy deserialization, respectively. The
-//! implementation of this trait is based on [`DeserInner`], which is
-//! automatically derived with `#[derive(Epserde)]`.
+//! [`Deserialize::deserialize_eps_unchecked`] and
+//! [`Deserialize::deserialize_full_unchecked`] which implement ε-copy and
+//! full-copy deserialization, respectively. The implementation of this trait is
+//! based on [`DeserInner`], which is automatically derived with
+//! `#[derive(Epserde)]`.
 
 use crate::ser::SerInner;
 use crate::traits::*;
@@ -69,8 +70,8 @@ impl core::fmt::Display for Hash256 {
 #[non_exhaustive]
 /// Errors that can happen during deserialization.
 pub enum Error {
-    /// A convenience method (e.g., [`Deserialize::load_full`]) could not open
-    /// the provided file or read its metadata.
+    /// A convenience method (e.g., [`Deserialize::load_full_unchecked`]) could
+    /// not open the provided file or read its metadata.
     #[cfg(feature = "std")]
     #[error("Error opening or inspecting file during ε-serde deserialization: {0}")]
     FileOpenError(#[source] std::io::Error),
@@ -305,7 +306,7 @@ impl<S: DeserInner> Drop for BackendGuard<S> {
 /// If `zeroed` is true, the memory is zeroed before being passed to
 /// [`ReadNoStd::read_exact`].
 ///
-/// See [`Deserialize::read_mem`].
+/// See [`Deserialize::read_mem_unchecked`].
 ///
 /// # Safety
 ///
@@ -399,7 +400,7 @@ pub(crate) unsafe fn read_mem_with<S: DeserInner>(
 /// a data structure from it using `deser`, returning a [`MemCase`] containing
 /// the data structure and the memory.
 ///
-/// See [`Deserialize::read_mmap`].
+/// See [`Deserialize::read_mmap_unchecked`].
 ///
 /// # Safety
 ///
@@ -454,7 +455,7 @@ pub(crate) unsafe fn read_mmap_with<S: DeserInner>(
 /// `deser`, returning a [`MemCase`] containing the data structure and the
 /// memory mapping.
 ///
-/// See [`Deserialize::mmap`].
+/// See [`Deserialize::mmap_unchecked`].
 ///
 /// # Safety
 ///
@@ -512,8 +513,8 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 ///
 /// It provides several convenience methods to load or map into memory
 /// structures that have been previously serialized. See, for example,
-/// [`Deserialize::load_full`], [`Deserialize::load_mem`], and
-/// [`Deserialize::mmap`].
+/// [`Deserialize::load_full_unchecked`], [`Deserialize::load_mem_unchecked`],
+/// and [`Deserialize::mmap_unchecked`].
 ///
 /// # Alignment
 ///
@@ -525,11 +526,12 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// [`PadTo::pad_to`], and thus of its [`align_of`]. Insufficient alignment is
 /// detected and reported as [`Error::AlignmentError`].
 ///
-/// The memory of [`Deserialize::read_mem`] and [`Deserialize::load_mem`] is
-/// aligned to [`MemoryAlignment`] (64 bytes); memory-mapped regions
-/// ([`Deserialize::read_mmap`], [`Deserialize::load_mmap`], and
-/// [`Deserialize::mmap`]) are aligned to the page size; an [`AlignedCursor`]
-/// is aligned to its block type (16 bytes by default).
+/// The memory of [`Deserialize::read_mem_unchecked`] and
+/// [`Deserialize::load_mem_unchecked`] is aligned to [`MemoryAlignment`] (64
+/// bytes); memory-mapped regions ([`Deserialize::read_mmap_unchecked`],
+/// [`Deserialize::load_mmap_unchecked`], and [`Deserialize::mmap_unchecked`])
+/// are aligned to the page size; an [`AlignedCursor`] is aligned to its block
+/// type (16 bytes by default).
 ///
 /// Full-copy deserialization from a reader has no alignment requirement.
 ///
@@ -581,16 +583,16 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// [`NonZeroUsize`]: core::num::NonZeroUsize
 /// [`align_of`]: core::mem::align_of
 /// [`AlignedCursor`]: crate::utils::AlignedCursor
-/// [`Deserialize::read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap
-/// [`Deserialize::load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap
+/// [`Deserialize::read_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_unchecked
+/// [`Deserialize::load_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_unchecked
 /// [`read_exact`]: ReadNoStd::read_exact
 /// [`Read::read`]: https://doc.rust-lang.org/std/io/trait.Read.html#tymethod.read
 /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [`mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
-/// [`Deserialize::load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full
-/// [`Deserialize::load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem
-/// [`Deserialize::mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap
+/// [`Deserialize::load_full_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_unchecked
+/// [`Deserialize::load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_unchecked
+/// [`Deserialize::mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_unchecked
 pub trait Deserialize: DeserInner {
     /// Fully deserializes a structure of this type from the given backend.
     ///
@@ -599,7 +601,12 @@ pub trait Deserialize: DeserInner {
     /// See the [trait documentation].
     ///
     /// [trait documentation]: Deserialize
-    unsafe fn deserialize_full(backend: &mut impl ReadNoStd) -> Result<Self>;
+    #[allow(deprecated)]
+    unsafe fn deserialize_full_unchecked(backend: &mut impl ReadNoStd) -> Result<Self> {
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { Self::deserialize_full(backend) }
+    }
+
     /// ε-copy deserializes a structure of this type from the given backend.
     ///
     /// The backend must be suitably aligned: see the [alignment section] of
@@ -611,7 +618,11 @@ pub trait Deserialize: DeserInner {
     ///
     /// [alignment section]: Deserialize#alignment
     /// [trait documentation]: Deserialize
-    unsafe fn deserialize_eps(backend: &'_ [u8]) -> Result<Self::DeserType<'_>>;
+    #[allow(deprecated)]
+    unsafe fn deserialize_eps_unchecked(backend: &'_ [u8]) -> Result<Self::DeserType<'_>> {
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { Self::deserialize_eps(backend) }
+    }
 
     /// Convenience method to fully deserialize from a file.
     ///
@@ -621,10 +632,10 @@ pub trait Deserialize: DeserInner {
     ///
     /// [trait documentation]: Deserialize
     #[cfg(feature = "std")]
-    unsafe fn load_full(path: impl AsRef<Path>) -> anyhow::Result<Self> {
-        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
-        let mut buf_reader = BufReader::new(file);
-        unsafe { Self::deserialize_full(&mut buf_reader).map_err(|e| e.into()) }
+    #[allow(deprecated)]
+    unsafe fn load_full_unchecked(path: impl AsRef<Path>) -> anyhow::Result<Self> {
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { Self::load_full(path) }
     }
 
     /// Reads data from a reader into heap-allocated memory and ε-copy
@@ -635,7 +646,7 @@ pub trait Deserialize: DeserInner {
     /// The allocated memory will have [`MemoryAlignment`] as alignment: types
     /// with a higher alignment requirement will cause an [alignment error].
     ///
-    /// For a version using a file path, see [`load_mem`].
+    /// For a version using a file path, see [`load_mem_unchecked`].
     ///
     /// # Examples
     ///
@@ -643,10 +654,10 @@ pub trait Deserialize: DeserInner {
     /// use epserde::prelude::*;
     /// let data = vec![1, 2, 3, 4, 5];
     /// let mut buffer = Vec::new();
-    /// unsafe { data.serialize(&mut buffer)? };
+    /// unsafe { data.serialize_unchecked(&mut buffer)? };
     ///
     /// let cursor = <AlignedCursor>::from_slice(&buffer);
-    /// let mem_case = unsafe { <Vec<i32>>::read_mem(cursor, buffer.len())? };
+    /// let mem_case = unsafe { <Vec<i32>>::read_mem_unchecked(cursor, buffer.len())? };
     /// assert_eq!(data, **mem_case.uncase());
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -656,11 +667,15 @@ pub trait Deserialize: DeserInner {
     /// See the [trait documentation].
     ///
     /// [alignment error]: Error::AlignmentError
-    /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem
+    /// [`load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_unchecked
     /// [trait documentation]: Deserialize
-    unsafe fn read_mem(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
-        // SAFETY: the caller guarantees the Deserialize contract
-        unsafe { read_mem_with(read, size, false, |mem| Self::deserialize_eps(mem)) }
+    #[allow(deprecated)]
+    unsafe fn read_mem_unchecked(
+        read: impl ReadNoStd,
+        size: usize,
+    ) -> anyhow::Result<MemCase<Self>> {
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { Self::read_mem(read, size) }
     }
 
     /// Loads a file into heap-allocated memory and ε-copy deserializes a data
@@ -670,29 +685,21 @@ pub trait Deserialize: DeserInner {
     /// The allocated memory will have [`MemoryAlignment`] as alignment: types
     /// with a higher alignment requirement will cause an [alignment error].
     ///
-    /// For a version using a generic [`std::io::Read`], see [`read_mem`].
+    /// For a version using a generic [`std::io::Read`], see
+    /// [`read_mem_unchecked`].
     ///
     /// # Safety
     ///
     /// See the [trait documentation].
     ///
     /// [alignment error]: Error::AlignmentError
-    /// [`read_mem`]: Self::read_mem
+    /// [`read_mem_unchecked`]: Self::read_mem_unchecked
     /// [trait documentation]: Deserialize
     #[cfg(feature = "std")]
-    unsafe fn load_mem(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
-        let file_len = path
-            .as_ref()
-            .metadata()
-            .map_err(Error::FileOpenError)?
-            .len();
-        anyhow::ensure!(
-            file_len <= isize::MAX as u64,
-            "File too large for the current architecture (longer than isize::MAX)"
-        );
-        let file_len = file_len as usize;
-        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
-        unsafe { Self::read_mem(file, file_len) }
+    #[allow(deprecated)]
+    unsafe fn load_mem_unchecked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { Self::load_mem(path) }
     }
 
     /// Reads data from a reader into `mmap()`-allocated memory and ε-copy
@@ -703,7 +710,7 @@ pub trait Deserialize: DeserInner {
     /// The behavior of `mmap()` can be modified by passing some [`Flags`];
     /// otherwise, just pass `Flags::empty()`.
     ///
-    /// For a version using a file path, see [`load_mmap`].
+    /// For a version using a file path, see [`load_mmap_unchecked`].
     ///
     /// Requires the `mmap` feature.
     ///
@@ -716,10 +723,10 @@ pub trait Deserialize: DeserInner {
     /// # use std::io::Cursor;
     /// let data = vec![1, 2, 3, 4, 5];
     /// let mut buffer = Vec::new();
-    /// unsafe { data.serialize(&mut buffer)? };
+    /// unsafe { data.serialize_unchecked(&mut buffer)? };
     ///
     /// let cursor = Cursor::new(&buffer);
-    /// let mmap_case = unsafe { <Vec<i32>>::read_mmap(cursor, buffer.len(), Flags::empty())? };
+    /// let mmap_case = unsafe { <Vec<i32>>::read_mmap_unchecked(cursor, buffer.len(), Flags::empty())? };
     /// assert_eq!(data, **mmap_case.uncase());
     /// # Ok(())
     /// # }
@@ -729,16 +736,17 @@ pub trait Deserialize: DeserInner {
     ///
     /// See the [trait documentation].
     ///
-    /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap
+    /// [`load_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_unchecked
     /// [trait documentation]: Deserialize
     #[cfg(feature = "mmap")]
-    unsafe fn read_mmap(
+    #[allow(deprecated)]
+    unsafe fn read_mmap_unchecked(
         read: impl ReadNoStd,
         size: usize,
         flags: Flags,
     ) -> anyhow::Result<MemCase<Self>> {
-        // SAFETY: the caller guarantees the Deserialize contract
-        unsafe { read_mmap_with(read, size, flags, |mem| Self::deserialize_eps(mem)) }
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { Self::read_mmap(read, size, flags) }
     }
 
     /// Loads a file into `mmap()`-allocated memory and ε-copy deserializes a
@@ -748,7 +756,8 @@ pub trait Deserialize: DeserInner {
     /// The behavior of `mmap()` can be modified by passing some [`Flags`];
     /// otherwise, just pass `Flags::empty()`.
     ///
-    /// For a version using a generic [`std::io::Read`], see [`read_mmap`].
+    /// For a version using a generic [`std::io::Read`], see
+    /// [`read_mmap_unchecked`].
     ///
     /// Requires the `mmap` feature.
     ///
@@ -756,23 +765,17 @@ pub trait Deserialize: DeserInner {
     ///
     /// See the [trait documentation] and [mmap's `with_file`'s documentation].
     ///
-    /// [`read_mmap`]: Self::read_mmap
+    /// [`read_mmap_unchecked`]: Self::read_mmap_unchecked
     /// [trait documentation]: Deserialize
     /// [mmap's `with_file`'s documentation]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapOptions.html#method.with_file
     #[cfg(all(feature = "mmap", feature = "std"))]
-    unsafe fn load_mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
-        let file_len = path
-            .as_ref()
-            .metadata()
-            .map_err(Error::FileOpenError)?
-            .len();
-        anyhow::ensure!(
-            file_len <= isize::MAX as u64,
-            "File too large for the current architecture (longer than isize::MAX)"
-        );
-        let file_len = file_len as usize;
-        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
-        unsafe { Self::read_mmap(file, file_len, flags) }
+    #[allow(deprecated)]
+    unsafe fn load_mmap_unchecked(
+        path: impl AsRef<Path>,
+        flags: Flags,
+    ) -> anyhow::Result<MemCase<Self>> {
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { Self::load_mmap(path, flags) }
     }
 
     /// Memory maps a file and ε-copy deserializes a data structure from it,
@@ -791,10 +794,13 @@ pub trait Deserialize: DeserInner {
     /// [trait documentation]: Deserialize
     /// [mmap's `with_file`'s documentation]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapOptions.html#method.with_file
     #[cfg(all(feature = "mmap", feature = "std"))]
-    unsafe fn mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
-        // SAFETY: the caller guarantees the Deserialize contract and the
-        // requirements of memory mapping
-        unsafe { mmap_with(path, flags, |mem| Self::deserialize_eps(mem)) }
+    #[allow(deprecated)]
+    unsafe fn mmap_unchecked(
+        path: impl AsRef<Path>,
+        flags: Flags,
+    ) -> anyhow::Result<MemCase<Self>> {
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { Self::mmap(path, flags) }
     }
 
     /// Checks the header of serialized data.
@@ -810,10 +816,10 @@ pub trait Deserialize: DeserInner {
     /// Safely and fully deserializes a structure of this type from the given
     /// backend.
     ///
-    /// This is the checked version of [`deserialize_full`]: see the
+    /// This is the checked version of [`deserialize_full_unchecked`]: see the
     /// [`checked`] module.
     ///
-    /// [`deserialize_full`]: Self::deserialize_full
+    /// [`deserialize_full_unchecked`]: Self::deserialize_full_unchecked
     /// [`checked`]: crate::checked
     #[cfg(feature = "checked")]
     fn deserialize_full_checked(backend: &mut impl ReadNoStd) -> Result<Self>
@@ -833,11 +839,11 @@ pub trait Deserialize: DeserInner {
     /// the trait documentation. Insufficient alignment is reported as an
     /// error.
     ///
-    /// This is the checked version of [`deserialize_eps`]: see the
+    /// This is the checked version of [`deserialize_eps_unchecked`]: see the
     /// [`checked`] module.
     ///
     /// [alignment section]: Deserialize#alignment
-    /// [`deserialize_eps`]: Self::deserialize_eps
+    /// [`deserialize_eps_unchecked`]: Self::deserialize_eps_unchecked
     /// [`checked`]: crate::checked
     #[cfg(feature = "checked")]
     fn deserialize_eps_checked(backend: &'_ [u8]) -> Result<Self::DeserType<'_>>
@@ -852,10 +858,10 @@ pub trait Deserialize: DeserInner {
 
     /// Convenience method to safely and fully deserialize from a file.
     ///
-    /// This is the checked version of [`load_full`]: see the [`checked`]
-    /// module.
+    /// This is the checked version of [`load_full_unchecked`]: see the
+    /// [`checked`] module.
     ///
-    /// [`load_full`]: Self::load_full
+    /// [`load_full_unchecked`]: Self::load_full_unchecked
     /// [`checked`]: crate::checked
     #[cfg(all(feature = "checked", feature = "std"))]
     fn load_full_checked(path: impl AsRef<Path>) -> anyhow::Result<Self>
@@ -871,10 +877,10 @@ pub trait Deserialize: DeserInner {
     /// deserializes a data structure from it, returning a [`MemCase`]
     /// containing the data structure and the memory.
     ///
-    /// This is the checked version of [`read_mem`]: see the [`checked`]
-    /// module.
+    /// This is the checked version of [`read_mem_unchecked`]: see the
+    /// [`checked`] module.
     ///
-    /// [`read_mem`]: Self::read_mem
+    /// [`read_mem_unchecked`]: Self::read_mem_unchecked
     /// [`checked`]: crate::checked
     #[cfg(feature = "checked")]
     fn read_mem_checked(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>>
@@ -890,10 +896,10 @@ pub trait Deserialize: DeserInner {
     /// a data structure from it, returning a [`MemCase`] containing the data
     /// structure and the memory.
     ///
-    /// This is the checked version of [`load_mem`]: see the [`checked`]
-    /// module.
+    /// This is the checked version of [`load_mem_unchecked`]: see the
+    /// [`checked`] module.
     ///
-    /// [`load_mem`]: Self::load_mem
+    /// [`load_mem_unchecked`]: Self::load_mem_unchecked
     /// [`checked`]: crate::checked
     #[cfg(all(feature = "checked", feature = "std"))]
     fn load_mem_checked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>>
@@ -908,10 +914,10 @@ pub trait Deserialize: DeserInner {
     /// ε-copy deserializes a data structure from it, returning a [`MemCase`]
     /// containing the data structure and the memory.
     ///
-    /// This is the checked version of [`read_mmap`]: see the [`checked`]
-    /// module.
+    /// This is the checked version of [`read_mmap_unchecked`]: see the
+    /// [`checked`] module.
     ///
-    /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap
+    /// [`read_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_unchecked
     /// [`checked`]: crate::checked
     #[cfg(all(feature = "checked", feature = "mmap"))]
     fn read_mmap_checked(
@@ -931,10 +937,10 @@ pub trait Deserialize: DeserInner {
     /// deserializes a data structure from it, returning a [`MemCase`]
     /// containing the data structure and the memory.
     ///
-    /// This is the checked version of [`load_mmap`]: see the [`checked`]
-    /// module.
+    /// This is the checked version of [`load_mmap_unchecked`]: see the
+    /// [`checked`] module.
     ///
-    /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap
+    /// [`load_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_unchecked
     /// [`checked`]: crate::checked
     #[cfg(all(feature = "checked", feature = "mmap", feature = "std"))]
     fn load_mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>>
@@ -949,7 +955,8 @@ pub trait Deserialize: DeserInner {
     /// returning a [`MemCase`] containing the data structure and the memory
     /// mapping.
     ///
-    /// This is the checked version of [`mmap`]: see the [`checked`] module.
+    /// This is the checked version of [`mmap_unchecked`]: see the [`checked`]
+    /// module.
     ///
     /// # Safety
     ///
@@ -961,7 +968,7 @@ pub trait Deserialize: DeserInner {
     /// cannot be guaranteed, use [`load_mmap_checked`] or
     /// [`load_mem_checked`], which copy the file into private memory.
     ///
-    /// [`mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap
+    /// [`mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_unchecked
     /// [`checked`]: crate::checked
     /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
     /// [`load_mmap_checked`]: Self::load_mmap_checked
@@ -976,6 +983,149 @@ pub trait Deserialize: DeserInner {
         // caller guarantees that the file is not modified or truncated while
         // mapped
         unsafe { mmap_with(path, flags, |mem| Self::deserialize_eps_checked(mem)) }
+    }
+
+    /// Deprecated alias of [`deserialize_full_unchecked`].
+    ///
+    /// This is the method that implementations of this trait provide, and
+    /// that the default implementation of [`deserialize_full_unchecked`] invokes.
+    ///
+    /// # Safety
+    ///
+    /// See [`deserialize_full_unchecked`].
+    ///
+    /// [`deserialize_full_unchecked`]: Self::deserialize_full_unchecked
+    #[deprecated(since = "0.13.3", note = "use deserialize_full_unchecked instead")]
+    unsafe fn deserialize_full(backend: &mut impl ReadNoStd) -> Result<Self>;
+
+    /// Deprecated alias of [`deserialize_eps_unchecked`].
+    ///
+    /// This is the method that implementations of this trait provide, and
+    /// that the default implementation of [`deserialize_eps_unchecked`] invokes.
+    ///
+    /// # Safety
+    ///
+    /// See [`deserialize_eps_unchecked`].
+    ///
+    /// [`deserialize_eps_unchecked`]: Self::deserialize_eps_unchecked
+    #[deprecated(since = "0.13.3", note = "use deserialize_eps_unchecked instead")]
+    unsafe fn deserialize_eps(backend: &'_ [u8]) -> Result<Self::DeserType<'_>>;
+
+    /// Deprecated alias of [`load_full_unchecked`].
+    ///
+    /// # Safety
+    ///
+    /// See [`load_full_unchecked`].
+    ///
+    /// [`load_full_unchecked`]: Self::load_full_unchecked
+    #[cfg(feature = "std")]
+    #[deprecated(since = "0.13.3", note = "use load_full_unchecked instead")]
+    unsafe fn load_full(path: impl AsRef<Path>) -> anyhow::Result<Self> {
+        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+        let mut buf_reader = BufReader::new(file);
+        unsafe { Self::deserialize_full_unchecked(&mut buf_reader).map_err(|e| e.into()) }
+    }
+
+    /// Deprecated alias of [`read_mem_unchecked`].
+    ///
+    /// # Safety
+    ///
+    /// See [`read_mem_unchecked`].
+    ///
+    /// [`read_mem_unchecked`]: Self::read_mem_unchecked
+    #[deprecated(since = "0.13.3", note = "use read_mem_unchecked instead")]
+    unsafe fn read_mem(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
+        // SAFETY: the caller guarantees the Deserialize contract
+        unsafe {
+            read_mem_with(read, size, false, |mem| {
+                Self::deserialize_eps_unchecked(mem)
+            })
+        }
+    }
+
+    /// Deprecated alias of [`load_mem_unchecked`].
+    ///
+    /// # Safety
+    ///
+    /// See [`load_mem_unchecked`].
+    ///
+    /// [`load_mem_unchecked`]: Self::load_mem_unchecked
+    #[cfg(feature = "std")]
+    #[deprecated(since = "0.13.3", note = "use load_mem_unchecked instead")]
+    unsafe fn load_mem(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
+        let file_len = path
+            .as_ref()
+            .metadata()
+            .map_err(Error::FileOpenError)?
+            .len();
+        anyhow::ensure!(
+            file_len <= isize::MAX as u64,
+            "File too large for the current architecture (longer than isize::MAX)"
+        );
+        let file_len = file_len as usize;
+        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+        unsafe { Self::read_mem_unchecked(file, file_len) }
+    }
+
+    /// Deprecated alias of [`read_mmap_unchecked`].
+    ///
+    /// # Safety
+    ///
+    /// See [`read_mmap_unchecked`].
+    ///
+    /// [`read_mmap_unchecked`]: Self::read_mmap_unchecked
+    #[cfg(feature = "mmap")]
+    #[deprecated(since = "0.13.3", note = "use read_mmap_unchecked instead")]
+    unsafe fn read_mmap(
+        read: impl ReadNoStd,
+        size: usize,
+        flags: Flags,
+    ) -> anyhow::Result<MemCase<Self>> {
+        // SAFETY: the caller guarantees the Deserialize contract
+        unsafe {
+            read_mmap_with(read, size, flags, |mem| {
+                Self::deserialize_eps_unchecked(mem)
+            })
+        }
+    }
+
+    /// Deprecated alias of [`load_mmap_unchecked`].
+    ///
+    /// # Safety
+    ///
+    /// See [`load_mmap_unchecked`].
+    ///
+    /// [`load_mmap_unchecked`]: Self::load_mmap_unchecked
+    #[cfg(all(feature = "mmap", feature = "std"))]
+    #[deprecated(since = "0.13.3", note = "use load_mmap_unchecked instead")]
+    unsafe fn load_mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
+        let file_len = path
+            .as_ref()
+            .metadata()
+            .map_err(Error::FileOpenError)?
+            .len();
+        anyhow::ensure!(
+            file_len <= isize::MAX as u64,
+            "File too large for the current architecture (longer than isize::MAX)"
+        );
+        let file_len = file_len as usize;
+        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+        unsafe { Self::read_mmap_unchecked(file, file_len, flags) }
+    }
+
+    /// Deprecated alias of [`mmap_unchecked`].
+    ///
+    /// # Safety
+    ///
+    /// See [`mmap_unchecked`].
+    ///
+    /// [`mmap_unchecked`]: Self::mmap_unchecked
+    #[cfg(all(feature = "mmap", feature = "std"))]
+    #[deprecated(since = "0.13.3", note = "use mmap_unchecked instead")]
+    unsafe fn mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
+        // SAFETY: the caller guarantees the Deserialize contract and the
+        // requirements of memory mapping
+        unsafe { mmap_with(path, flags, |mem| Self::deserialize_eps_unchecked(mem)) }
     }
 }
 

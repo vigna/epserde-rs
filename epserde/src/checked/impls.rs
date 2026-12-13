@@ -35,8 +35,8 @@ macro_rules! impl_checkable {
     ($($ty:ty),*) => {$(
         unsafe impl Checkable for $ty {
             const NO_PADDING: () = ();
-            const NO_BIT_SCAN: () = ();
-            const NO_UTF8_SCAN: () = ();
+            const NO_BIT_SCAN: bool = true;
+            const NO_UTF8_SCAN: bool = true;
         }
     )*};
 }
@@ -78,16 +78,16 @@ impl_checkable!(
 
 unsafe impl<T: ?Sized> Checkable for PhantomData<T> {
     const NO_PADDING: () = ();
-    const NO_BIT_SCAN: () = ();
-    const NO_UTF8_SCAN: () = ();
+    const NO_BIT_SCAN: bool = true;
+    const NO_UTF8_SCAN: bool = true;
 }
 
 // Deprecated, but still zero-sized and serialized as nothing, as PhantomData
 #[allow(deprecated)]
 unsafe impl<T> Checkable for crate::PhantomDeserData<T> {
     const NO_PADDING: () = ();
-    const NO_BIT_SCAN: () = ();
-    const NO_UTF8_SCAN: () = ();
+    const NO_BIT_SCAN: bool = true;
+    const NO_UTF8_SCAN: bool = true;
 }
 
 // Checked to be valid UTF-8 in checked mode, in linear time
@@ -96,10 +96,8 @@ macro_rules! impl_checkable_str {
     ($($ty:ty),*) => {$(
         unsafe impl Checkable for $ty {
             const NO_PADDING: () = ();
-            const NO_BIT_SCAN: () = ();
-            const NO_UTF8_SCAN: () = panic!(
-                "Checked deserialization checks that strings are valid UTF-8, in time linear in their length"
-            );
+            const NO_BIT_SCAN: bool = true;
+            const NO_UTF8_SCAN: bool = false;
         }
     )*};
 }
@@ -111,32 +109,31 @@ impl_checkable_str!(String, Box<str>, &str);
 
 unsafe impl<T: Checkable, const N: usize> Checkable for [T; N] {
     const NO_PADDING: () = T::NO_PADDING;
-    const NO_BIT_SCAN: () = T::NO_BIT_SCAN;
-    const NO_UTF8_SCAN: () = T::NO_UTF8_SCAN;
+    const NO_BIT_SCAN: bool = T::NO_BIT_SCAN;
+    const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
 }
 
 // Sequences
 
 /// The value of Checkable::NO_BIT_SCAN for a sequence of elements of type T:
 /// zero-copy elements must accept every bit pattern; for deep-copy elements,
-/// the constant of the elements is evaluated (if T is zero-copy, its constant
-/// is trivial).
+/// it is the constant of the elements.
 macro_rules! seq_no_bit_scan {
-    () => {{
-        assert!(
-            !<T::Copy as CopySelector>::IS_ZERO_COPY || T::ANY_BITS,
-            "Checked deserialization validates the elements of a sequence, in time linear in its length, as their zero-copy type has invalid bit patterns"
-        );
-        T::NO_BIT_SCAN
-    }};
+    () => {
+        if <T::Copy as CopySelector>::IS_ZERO_COPY {
+            T::ANY_BITS
+        } else {
+            T::NO_BIT_SCAN
+        }
+    };
 }
 
 macro_rules! impl_checkable_seq {
     ($($ty:ty),*) => {$(
         unsafe impl<T: CopyType + Checkable> Checkable for $ty {
             const NO_PADDING: () = T::NO_PADDING;
-            const NO_BIT_SCAN: () = seq_no_bit_scan!();
-            const NO_UTF8_SCAN: () = T::NO_UTF8_SCAN;
+            const NO_BIT_SCAN: bool = seq_no_bit_scan!();
+            const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
         }
     )*};
 }
@@ -158,8 +155,8 @@ macro_rules! impl_checkable_tuples {
                     "Homogeneous tuple has padding, so it cannot be serialized by checked methods"
                 );
             };
-            const NO_BIT_SCAN: () = T::NO_BIT_SCAN;
-            const NO_UTF8_SCAN: () = T::NO_UTF8_SCAN;
+            const NO_BIT_SCAN: bool = T::NO_BIT_SCAN;
+            const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
         }
     };
 }
@@ -184,12 +181,8 @@ macro_rules! impl_checkable_generic {
             const NO_PADDING: () = {
                 $( let _ = $p::NO_PADDING; )+
             };
-            const NO_BIT_SCAN: () = {
-                $( let _ = $p::NO_BIT_SCAN; )+
-            };
-            const NO_UTF8_SCAN: () = {
-                $( let _ = $p::NO_UTF8_SCAN; )+
-            };
+            const NO_BIT_SCAN: bool = true $( && $p::NO_BIT_SCAN )+;
+            const NO_UTF8_SCAN: bool = true $( && $p::NO_UTF8_SCAN )+;
         }
     )*};
 }
@@ -221,12 +214,12 @@ impl_checkable_generic!(
 
 unsafe impl<T: CopyType + Checkable, I: ExactSizeIterator> Checkable for SerIter<T, I> {
     const NO_PADDING: () = T::NO_PADDING;
-    const NO_BIT_SCAN: () = seq_no_bit_scan!();
-    const NO_UTF8_SCAN: () = T::NO_UTF8_SCAN;
+    const NO_BIT_SCAN: bool = seq_no_bit_scan!();
+    const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
 }
 
 unsafe impl<H> Checkable for BuildHasherDefault<H> {
     const NO_PADDING: () = ();
-    const NO_BIT_SCAN: () = ();
-    const NO_UTF8_SCAN: () = ();
+    const NO_BIT_SCAN: bool = true;
+    const NO_UTF8_SCAN: bool = true;
 }

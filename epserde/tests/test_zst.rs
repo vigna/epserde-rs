@@ -12,11 +12,11 @@ use epserde::prelude::*;
 fn test_vec_unit() -> Result<()> {
     let data = vec![(); 3];
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { data.serialize(&mut cursor)? };
+    unsafe { data.serialize_unchecked(&mut cursor)? };
     cursor.set_position(0);
-    let full = unsafe { <Vec<()>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Vec<()>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, data);
-    let eps = unsafe { <Vec<()>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <Vec<()>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps.len(), data.len());
     Ok(())
 }
@@ -25,11 +25,11 @@ fn test_vec_unit() -> Result<()> {
 fn test_vec_phantom() -> Result<()> {
     let data = vec![PhantomData::<usize>; 3];
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { data.serialize(&mut cursor)? };
+    unsafe { data.serialize_unchecked(&mut cursor)? };
     cursor.set_position(0);
-    let full = unsafe { <Vec<PhantomData<usize>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Vec<PhantomData<usize>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, data);
-    let eps = unsafe { <Vec<PhantomData<usize>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <Vec<PhantomData<usize>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps.len(), data.len());
     Ok(())
 }
@@ -59,11 +59,11 @@ macro_rules! test_aligned_zst {
             value: 0xDEAD_BEEF_DEAD_F00D,
         };
         let mut cursor = <AlignedCursor<Aligned64>>::new();
-        unsafe { data.serialize(&mut cursor)? };
+        unsafe { data.serialize_unchecked(&mut cursor)? };
         cursor.set_position(0);
-        let full = unsafe { <FollowedBy<$ty>>::deserialize_full(&mut cursor)? };
+        let full = unsafe { <FollowedBy<$ty>>::deserialize_full_unchecked(&mut cursor)? };
         assert_eq!(full.value, data.value);
-        let eps = unsafe { <FollowedBy<$ty>>::deserialize_eps(cursor.as_bytes())? };
+        let eps = unsafe { <FollowedBy<$ty>>::deserialize_eps_unchecked(cursor.as_bytes())? };
         assert_eq!(eps.value, data.value);
     }};
 }

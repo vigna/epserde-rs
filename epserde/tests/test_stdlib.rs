@@ -28,46 +28,46 @@ fn test_box_str() -> anyhow::Result<()> {
         {
             let mut cursor = <AlignedCursor>::new();
 
-            let mut schema = unsafe { s.serialize_with_schema(&mut cursor)? };
+            let mut schema = unsafe { s.serialize_with_schema_unchecked(&mut cursor)? };
             schema.0.sort_by_key(|a| a.offset);
 
             cursor.set_position(0);
-            let full_copy = unsafe { <Box<str>>::deserialize_full(&mut cursor)? };
+            let full_copy = unsafe { <Box<str>>::deserialize_full_unchecked(&mut cursor)? };
             assert_eq!(&*full_copy, s);
 
-            let eps_copy = unsafe { <Box<str>>::deserialize_eps(cursor.as_bytes())? };
+            let eps_copy = unsafe { <Box<str>>::deserialize_eps_unchecked(cursor.as_bytes())? };
             assert_eq!(eps_copy, s);
-            let eps_copy = unsafe { String::deserialize_eps(cursor.as_bytes())? };
+            let eps_copy = unsafe { String::deserialize_eps_unchecked(cursor.as_bytes())? };
             assert_eq!(eps_copy, s);
         }
         let s = test_str.to_string();
         {
             let mut cursor = <AlignedCursor>::new();
 
-            let mut schema = unsafe { s.serialize_with_schema(&mut cursor)? };
+            let mut schema = unsafe { s.serialize_with_schema_unchecked(&mut cursor)? };
             schema.0.sort_by_key(|a| a.offset);
 
             cursor.set_position(0);
-            let full_copy = unsafe { String::deserialize_full(&mut cursor)? };
+            let full_copy = unsafe { String::deserialize_full_unchecked(&mut cursor)? };
             assert_eq!(full_copy, s);
 
-            let eps_copy = unsafe { <Box<str>>::deserialize_eps(cursor.as_bytes())? };
+            let eps_copy = unsafe { <Box<str>>::deserialize_eps_unchecked(cursor.as_bytes())? };
             assert_eq!(eps_copy, s);
-            let eps_copy = unsafe { String::deserialize_eps(cursor.as_bytes())? };
+            let eps_copy = unsafe { String::deserialize_eps_unchecked(cursor.as_bytes())? };
             assert_eq!(eps_copy, s);
         }
         let s = test_str.to_string().into_boxed_str();
         {
             let mut cursor = <AlignedCursor>::new();
-            unsafe { s.serialize(&mut cursor)? };
+            unsafe { s.serialize_unchecked(&mut cursor)? };
 
             cursor.set_position(0);
-            let full_copy = unsafe { <Box<str>>::deserialize_full(&mut cursor)? };
+            let full_copy = unsafe { <Box<str>>::deserialize_full_unchecked(&mut cursor)? };
             assert_eq!(full_copy, s);
 
-            let eps_copy = unsafe { <Box<str>>::deserialize_eps(cursor.as_bytes())? };
+            let eps_copy = unsafe { <Box<str>>::deserialize_eps_unchecked(cursor.as_bytes())? };
             assert_eq!(eps_copy, s.as_ref());
-            let eps_copy = unsafe { String::deserialize_eps(cursor.as_bytes())? };
+            let eps_copy = unsafe { String::deserialize_eps_unchecked(cursor.as_bytes())? };
             assert_eq!(eps_copy, s.as_ref());
         }
     }
@@ -82,15 +82,15 @@ where
     {
         let mut cursor = <AlignedCursor<Aligned16>>::new();
 
-        let mut schema = unsafe { s.serialize_with_schema(&mut cursor)? };
+        let mut schema = unsafe { s.serialize_with_schema_unchecked(&mut cursor)? };
         schema.0.sort_by_key(|a| a.offset);
 
         cursor.set_position(0);
-        let full_copy = unsafe { <T>::deserialize_full(&mut cursor)? };
+        let full_copy = unsafe { <T>::deserialize_full_unchecked(&mut cursor)? };
         assert_eq!(full_copy, s);
 
         let bytes = cursor.as_bytes();
-        let eps_copy = unsafe { <T>::deserialize_eps(bytes)? };
+        let eps_copy = unsafe { <T>::deserialize_eps_unchecked(bytes)? };
         assert_eq!(eps_copy, s);
 
         let _ = schema.to_csv();
@@ -98,13 +98,13 @@ where
     }
     {
         let mut cursor = <AlignedCursor<Aligned16>>::new();
-        unsafe { s.serialize(&mut cursor)? };
+        unsafe { s.serialize_unchecked(&mut cursor)? };
 
         cursor.set_position(0);
-        let full_copy = unsafe { <T>::deserialize_full(&mut cursor)? };
+        let full_copy = unsafe { <T>::deserialize_full_unchecked(&mut cursor)? };
         assert_eq!(full_copy, s);
 
-        let eps_copy = unsafe { <T>::deserialize_eps(cursor.as_bytes())? };
+        let eps_copy = unsafe { <T>::deserialize_eps_unchecked(cursor.as_bytes())? };
         assert_eq!(eps_copy, s);
     }
     Ok(())
@@ -129,20 +129,20 @@ fn test_option() -> anyhow::Result<()> {
     // Option<&[usize]>.
     let a: Option<Vec<usize>> = Some(vec![1, 2, 3]);
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { a.serialize(&mut cursor)? };
+    unsafe { a.serialize_unchecked(&mut cursor)? };
     cursor.set_position(0);
-    let full = unsafe { <Option<Vec<usize>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Option<Vec<usize>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, a);
-    let eps = unsafe { <Option<Vec<usize>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <Option<Vec<usize>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps, Some(&[1_usize, 2, 3][..]));
 
     let a: Option<Vec<usize>> = None;
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { a.serialize(&mut cursor)? };
+    unsafe { a.serialize_unchecked(&mut cursor)? };
     cursor.set_position(0);
-    let full = unsafe { <Option<Vec<usize>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Option<Vec<usize>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, a);
-    let eps = unsafe { <Option<Vec<usize>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <Option<Vec<usize>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps, None);
     Ok(())
 }
@@ -151,9 +151,9 @@ fn test_option() -> anyhow::Result<()> {
 fn test_ser_rc_ref() -> anyhow::Result<()> {
     let v = vec![0, 1, 2, 3];
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { Serialize::serialize(&Rc::new(v.as_slice()), &mut cursor)? };
+    unsafe { Serialize::serialize_unchecked(&Rc::new(v.as_slice()), &mut cursor)? };
     cursor.set_position(0);
-    let s = unsafe { <Rc<Box<[i32]>>>::deserialize_eps(cursor.as_bytes())? };
+    let s = unsafe { <Rc<Box<[i32]>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(&*s, &v);
     Ok(())
 }
@@ -164,9 +164,9 @@ fn test_ref_field() -> anyhow::Result<()> {
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     #[derive(Epserde, Debug)]
     struct Data<A>(A);
-    unsafe { Serialize::serialize(&Rc::new(Data(v.as_slice())), &mut cursor)? };
+    unsafe { Serialize::serialize_unchecked(&Rc::new(Data(v.as_slice())), &mut cursor)? };
     cursor.set_position(0);
-    let s = unsafe { <Rc<Data<Box<[i32]>>>>::deserialize_eps(cursor.as_bytes())? };
+    let s = unsafe { <Rc<Data<Box<[i32]>>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(s.0, &v);
     Ok(())
 }
@@ -176,11 +176,11 @@ fn test_ref_field() -> anyhow::Result<()> {
 fn test_range_bound_deep_copy_idx() -> anyhow::Result<()> {
     let r = RangeInclusive::new("a".to_string(), "b".to_string());
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { r.serialize(&mut cursor)? };
+    unsafe { r.serialize_unchecked(&mut cursor)? };
     cursor.set_position(0);
-    let full = unsafe { RangeInclusive::<String>::deserialize_full(&mut cursor)? };
+    let full = unsafe { RangeInclusive::<String>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, r);
-    let eps = unsafe { RangeInclusive::<String>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { RangeInclusive::<String>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps.start_bound(), Bound::Included(&"a"));
     assert_eq!(eps.end_bound(), Bound::Included(&"b"));
     Ok(())
@@ -213,11 +213,14 @@ fn test_bound() -> anyhow::Result<()> {
 fn test_builder_hasher_default() -> anyhow::Result<()> {
     let bhd = BuildHasherDefault::<DefaultHasher>::default();
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { bhd.serialize(&mut cursor)? };
+    unsafe { bhd.serialize_unchecked(&mut cursor)? };
     cursor.set_position(0);
-    let full = unsafe { BuildHasherDefault::<DefaultHasher>::deserialize_full(&mut cursor)? };
+    let full =
+        unsafe { BuildHasherDefault::<DefaultHasher>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(&full, &bhd);
-    let eps = unsafe { BuildHasherDefault::<DefaultHasher>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe {
+        BuildHasherDefault::<DefaultHasher>::deserialize_eps_unchecked(cursor.as_bytes())?
+    };
     assert_eq!(&eps, &bhd);
     Ok(())
 }
@@ -241,5 +244,5 @@ fn test_range_inclusive_exhausted() {
     assert!(r.is_empty());
     assert!(matches!(r.end_bound(), Bound::Excluded(_)));
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    assert!(unsafe { r.serialize(&mut cursor) }.is_err());
+    assert!(unsafe { r.serialize_unchecked(&mut cursor) }.is_err());
 }

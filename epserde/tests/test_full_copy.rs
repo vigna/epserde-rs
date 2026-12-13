@@ -36,14 +36,15 @@ fn test_full_copy_param_round_trip() -> anyhow::Result<()> {
         },
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize(&mut cursor)? };
+    unsafe { original.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <Outer<Vec<i32>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Outer<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(original, full);
 
     // DeserType<'a> keeps T verbatim, so the ε-copy form is also Outer<Vec<i32>>.
-    let eps: Outer<Vec<i32>> = unsafe { <Outer<Vec<i32>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps: Outer<Vec<i32>> =
+        unsafe { <Outer<Vec<i32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(original, eps);
 
     Ok(())
@@ -67,15 +68,15 @@ fn test_full_copy_param_mixed() -> anyhow::Result<()> {
         y: vec![10u32, 20, 30],
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize(&mut cursor)? };
+    unsafe { original.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <Mixed<Vec<i32>, Vec<u32>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Mixed<Vec<i32>, Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(original, full);
 
     // T stays verbatim (Vec<i32>), Y is substituted by its DeserType (&[u32]).
     let eps: Mixed<Vec<i32>, &[u32]> =
-        unsafe { <Mixed<Vec<i32>, Vec<u32>>>::deserialize_eps(cursor.as_bytes())? };
+        unsafe { <Mixed<Vec<i32>, Vec<u32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(original.inner, eps.inner);
     assert_eq!(eps.y, [10u32, 20, 30].as_slice());
 
@@ -110,15 +111,15 @@ fn test_full_copy_param_same_field() -> anyhow::Result<()> {
         },
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize(&mut cursor)? };
+    unsafe { original.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <OuterSame<Vec<i32>, Vec<u32>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <OuterSame<Vec<i32>, Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(original, full);
 
     // F (Vec<i32>) stays verbatim, G is substituted by its DeserType (&[u32]).
     let eps: OuterSame<Vec<i32>, &[u32]> =
-        unsafe { <OuterSame<Vec<i32>, Vec<u32>>>::deserialize_eps(cursor.as_bytes())? };
+        unsafe { <OuterSame<Vec<i32>, Vec<u32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(original.pair.t, eps.pair.t);
     assert_eq!(eps.pair.e, [10u32, 20, 30].as_slice());
 

@@ -47,15 +47,15 @@
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let v = vec![1, 2, 3, 4, 5];
 //! let mut cursor = <AlignedCursor<Aligned16>>::new();
-//! unsafe { Rc::new(v).serialize(&mut cursor)?; }
+//! unsafe { Rc::new(v).serialize_unchecked(&mut cursor)?; }
 //! // Rc is erased
 //! cursor.set_position(0);
-//! let _no_rc: Vec<i32> = unsafe { <Vec<i32>>::deserialize_full(&mut cursor)? };
+//! let _no_rc: Vec<i32> = unsafe { <Vec<i32>>::deserialize_full_unchecked(&mut cursor)? };
 //!
 //! // In fact, we can deserialize wrapping in any smart pointer
 //! cursor.set_position(0);
 //! let _no_rc_but_arc: Arc<Vec<i32>> =
-//!     unsafe { <Arc<Vec<i32>>>::deserialize_full(&mut cursor)? };
+//!     unsafe { <Arc<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
 //! # Ok(())
 //! # }
 //! ```
@@ -70,15 +70,15 @@
 //! struct Data<A>(A);
 //! let data = Data(Rc::new(vec![1, 2, 3, 4, 5]));
 //! let mut cursor = <AlignedCursor<Aligned16>>::new();
-//! unsafe { data.serialize(&mut cursor)?; }
+//! unsafe { data.serialize_unchecked(&mut cursor)?; }
 //! // Rc is erased
 //! cursor.set_position(0);
-//! let _no_rc: Data<Vec<i32>> = unsafe { <Data<Vec<i32>>>::deserialize_full(&mut cursor)? };
+//! let _no_rc: Data<Vec<i32>> = unsafe { <Data<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
 //!
 //! // In fact, we can deserialize wrapping in any smart pointer
 //! cursor.set_position(0);
 //! let _no_rc_but_arc: Data<Arc<Vec<i32>>> =
-//!     unsafe { <Data<Arc<Vec<i32>>>>::deserialize_full(&mut cursor)? };
+//!     unsafe { <Data<Arc<Vec<i32>>>>::deserialize_full_unchecked(&mut cursor)? };
 //! # Ok(())
 //! # }
 //! ```

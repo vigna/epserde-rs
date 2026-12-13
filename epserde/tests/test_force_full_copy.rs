@@ -33,14 +33,14 @@ fn test_force_full_copy_pins_wrapper() -> anyhow::Result<()> {
         inner: A(vec![1, 2, 3, 4]),
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize(&mut cursor)? };
+    unsafe { original.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <PinnedWrapper<Vec<u32>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <PinnedWrapper<Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(original, full);
 
     // The eps form is verbatim: inner stays A<Vec<u32>>, not A<&[u32]>.
-    let eps = unsafe { <PinnedWrapper<Vec<u32>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <PinnedWrapper<Vec<u32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     let _check: &PinnedWrapper<Vec<u32>> = &eps;
     assert_eq!(original, eps);
 
@@ -63,14 +63,14 @@ fn test_force_full_copy_internal_zero_copy() -> anyhow::Result<()> {
         data: vec![10, 20, 30],
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize(&mut cursor)? };
+    unsafe { original.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <InternalZeroCopy<i32>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <InternalZeroCopy<i32>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(original, full);
 
     // Vec<i32> stays Vec<i32> in the eps form, not &[i32].
-    let eps = unsafe { <InternalZeroCopy<i32>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <InternalZeroCopy<i32>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     let _check: &InternalZeroCopy<i32> = &eps;
     assert_eq!(original, eps);
 
@@ -93,14 +93,14 @@ enum E<T> {
 fn test_force_full_copy_enum() -> anyhow::Result<()> {
     let original: E<Vec<u32>> = E::Wrapped(A(vec![5, 6, 7]));
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize(&mut cursor)? };
+    unsafe { original.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <E<Vec<u32>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <E<Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(original, full);
 
     // The Wrapped variant's A<Vec<u32>> field stays verbatim.
-    let eps = unsafe { <E<Vec<u32>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <E<Vec<u32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     match eps {
         E::Wrapped(a) => assert_eq!(a.0, vec![5u32, 6, 7]),
         _ => panic!("expected E::Wrapped variant"),
@@ -123,13 +123,13 @@ fn test_default_substitution_through_wrapper() -> anyhow::Result<()> {
         inner: A(vec![1, 2, 3, 4]),
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize(&mut cursor)? };
+    unsafe { original.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <DefaultWrapper<Vec<u32>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <DefaultWrapper<Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(original, full);
 
-    let eps = unsafe { <DefaultWrapper<Vec<u32>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <DefaultWrapper<Vec<u32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     let inner_slice: &[u32] = eps.inner.0;
     assert_eq!(inner_slice, [1u32, 2, 3, 4].as_slice());
 
@@ -155,13 +155,13 @@ fn test_force_full_copy_mixed_eps_copy_and_pinned() -> anyhow::Result<()> {
         b: A(vec![4, 5, 6]),
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize(&mut cursor)? };
+    unsafe { original.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <Split<Vec<u32>, Vec<u32>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Split<Vec<u32>, Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(original, full);
 
-    let eps = unsafe { <Split<Vec<u32>, Vec<u32>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <Split<Vec<u32>, Vec<u32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     let _check: &Split<&[u32], Vec<u32>> = &eps;
     let a_slice: &[u32] = eps.a;
     assert_eq!(a_slice, [1u32, 2, 3].as_slice());
@@ -186,13 +186,13 @@ fn test_default_mixed_position() -> anyhow::Result<()> {
         wrapped: A(vec![30, 40, 50]),
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize(&mut cursor)? };
+    unsafe { original.serialize_unchecked(&mut cursor)? };
 
     cursor.set_position(0);
-    let full = unsafe { <Mixed<Vec<u32>>>::deserialize_full(&mut cursor)? };
+    let full = unsafe { <Mixed<Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(original, full);
 
-    let eps = unsafe { <Mixed<Vec<u32>>>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <Mixed<Vec<u32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     let direct: &[u32] = eps.direct;
     let through_wrapper: &[u32] = eps.wrapped.0;
     assert_eq!(direct, [10u32, 20].as_slice());

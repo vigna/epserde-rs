@@ -45,9 +45,9 @@ fn test_mem_case() -> anyhow::Result<()> {
     // Serialize to a unique file in the system temporary directory
     let path = std::env::temp_dir().join(format!("epserde-test-memcase-{}", std::process::id()));
     let result = (|| -> anyhow::Result<()> {
-        unsafe { person.store(&path)? };
+        unsafe { person.store_unchecked(&path)? };
 
-        let res = unsafe { Person::load_mem(&path)? };
+        let res = unsafe { Person::load_mem_unchecked(&path)? };
         let res = res.uncase();
         assert_eq!(res.test, person.test);
         assert_eq!(res.get_test(), person.test);
@@ -55,7 +55,7 @@ fn test_mem_case() -> anyhow::Result<()> {
         assert_eq!(res.b.a, person.b.a);
         assert_eq!(res.b.b, person.b.b);
 
-        let res = unsafe { Person::load_mmap(&path, Flags::empty())? };
+        let res = unsafe { Person::load_mmap_unchecked(&path, Flags::empty())? };
         let res = res.uncase();
         assert_eq!(res.test, person.test);
         assert_eq!(res.get_test(), person.test);
@@ -63,7 +63,7 @@ fn test_mem_case() -> anyhow::Result<()> {
         assert_eq!(res.b.a, person.b.a);
         assert_eq!(res.b.b, person.b.b);
 
-        let res = unsafe { Person::load_mem(&path)? };
+        let res = unsafe { Person::load_mem_unchecked(&path)? };
         let res = res.uncase();
         assert_eq!(res.test, person.test);
         assert_eq!(res.get_test(), person.test);
@@ -71,14 +71,14 @@ fn test_mem_case() -> anyhow::Result<()> {
         assert_eq!(res.b.a, person.b.a);
         assert_eq!(res.b.b, person.b.b);
 
-        let res = unsafe { Person::load_full(&path)? };
+        let res = unsafe { Person::load_full_unchecked(&path)? };
         assert_eq!(res.test, person.test);
         assert_eq!(res.get_test(), person.test);
         assert_eq!(res.a, person.a);
         assert_eq!(res.b.a, person.b.a);
         assert_eq!(res.b.b, person.b.b);
 
-        let res = unsafe { Person::mmap(&path, Flags::empty())? };
+        let res = unsafe { Person::mmap_unchecked(&path, Flags::empty())? };
         let res = res.uncase();
         assert_eq!(res.test, person.test);
         assert_eq!(res.get_test(), person.test);
@@ -86,7 +86,7 @@ fn test_mem_case() -> anyhow::Result<()> {
         assert_eq!(res.b.a, person.b.a);
         assert_eq!(res.b.b, person.b.b);
 
-        let res = unsafe { Person::mmap(&path, Flags::TRANSPARENT_HUGE_PAGES)? };
+        let res = unsafe { Person::mmap_unchecked(&path, Flags::TRANSPARENT_HUGE_PAGES)? };
         let res = res.uncase();
         assert_eq!(res.test, person.test);
         assert_eq!(res.get_test(), person.test);
@@ -94,7 +94,7 @@ fn test_mem_case() -> anyhow::Result<()> {
         assert_eq!(res.b.a, person.b.a);
         assert_eq!(res.b.b, person.b.b);
 
-        let res = unsafe { Person::mmap(&path, Flags::empty())? };
+        let res = unsafe { Person::mmap_unchecked(&path, Flags::empty())? };
         let res = res.uncase();
         assert_eq!(res.test, person.test);
         assert_eq!(res.get_test(), person.test);
@@ -125,9 +125,9 @@ fn test_read_mem() -> anyhow::Result<()> {
     };
 
     let mut buffer = Vec::new();
-    unsafe { data.serialize(&mut buffer)? };
+    unsafe { data.serialize_unchecked(&mut buffer)? };
     let cursor = <AlignedCursor>::from_slice(&buffer);
-    let mem_case = unsafe { TestData::read_mem(cursor, buffer.len())? };
+    let mem_case = unsafe { TestData::read_mem_unchecked(cursor, buffer.len())? };
     let deserialized = mem_case.uncase();
 
     assert_eq!(deserialized.values, data.values);
@@ -146,9 +146,9 @@ fn test_read_mmap() -> anyhow::Result<()> {
     };
 
     let mut buffer = Vec::new();
-    unsafe { data.serialize(&mut buffer)? };
+    unsafe { data.serialize_unchecked(&mut buffer)? };
     let cursor = <AlignedCursor>::from_slice(&buffer);
-    let mmap_case = unsafe { TestData::read_mmap(cursor, buffer.len(), Flags::empty())? };
+    let mmap_case = unsafe { TestData::read_mmap_unchecked(cursor, buffer.len(), Flags::empty())? };
     let deserialized = mmap_case.uncase();
 
     assert_eq!(deserialized.values, data.values);
@@ -161,9 +161,9 @@ fn test_into_iter() -> anyhow::Result<()> {
     let data = vec![10, 20, 30, 40, 50];
 
     let mut buffer = Vec::new();
-    unsafe { data.serialize(&mut buffer)? };
+    unsafe { data.serialize_unchecked(&mut buffer)? };
     let cursor = <AlignedCursor>::from_slice(&buffer);
-    let mem_case = unsafe { Vec::<i32>::read_mem(cursor, buffer.len())? };
+    let mem_case = unsafe { Vec::<i32>::read_mem_unchecked(cursor, buffer.len())? };
     let deserialized = *mem_case.uncase();
 
     zip(data.iter(), deserialized).for_each(|(v, w)| {
@@ -177,9 +177,10 @@ fn test_deref() -> anyhow::Result<()> {
     let data = vec![100, 200, 300, 400, 500];
 
     let mut buffer = Vec::new();
-    unsafe { data.serialize(&mut buffer)? };
+    unsafe { data.serialize_unchecked(&mut buffer)? };
     let cursor = <AlignedCursor>::from_slice(&buffer);
-    let mem_case: MemCase<Vec<i32>> = unsafe { Vec::<i32>::read_mem(cursor, buffer.len())? };
+    let mem_case: MemCase<Vec<i32>> =
+        unsafe { Vec::<i32>::read_mem_unchecked(cursor, buffer.len())? };
 
     assert_eq!(&*mem_case, &data[..]);
     for (d, m) in data.iter().zip(mem_case.iter()) {

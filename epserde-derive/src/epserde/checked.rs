@@ -12,7 +12,8 @@ use quote::{quote, quote_spanned};
 use std::collections::HashSet;
 use syn::{Data, spanned::Spanned};
 
-/// Generates the implementation of `Checkable`.
+/// Generates the implementation of `Checkable`, and the assertions of the
+/// attributes `#[epserde(no_bit_scan)]` and `#[epserde(no_utf8_scan)]`.
 ///
 /// The implementation applies when the types of the fields implement
 /// `Checkable`. Deep-copy types are sound on arbitrary input in checked mode
@@ -33,12 +34,18 @@ use syn::{Data, spanned::Spanned};
 /// only when the calling constant is, so a field type with padding is
 /// reported only when the type is used with a checked serialization method.
 ///
-/// The constants `Checkable::NO_BIT_SCAN` and `Checkable::NO_UTF8_SCAN` chain
-/// those of the fields in the same way. If the type is marked with
-/// `#[epserde(no_bit_scan)]` or `#[epserde(no_utf8_scan)]`, the corresponding
-/// constants of the fields are instead chained directly, with spans at the
-/// field types: the compiler evaluates at the definition those of field types
-/// not involving type parameters, reporting errors at the fields.
+/// The constants `Checkable::NO_BIT_SCAN` and `Checkable::NO_UTF8_SCAN` are
+/// the conjunctions of those of the fields. The attributes emit, for each
+/// field type not involving type or const parameters, a free constant spanned
+/// at the field type asserting the corresponding constant of the field type,
+/// so that the compiler reports, also with `cargo check`, an error pointing at
+/// the field (also when the field type is not `Checkable`). On zero-copy
+/// types, which contain no sequences, `#[epserde(no_bit_scan)]` asserts
+/// instead that the types of the fields accept every bit pattern, so that the
+/// elements of a sequence of the type are not validated;
+/// `#[epserde(no_utf8_scan)]` is rejected, as zero-copy types contain no
+/// strings, and so is `#[epserde(no_bit_scan)]` on zero-copy enums, whose
+/// tags have invalid bit patterns.
 ///
 /// Bounds on field types are higher-ranked bounds with a dummy lifetime, so
 /// an implementation whose field bound does not hold (e.g., for a field of a
@@ -123,33 +130,88 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     };
 
     // The constants of the fields are chained through a const function that
-    // defers their evaluation to that of the constant of the type, or, when
-    // asserted, directly, so that the compiler evaluates at the definition
-    // those of field types not involving parameters; all tokens, including
-    // the name of the constant, are spanned at the field type, so that errors
-    // point at the field
-    let chain = |constant: &str, verify: &str, direct: bool| {
-        let constant = syn::Ident::new(constant, proc_macro2::Span::call_site());
-        let verify = syn::Ident::new(verify, proc_macro2::Span::call_site());
-        if direct {
-            let items = field_types.iter().map(|ty| {
-                let constant = syn::Ident::new(&constant.to_string(), ty.span());
+    // defers their evaluation to that of the constant of the type
+    let padding_chain = quote! {
+        #(
+            ::epserde::checked::__verify::<#field_types>();
+        )*
+    };
+
+    let is_enum = matches!(input.data, Data::Enum(_));
+    if ctx.is_zero_copy && ctx.no_utf8_scan {
+        return syn::Error::new_spanned(
+            name,
+            format!(
+                "#[epserde(no_utf8_scan)] is meaningless on zero-copy type {name_str}, as zero-copy types contain no strings"
+            ),
+        )
+        .to_compile_error();
+    }
+    if ctx.is_zero_copy && is_enum && ctx.no_bit_scan {
+        return syn::Error::new_spanned(
+            name,
+            format!(
+                "The tags of zero-copy enum {name_str} have invalid bit patterns, so checked deserialization validates in linear time the elements of a sequence of {name_str}: #[epserde(no_bit_scan)] cannot hold"
+            ),
+        )
+        .to_compile_error();
+    }
+
+    // Assertions of the attributes, one per field type not involving
+    // parameters, spanned at the field type
+    let params: Vec<String> = ctx
+        .type_const_params
+        .iter()
+        .map(|p| p.to_string())
+        .collect();
+    let assertable: Vec<&syn::Type> = field_types
+        .iter()
+        .copied()
+        .filter(|ty| !mentions_any(quote!(#ty), &params))
+        .collect();
+    let mut asserts = proc_macro2::TokenStream::new();
+    if ctx.no_bit_scan {
+        for ty in &assertable {
+            asserts.extend(if ctx.is_zero_copy {
+                let msg = format!(
+                    "Field type {} has invalid bit patterns, so checked deserialization validates in linear time the elements of a sequence of {name_str} (#[epserde(no_bit_scan)])",
+                    type_string(ty)
+                );
                 quote_spanned! {ty.span()=>
-                    let _ = <#ty as ::epserde::checked::Checkable>::#constant;
+                    const _: () = ::core::assert!(
+                        <#ty as ::epserde::checked::Checkable>::NO_BIT_SCAN
+                            && <#ty as ::epserde::traits::CopyType>::ANY_BITS,
+                        #msg
+                    );
+                }
+            } else {
+                let msg = format!(
+                    "Checked deserialization of field type {} of {name_str} validates, in time linear in their length, the elements of a sequence whose zero-copy type has invalid bit patterns (#[epserde(no_bit_scan)])",
+                    type_string(ty)
+                );
+                quote_spanned! {ty.span()=>
+                    const _: () = ::core::assert!(
+                        <#ty as ::epserde::checked::Checkable>::NO_BIT_SCAN,
+                        #msg
+                    );
                 }
             });
-            quote!(#(#items)*)
-        } else {
-            quote! {
-                #(
-                    ::epserde::checked::#verify::<#field_types>();
-                )*
-            }
         }
-    };
-    let padding_chain = chain("NO_PADDING", "__verify", false);
-    let bit_scan_chain = chain("NO_BIT_SCAN", "__verify_no_bit_scan", ctx.no_bit_scan);
-    let utf8_scan_chain = chain("NO_UTF8_SCAN", "__verify_no_utf8_scan", ctx.no_utf8_scan);
+    }
+    if ctx.no_utf8_scan {
+        for ty in &assertable {
+            let msg = format!(
+                "Checked deserialization of field type {} of {name_str} checks that strings are valid UTF-8, in time linear in their length (#[epserde(no_utf8_scan)])",
+                type_string(ty)
+            );
+            asserts.extend(quote_spanned! {ty.span()=>
+                const _: () = ::core::assert!(
+                    <#ty as ::epserde::checked::Checkable>::NO_UTF8_SCAN,
+                    #msg
+                );
+            });
+        }
+    }
 
     let items = quote! {
         #[automatically_derived]
@@ -157,20 +219,17 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         where
             #(#bounds,)*
         {
-            #[allow(clippy::let_unit_value)]
             const NO_PADDING: () = {
                 #padding_chain
                 #padding_check
             };
-            #[allow(clippy::let_unit_value)]
-            const NO_BIT_SCAN: () = {
-                #bit_scan_chain
-            };
-            #[allow(clippy::let_unit_value)]
-            const NO_UTF8_SCAN: () = {
-                #utf8_scan_chain
-            };
+            const NO_BIT_SCAN: bool =
+                true #(&& <#field_types as ::epserde::checked::Checkable>::NO_BIT_SCAN)*;
+            const NO_UTF8_SCAN: bool =
+                true #(&& <#field_types as ::epserde::checked::Checkable>::NO_UTF8_SCAN)*;
         }
+
+        #asserts
     };
 
     if ctx.no_bit_scan || ctx.no_utf8_scan {
@@ -178,4 +237,43 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     } else {
         quote! { ::epserde::__checkable_impls! { #items } }
     }
+}
+
+/// Returns whether the given tokens contain, at any depth, an identifier in
+/// `names` or `Self`.
+///
+/// Used to find field types involving type or const parameters, which cannot
+/// be named in free constants. The test is syntactic, and errs on the side of
+/// skipping types (e.g., a path segment with the same name as a parameter).
+fn mentions_any(tokens: proc_macro2::TokenStream, names: &[String]) -> bool {
+    tokens.into_iter().any(|token| match token {
+        proc_macro2::TokenTree::Ident(ident) => {
+            ident == "Self" || names.iter().any(|name| ident == name)
+        }
+        proc_macro2::TokenTree::Group(group) => mentions_any(group.stream(), names),
+        _ => false,
+    })
+}
+
+/// Returns a compact rendering of a type for diagnostics (token streams
+/// render with spaces around punctuation, as in `Vec < u8 >`).
+fn type_string(ty: &syn::Type) -> String {
+    let mut s = quote!(#ty).to_string();
+    for (from, to) in [
+        (" <", "<"),
+        ("< ", "<"),
+        (" >", ">"),
+        (" ,", ","),
+        (" :: ", "::"),
+        (":: ", "::"),
+        ("& ", "&"),
+        ("[ ", "["),
+        (" ]", "]"),
+        (" ;", ";"),
+        ("( ", "("),
+        (" )", ")"),
+    ] {
+        s = s.replace(from, to);
+    }
+    s
 }

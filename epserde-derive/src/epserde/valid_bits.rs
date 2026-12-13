@@ -13,21 +13,16 @@
 //! the tag, followed by a `repr(C)` union of `repr(C)` structures containing
 //! the fields of each variant. The tag is a field-less enum with the same
 //! discriminants, which is `repr(C)`, or has the given integer type. Thus, we
-//! generate a local field-less enum mirroring the tag, whose values give the
-//! valid tags, and we compute the offsets of the fields of each variant using
+//! generate a local field-less enum mirroring the tag (the same used by the
+//! type hash), whose values give the valid tags, and we compute the offsets of the fields of each variant using
 //! the `repr(C)` layout algorithm (each field is placed at the first offset
 //! after the previous field that is a multiple of its alignment).
 
 use super::EpserdeContext;
 use crate::attrs::repr_hints;
-use crate::type_info::enums::replace_self;
+use crate::type_info::enums::gen_tag_mirror;
 use quote::{format_ident, quote};
 use syn::{Data, DataEnum};
-
-/// The integer types that can specify the tag type of an enum.
-const INT_REPRS: [&str; 12] = [
-    "u8", "u16", "u32", "u64", "u128", "usize", "i8", "i16", "i32", "i64", "i128", "isize",
-];
 
 /// Returns the name of the field-less enum mirroring the tag of a zero-copy
 /// enum.
@@ -36,40 +31,19 @@ pub(crate) fn tag_name() -> syn::Ident {
 }
 
 /// Generates the definition of a local field-less enum with the
-/// representation and the discriminants of the tag of the given enum, and of
-/// a constant `__EPSERDE_TAGS` containing its values in order of declaration.
+/// representation and the discriminants of the tag of the given enum (see
+/// [`gen_tag_mirror`]), and of a constant `__EPSERDE_TAGS` containing its
+/// values in order of declaration.
 pub(crate) fn gen_tag_def(ctx: &EpserdeContext, e: &DataEnum) -> proc_macro2::TokenStream {
     let tag = tag_name();
     // Zero-copy types are checked to be repr(C) before we get here, so the
     // hints parse
     let hints = repr_hints(&ctx.derive_input.attrs).unwrap_or_default();
-    let repr = match hints.iter().find(|h| INT_REPRS.contains(&h.as_str())) {
-        Some(int) => {
-            let int = format_ident!("{}", int);
-            quote!(#int)
-        }
-        None => quote!(C),
-    };
-    let variants = e.variants.iter().map(|v| {
-        let ident = &v.ident;
-        match &v.discriminant {
-            // Self would denote the mirror (see replace_self)
-            Some((_, expr)) => {
-                let expr = replace_self(quote!(#expr), &ctx.derive_input.ident);
-                quote!(#ident = #expr)
-            }
-            None => quote!(#ident),
-        }
-    });
+    let mirror = gen_tag_mirror(&hints, &ctx.derive_input.ident, e, &tag);
     let idents = e.variants.iter().map(|v| &v.ident);
     let num_variants = e.variants.len();
     quote! {
-        #[repr(#repr)]
-        #[derive(Clone, Copy)]
-        #[allow(dead_code, non_camel_case_types, clippy::enum_variant_names)]
-        enum #tag {
-            #(#variants,)*
-        }
+        #mirror
         const __EPSERDE_TAGS: [#tag; #num_variants] = [#(#tag::#idents,)*];
     }
 }

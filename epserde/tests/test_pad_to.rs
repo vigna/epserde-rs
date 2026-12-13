@@ -39,20 +39,20 @@ fn test_pad_to() -> anyhow::Result<()> {
     let x = MyStruct { u: 0x89 };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { x.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { x.serialize_unchecked(&mut cursor)? };
 
     // Do an ε-copy deserialization
-    let eps = unsafe { <MyStruct>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <MyStruct>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(*eps, x);
 
     // Create a new value to serialize
     let x = MyStruct2 { u: 0x89 };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { x.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { x.serialize_unchecked(&mut cursor)? };
 
     // Do an ε-copy deserialization
-    let eps = unsafe { <MyStruct2>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <MyStruct2>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(*eps, x);
 
     // Create a new value to serialize
@@ -60,10 +60,10 @@ fn test_pad_to() -> anyhow::Result<()> {
     // We need a higher alignment
     let mut cursor = <AlignedCursor<Aligned64>>::new();
     // Serialize
-    let _bytes_written = unsafe { x.serialize(&mut cursor)? };
+    let _bytes_written = unsafe { x.serialize_unchecked(&mut cursor)? };
 
     // Do an ε-copy deserialization
-    let eps = unsafe { <MyStruct64>::deserialize_eps(cursor.as_bytes())? };
+    let eps = unsafe { <MyStruct64>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(*eps, x);
     Ok(())
 }
