@@ -1,0 +1,38 @@
+[package]
+name = "epserde-rkyv-bench-elias-fano"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Benchmark: queries on an Elias–Fano structure of sux, in memory, as an ε-serde image, and as an rkyv archive"
+
+# Standalone crate, with its own lock file.
+[workspace]
+
+# The profile sux benchmarks are compiled with.
+[profile.bench]
+opt-level = 3
+lto = "fat"
+overflow-checks = false
+debug = true
+debug-assertions = false
+codegen-units = 1
+
+# The benchmark is compiled with the features of sux it was written for.
+[features]
+default = ["rkyv", "epserde", "mmap"]
+rkyv = []
+epserde = []
+mmap = []
+
+[dev-dependencies]
+sux = { git = "https://github.com/vigna/sux-rs", tag = "rkyv-bench", features = ["rkyv", "epserde", "mmap"] }
+epserde = { version = "0.13.0", default-features = false, features = ["std", "derive", "mmap"] }
+rkyv = { version = "0.8.18", default-features = false, features = ["std", "pointer_width_64"] }
+criterion = { version = "0.7.0", default-features = false, features = ["html_reports", "plotters", "cargo_bench_support"] }
+rand = "0.10.1"
+mmap-rs = "0.7.0"
+tempfile = "3.9.0"
+
+[[bench]]
+name = "bench_elias_fano"
+harness = false
