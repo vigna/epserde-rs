@@ -3,16 +3,15 @@ name = "epserde-rkyv-bench"
 version = "0.1.0"
 edition = "2024"
 publish = false
-description = "Benchmark: depth-first visits on a Erdős–Rényi graph ε-copy loaded by ε-serde vs zero-copy loaded by rkyv"
+description = "Benchmark: pointer chase on a Vec<Vec<u64>> ε-copy deserialized by ε-serde vs accessed in place by rkyv"
 
 # Standalone crate: keep rkyv and friends out of the main workspace lock file.
 [workspace]
 
 [dependencies]
-epserde = { path = "../epserde" }
+epserde = "=0.13.2"
 rkyv = { version = "0.8.16", features = ["pointer_width_64"] }
 rand = { version = "0.9", features = ["small_rng"] }
-clap = { version = "4", features = ["derive"] }
 memmap2 = "0.9"
 anyhow = "1"
 

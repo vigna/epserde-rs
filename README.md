@@ -51,17 +51,17 @@ owned and, say, memory-mapped instances.
 ε-serde provides two families of serialization and deserialization methods,
 which use the same format:
 
-- The _checked_ methods, whose names end with `_checked`, are safe: whatever
-  the input, deserialization yields a valid value or an error. They are
-  available for types satisfying a few restrictions: zero-copy data must
-  accept every bit pattern and, to be serialized, contain no padding, which is
-  checked at compile time. Values with a validity invariant, such as `bool`,
+- The _checked_ methods, whose names end with `_checked`, are safe: whatever the
+  input, deserialization returns a valid value, returns an error, or panics.
+  They are available for types satisfying a few restrictions: zero-copy data
+  must accept every bit pattern and, to be serialized, contain no padding, which
+  is checked at compile time. Values with a validity invariant, such as `bool`,
   `char`, and nonzero integers, are checked in constant time when they are
-  deserialized by value (e.g., as fields of deep-copy types), but they cannot
-  be part of zero-copy data (e.g., they cannot be the elements of a vector),
-  and zero-copy enums are not checkable at all. Strings are checked to be
-  valid UTF-8. Types deriving [`Epserde`] are checkable automatically when the
-  types of their fields are.
+  deserialized by value (e.g., as fields of deep-copy types), but they cannot be
+  part of zero-copy data (e.g., they cannot be the elements of a vector), and
+  zero-copy enums are not checkable at all. Strings are checked to be valid
+  UTF-8. Types deriving [`Epserde`] are checkable automatically when the types
+  of their fields are.
 
 - The _unchecked_ methods are available for all types, but they are `unsafe`,
   as they perform no validation: they must be used only on data coming from a
@@ -116,8 +116,8 @@ These are the main limitations you should be aware of before choosing to use
   new structure you will need to couple permanently the instance with its
   serialization support, which is obtained by putting it in a [`MemCase`] using
   the convenience methods [`Deserialize::load_mem`], [`Deserialize::read_mem`],
-  [`Deserialize::load_mmap`], [`Deserialize::read_mmap`], and
-  [`Deserialize::mmap`].
+  [`Deserialize::load_mmap`], [`Deserialize::read_mmap`], [`Deserialize::mmap`],
+  and their checked variants.
 
 - You must write `impl` blocks that work both for `T` and for
   `DeserType<'_,T>`. For example, if you have a field of type `Vec<T>`, you will
@@ -140,13 +140,15 @@ These are the main limitations you should be aware of before choosing to use
   designed your type following the ε-serde guidelines or that you use standard
   types.
 
-- The instance you get by deserialization has essentially the same type
-  as the one you serialized, except that type parameters will be replaced by
-  their deserialization associated type (e.g., vectors will become references to
+- The instance you get by deserialization has essentially the same type as the
+  one you serialized, except that type parameters will be replaced by their
+  deserialization associated type (e.g., vectors will become references to
   slices). This is not the case with [rkyv], which requires you to reimplement
   all methods on a new, different deserialization type, in which, in particular,
   all primitive types are replaced with [rkyv]'s endianness-specific
-  counterparts.
+  counterparts. Note that the reimplementation is not a mere delegation: all
+  methods taking or returning a reference to a substructure must be rewritten to
+  use the deserialization type of the substructure.
 
 - The structure you get by deserialization has exactly the same performance as
   the structure you serialized. This is not the case with [zerovec] or [rkyv],
