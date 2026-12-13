@@ -833,6 +833,7 @@ pub trait Deserialize: DeserInner {
         Self: Checkable,
     {
         let mut backend = ReaderWithPos::new_checked(backend);
+        const { <Self as Checkable>::ASSERTIONS };
         Self::__check_header(&mut backend)?;
         // SAFETY: Self is Checkable and the backend is in checked mode
         unsafe { Self::_deser_full_inner(&mut backend) }
@@ -857,6 +858,7 @@ pub trait Deserialize: DeserInner {
         Self: Checkable,
     {
         let mut backend = SliceWithPos::new_checked(backend);
+        const { <Self as Checkable>::ASSERTIONS };
         Self::__check_header(&mut backend)?;
         // SAFETY: Self is Checkable and the backend is in checked mode
         unsafe { Self::_deser_eps_inner(&mut backend) }

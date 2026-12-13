@@ -64,24 +64,18 @@ mod utils;
 /// structures are validated, and the tags of enums, followed by the fields of
 /// the corresponding variant.
 ///
-/// The attribute `#[epserde(no_padding)]` asserts that the types of the
-/// fields have no padding and, for a zero-copy type without type or const
-/// parameters, that the type itself has no padding, so that the type can be
-/// used with the checked serialization methods. The attribute
-/// `#[epserde(no_bit_scan)]` asserts that checked deserialization of the type
-/// does not validate, in time linear in their length, the elements of
-/// vectors, boxed slices, or slices, that is, that their zero-copy element
-/// types accept every bit pattern; the attribute `#[epserde(no_utf8_scan)]`
-/// asserts that the type contains no strings, which are validated as UTF-8 in
-/// linear time. If an assertion does not hold for
-/// the type of a field not involving type or const parameters, or if the type
-/// of the field does not implement `Checkable`, the compiler reports an error
-/// at the definition of the type, pointing at the field. On a zero-copy type,
-/// `#[epserde(no_bit_scan)]` asserts instead that the types of the fields
-/// accept every bit pattern, so that the elements of a sequence of the type are
-/// not validated (zero-copy enums cannot satisfy it, as their tags have
-/// invalid bit patterns); `#[epserde(no_utf8_scan)]` cannot be used on
-/// zero-copy types.
+/// The attributes `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
+/// `#[epserde(no_utf8_scan)]` assert that the type has no padding, so that it
+/// can be used with the checked serialization methods, that checked
+/// deserialization of the type does not validate, in time linear in their
+/// length, the elements of vectors, boxed slices, or slices, and that the
+/// type contains no strings, respectively. They are checked at the definition
+/// of the type on the types of the fields not involving type or const
+/// parameters, with an error pointing at the field (also if its type does not
+/// implement `Checkable`), and on the instantiations of generic types used with
+/// the checked methods. See the [assertions section] of the documentation of
+/// the module `checked` for the details, including the meaning of the
+/// attributes on zero-copy types.
 ///
 /// # The `force_full_copy` field attribute
 ///
@@ -210,6 +204,7 @@ mod utils;
 ///
 /// [ε-serde]: Epserde
 /// [checked methods]: https://docs.rs/epserde/latest/epserde/checked/
+/// [assertions section]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
 #[proc_macro_derive(Epserde, attributes(epserde))]
 pub fn epserde_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     epserde::derive(input)

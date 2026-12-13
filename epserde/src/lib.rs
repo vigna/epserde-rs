@@ -73,6 +73,28 @@ macro_rules! __checkable_assert {
         );
     };
 }
+/// Compile-time checks without the feature `checked`.
+///
+/// The attributes asserting properties of a type require the feature
+/// `checked`:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde)]
+/// struct Data { v: Vec<u64> }
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde)]
+/// #[epserde(no_padding)]
+/// struct Data { v: Vec<u64> }
+/// ```
+#[cfg(all(doctest, feature = "derive", not(feature = "checked")))]
+pub struct CompileChecksWithoutChecked;
+
 pub mod impls;
 pub mod ser;
 pub mod traits;

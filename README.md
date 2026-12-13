@@ -75,7 +75,12 @@ when you need the unchecked ones.
 
 Memory mapping a file is `unsafe` also with the checked methods, as the file
 might be modified while it is mapped, but that is the only safety requirement.
-See the [specification](#checked-serialization-and-deserialization) and the
+The attributes `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
+`#[epserde(no_utf8_scan)]` assert at compile time that a type has no padding,
+so that it can be serialized by the checked methods, and that checked
+deserialization of the type does not validate in linear time the elements of
+sequences, or strings, respectively. See the
+[specification](#checked-serialization-and-deserialization) and the
 documentation of the [`checked`] module for the details.
 
 ## Who
@@ -1703,12 +1708,9 @@ their length, both by full-copy and ε-copy deserialization. Strings
 linear time. Deep-copy types, as usual, are deserialized field by field, and the
 tags of their enums are checked.
 
-For the standard types and for types deriving [`Epserde`], the deserialization
-type of a [`Checkable`] type is [`Checkable`], too, as the references, slices,
-and string slices introduced by ε-copy deserialization are [`Checkable`]
-whenever the types they replace are. Thus, a value ε-copy deserialized from the
-output of a checked serialization can be serialized again with the checked
-methods, yielding the same bytes.
+A value ε-copy deserialized from the output of a checked serialization can be
+serialized again with the checked methods, yielding the same bytes (see the
+[`checked`] module).
 
 Checked deserialization never passes uninitialized memory to [`read_exact`]. It
 does not depend on the absence of padding, as padding bytes accept every value:
@@ -1721,26 +1723,19 @@ methods are safe, except for [`Deserialize::mmap_checked`], whose only safety
 requirement is that the file is not modified while it is mapped.
 
 The absence of padding is verified at compile time when a checked serialization
-method is called (only by `cargo build`). The attribute `#[epserde(no_padding)]`
-asserts it at the definition of a type for the types of its fields not
-involving type or const parameters (the error points at the offending field,
-also if its type is not [`Checkable`]) and, for a zero-copy type without type or
-const parameters, for the type itself; the macro [`assert_no_padding!`] asserts
-it for given types. In both cases the error is reported also by `cargo check`.
-
-The boolean constants [`Checkable::NO_BIT_SCAN`] and
-[`Checkable::NO_UTF8_SCAN`] are true if checked deserialization of the type
-does not check the elements of a sequence, or strings, respectively. They are
-asserted at compile time for the types of the fields of a type marked with
-`#[epserde(no_bit_scan)]` or `#[epserde(no_utf8_scan)]`, respectively (the
-error points at the offending field, also if its type is not [`Checkable`]),
-and for the types passed to the macros [`assert_no_bit_scan!`] and
-[`assert_no_utf8_scan!`]. In both cases the error is reported also by `cargo
-check`. For a type with type parameters, the attributes verify the types of the
-fields not involving the parameters: the macros can verify its instantiations.
-On a zero-copy type, `#[epserde(no_bit_scan)]` asserts instead that the types
-of its fields accept every bit pattern, so that the elements of a sequence of
-the type are not checked.
+method is called (only by `cargo build`). The attributes
+`#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
+`#[epserde(no_utf8_scan)]` assert that a type has no padding, or that the
+boolean constants [`Checkable::NO_BIT_SCAN`] and [`Checkable::NO_UTF8_SCAN`]
+are true, that is, that checked deserialization of the type does not validate
+the elements of a sequence, or strings, respectively. They are checked at the
+definition of the type (also by `cargo check`) on the types of the fields not
+involving type or const parameters, with an error pointing at the offending
+field, also if its type is not [`Checkable`], and on the instantiations of
+generic types used with a checked method (by `cargo build`). The macros
+[`assert_no_padding!`], [`assert_no_bit_scan!`], and [`assert_no_utf8_scan!`]
+make the same assertions on given types. The [assertions section] of the
+documentation of the [`checked`] module contains the details.
 
 ## Derived and hand-made implementations
 
@@ -1752,14 +1747,11 @@ must satisfy [a few prerequisites]. Types are usable with the [checked
 methods](#checked-and-unchecked-methods) whenever the types of their fields are
 (and, for serialization, zero-copy types have no padding); the attributes
 `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
-`#[epserde(no_utf8_scan)]` assert that a type has no padding, or that checked
-deserialization of a type does not check in linear time the elements of
-sequences, or strings, respectively, reporting an error at the definition of the
-type, pointing at the offending field, otherwise (see the [specification of
-checked serialization and deserialization] for the details). Types with
-hand-made implementations, instead, can be used only with the unchecked methods,
-unless they implement the unsafe trait [`Checkable`], whose documentation
-describes the requirements.
+`#[epserde(no_utf8_scan)]` assert properties of the type (see the [specification
+of checked serialization and deserialization]). Types with hand-made
+implementations, instead, can be used only with the unchecked methods, unless
+they implement the unsafe trait [`Checkable`], whose documentation describes the
+requirements.
 
 The macro provides also an `#[epserde(bound(ser = ..., deser = ...))]` attribute,
 which can be used to add trait bounds to the generated code (see the example
@@ -1858,6 +1850,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`Deserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
 [`assert_no_padding!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_padding.html
 [`assert_no_bit_scan!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_bit_scan.html
+[assertions section]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
 [specification of checked serialization and deserialization]: #checked-serialization-and-deserialization
 [`assert_no_utf8_scan!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_utf8_scan.html
 [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html

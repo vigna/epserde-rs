@@ -214,6 +214,7 @@ pub trait Serialize {
         Self: Checkable,
     {
         const { <Self as Checkable>::NO_PADDING };
+        const { <Self as Checkable>::ASSERTIONS };
         // SAFETY: Checkable types whose constant NO_PADDING evaluates
         // successfully write only initialized bytes
         unsafe { self.serialize_unchecked(backend) }
@@ -234,6 +235,7 @@ pub trait Serialize {
         Self: Checkable,
     {
         const { <Self as Checkable>::NO_PADDING };
+        const { <Self as Checkable>::ASSERTIONS };
         // SAFETY: Checkable types whose constant NO_PADDING evaluates
         // successfully write only initialized bytes
         unsafe { self.serialize_with_schema_unchecked(backend) }

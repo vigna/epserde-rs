@@ -13,7 +13,7 @@
 //! The constants of [`Checkable`] of types with type parameters evaluate those
 //! of their parameters.
 
-use super::Checkable;
+use super::{Checkable, chain_assertions};
 use crate::impls::iter::SerIter;
 use crate::traits::{CopySelector, CopyType};
 use core::hash::BuildHasherDefault;
@@ -102,6 +102,7 @@ impl_checkable_leaf!(['a] &'a str, false);
 
 unsafe impl<T: Checkable, const N: usize> Checkable for [T; N] {
     const NO_PADDING: () = T::NO_PADDING;
+    const ASSERTIONS: () = chain_assertions::<T>();
     const NO_BIT_SCAN: bool = T::NO_BIT_SCAN;
     const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
 }
@@ -123,6 +124,7 @@ macro_rules! impl_checkable_seq {
     ($($ty:ty),*) => {$(
         unsafe impl<T: CopyType + Checkable> Checkable for $ty {
             const NO_PADDING: () = T::NO_PADDING;
+            const ASSERTIONS: () = chain_assertions::<T>();
             const NO_BIT_SCAN: bool = seq_no_bit_scan::<T>();
             const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
         }
@@ -148,6 +150,7 @@ macro_rules! impl_checkable_tuples {
             };
             const NO_BIT_SCAN: bool = T::NO_BIT_SCAN;
             const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
+            const ASSERTIONS: () = chain_assertions::<T>();
         }
     };
 }
@@ -174,6 +177,9 @@ macro_rules! impl_checkable_generic {
             };
             const NO_BIT_SCAN: bool = true $( && $p::NO_BIT_SCAN )+;
             const NO_UTF8_SCAN: bool = true $( && $p::NO_UTF8_SCAN )+;
+            const ASSERTIONS: () = {
+                $( chain_assertions::<$p>(); )+
+            };
         }
     )*};
 }
@@ -205,6 +211,7 @@ impl_checkable_generic!(
 
 unsafe impl<T: CopyType + Checkable, I: ExactSizeIterator> Checkable for SerIter<T, I> {
     const NO_PADDING: () = T::NO_PADDING;
+    const ASSERTIONS: () = chain_assertions::<T>();
     const NO_BIT_SCAN: bool = seq_no_bit_scan::<T>();
     const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
 }

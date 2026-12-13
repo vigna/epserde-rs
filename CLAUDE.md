@@ -151,7 +151,18 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   `ANY_BITS` (so sequences of the type are not scanned); it is rejected on
   zero-copy enums, and `no_utf8_scan` is rejected on zero-copy types.
   `assert_no_padding!`/`assert_no_bit_scan!`/`assert_no_utf8_scan!` assert the
-  constants of given types. No zero-copy type is uninhabited (an enum without
+  constants of given types. A fourth constant, `ASSERTIONS: ()` (default `()`),
+  is evaluated by every checked method (serialization and deserialization):
+  std generic impls and derived impls chain it through
+  `checked::chain_assertions::<F>()`, and for derived types with type/const
+  parameters it also asserts the attributes on the instantiation
+  (`chain_no_padding::<Self>()`, `assert!(Self::NO_BIT_SCAN)`, ...), so
+  instantiations violating an attribute fail at `cargo build`, also when
+  nested. Non-generic types skip these asserts, as the definition-time free
+  constants already cover all their fields (and would duplicate errors). The
+  canonical user-facing description of the attributes is the "Assertions"
+  section of the `checked` module docs; README, derive docs, and CHANGELOG
+  summarize and link to it. No zero-copy type is uninhabited (an enum without
   variants cannot be `repr(C)`, E0084), which is why validation skips
   zero-sized values.
 
