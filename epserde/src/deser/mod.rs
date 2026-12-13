@@ -1003,7 +1003,7 @@ pub trait Deserialize: DeserInner {
     /// See [`deserialize_full_unchecked`].
     ///
     /// [`deserialize_full_unchecked`]: Self::deserialize_full_unchecked
-    #[deprecated(since = "0.13.3", note = "use deserialize_full_unchecked instead")]
+    #[deprecated(since = "0.13.3", note = "use `deserialize_full_uncheck` or `deserialize_full_unchecked` instead")]
     unsafe fn deserialize_full(backend: &mut impl ReadNoStd) -> Result<Self>;
 
     /// Deprecated alias of [`deserialize_eps_unchecked`].
@@ -1016,7 +1016,7 @@ pub trait Deserialize: DeserInner {
     /// See [`deserialize_eps_unchecked`].
     ///
     /// [`deserialize_eps_unchecked`]: Self::deserialize_eps_unchecked
-    #[deprecated(since = "0.13.3", note = "use deserialize_eps_unchecked instead")]
+    #[deprecated(since = "0.13.3", note = "use `deserialize_eps_checked` or `deserialize_eps_unchecked` instead")]
     unsafe fn deserialize_eps(backend: &'_ [u8]) -> Result<Self::DeserType<'_>>;
 
     /// Deprecated alias of [`load_full_unchecked`].
@@ -1027,7 +1027,7 @@ pub trait Deserialize: DeserInner {
     ///
     /// [`load_full_unchecked`]: Self::load_full_unchecked
     #[cfg(feature = "std")]
-    #[deprecated(since = "0.13.3", note = "use load_full_unchecked instead")]
+    #[deprecated(since = "0.13.3", note = "use `load_full_checked` or `load_full_unchecked` instead")]
     unsafe fn load_full(path: impl AsRef<Path>) -> anyhow::Result<Self> {
         let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
         let mut buf_reader = BufReader::new(file);
@@ -1041,7 +1041,7 @@ pub trait Deserialize: DeserInner {
     /// See [`read_mem_unchecked`].
     ///
     /// [`read_mem_unchecked`]: Self::read_mem_unchecked
-    #[deprecated(since = "0.13.3", note = "use read_mem_unchecked instead")]
+    #[deprecated(since = "0.13.3", note = "use `read_mem_checked` or `read_mem_unchecked` instead")]
     unsafe fn read_mem(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: the caller guarantees the Deserialize contract
         unsafe {
@@ -1059,7 +1059,7 @@ pub trait Deserialize: DeserInner {
     ///
     /// [`load_mem_unchecked`]: Self::load_mem_unchecked
     #[cfg(feature = "std")]
-    #[deprecated(since = "0.13.3", note = "use load_mem_unchecked instead")]
+    #[deprecated(since = "0.13.3", note = "use `load_mem_checked` or `load_mem_unchecked` instead")]
     unsafe fn load_mem(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
         let file_len = path
             .as_ref()
@@ -1083,7 +1083,7 @@ pub trait Deserialize: DeserInner {
     ///
     /// [`read_mmap_unchecked`]: Self::read_mmap_unchecked
     #[cfg(feature = "mmap")]
-    #[deprecated(since = "0.13.3", note = "use read_mmap_unchecked instead")]
+    #[deprecated(since = "0.13.3", note = "use `read_mmap_checked` or `read_mmap_unchecked` instead")]
     unsafe fn read_mmap(
         read: impl ReadNoStd,
         size: usize,
@@ -1105,7 +1105,7 @@ pub trait Deserialize: DeserInner {
     ///
     /// [`load_mmap_unchecked`]: Self::load_mmap_unchecked
     #[cfg(all(feature = "mmap", feature = "std"))]
-    #[deprecated(since = "0.13.3", note = "use load_mmap_unchecked instead")]
+    #[deprecated(since = "0.13.3", note = "use `load_mmap_checked` or `load_mmap_unchecked` instead")]
     unsafe fn load_mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
         let file_len = path
             .as_ref()
@@ -1129,7 +1129,7 @@ pub trait Deserialize: DeserInner {
     ///
     /// [`mmap_unchecked`]: Self::mmap_unchecked
     #[cfg(all(feature = "mmap", feature = "std"))]
-    #[deprecated(since = "0.13.3", note = "use mmap_unchecked instead")]
+    #[deprecated(since = "0.13.3", note = "use `mmap_checked` or `mmap_unchecked` instead")]
     unsafe fn mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: the caller guarantees the Deserialize contract and the
         // requirements of memory mapping
