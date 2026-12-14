@@ -1176,7 +1176,7 @@ struct Bits {
 
 /// Returns the bytes of the cursor with the length of a trailing vector of `n`
 /// one-byte elements replaced by `len`.
-fn with_len(cursor: &AlignedCursor, n: usize, len: u64) -> AlignedCursor {
+fn with_len(cursor: &AlignedCursor, n: usize, len: usize) -> AlignedCursor {
     let mut tail = len.to_ne_bytes().to_vec();
     tail.extend_from_slice(&cursor.as_bytes()[cursor.as_bytes().len() - n..]);
     corrupt_tail(cursor, &tail)
@@ -1195,7 +1195,7 @@ fn test_known_length() -> Result<()> {
         Err(Error::InvalidValue(_))
     ));
     // A vector longer than the input is rejected
-    for len in [4, 1 << 40, u64::MAX >> 1] {
+    for len in [4, 1 << 30, usize::MAX >> 1] {
         assert!(matches!(
             Bits::deserialize_eps_checked(with_len(&cursor, 3, len).as_bytes()),
             Err(Error::ReadError | Error::CapacityOverflow)
@@ -1213,7 +1213,7 @@ fn test_known_length() -> Result<()> {
     assert_eq!(Bits::load_full_checked(&path)?, flags);
     std::fs::write(&path, corrupt_tail(&cursor, &[2]).as_bytes())?;
     assert!(Bits::load_full_checked(&path).is_err());
-    std::fs::write(&path, with_len(&cursor, 3, 1 << 40).as_bytes())?;
+    std::fs::write(&path, with_len(&cursor, 3, 1 << 30).as_bytes())?;
     assert!(Bits::load_full_checked(&path).is_err());
     std::fs::remove_dir_all(&dir)?;
     Ok(())

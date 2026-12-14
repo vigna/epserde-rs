@@ -102,7 +102,9 @@ jobs:
         working-directory: ./epserde
         run: |
           mkdir -p fuzz/corpus/checked
-          cargo +nightly fuzz run checked fuzz/corpus/checked tests/fuzz/corpus -- -max_total_time=120
+          # The prebuilt cargo-fuzz targets musl by default, which AddressSanitizer
+          # does not support
+          cargo +nightly fuzz run --target x86_64-unknown-linux-gnu checked fuzz/corpus/checked tests/fuzz/corpus -- -max_total_time=120
       - name: Upload the failing inputs
         if: failure()
         uses: actions/upload-artifact@v4
