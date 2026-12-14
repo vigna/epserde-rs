@@ -39,7 +39,7 @@ cd epserde && for f in examples/*.rs; do cargo run --example "$(basename "${f%.r
 cd epserde && RUSTFLAGS="-C target-cpu=native" cargo +nightly fuzz run checked -- -max_total_time=300
 ```
 
-The fuzz crate `epserde/fuzz` is standalone (its own `[workspace]`); its library `src/lib.rs` is also included by `epserde/tests/test_checked_mutations.rs` via `#[path]`, so it must compile both as a crate root and as a module of an integration test (no crate-level attributes).
+The fuzz crate `epserde/fuzz` is standalone (its own `[workspace]`, not published); the code of its target is the module `epserde/tests/fuzz/mod.rs`, which the target includes via `#[path]` and `tests/test_checked_mutations.rs` declares as `mod fuzz`, so that the published crate (which excludes the nested fuzz package) contains everything its tests need.
 
 CI tests against Rust 1.85.0, stable, beta, and nightly, with three feature combinations: default, `--no-default-features --features 'derive'`, and `--all-features`.
 

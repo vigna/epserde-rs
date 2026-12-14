@@ -112,7 +112,9 @@ pub unsafe trait CopyType: Sized {
     /// accepting every bit pattern, such as the primitive numeric types: the
     /// standard types with invalid bit patterns and the [`Epserde`] derive
     /// macro override them, and implementations of the trait `Checkable` for
-    /// zero-copy types rely on these items being correct.
+    /// zero-copy types rely on these items being correct. In particular, an
+    /// implementation overriding [`is_valid_bits`] must set this constant to
+    /// `false`, as otherwise checked deserialization never calls the method.
     ///
     /// [`size_of::<Self>()`]: core::mem::size_of
     /// [`is_valid_bits`]: CopyType::is_valid_bits

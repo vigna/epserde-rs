@@ -98,17 +98,21 @@ pub trait ReadWithPos: ReadNoStd + Sized {
         false
     }
 
-    /// Returns the number of bytes left in the backend, if known.
+    /// Returns a hint on the number of bytes left in the backend, if
+    /// available.
     ///
-    /// In checked mode, the bound makes it possible to allocate at once the
-    /// memory of a vector whose length is read from the input: since the
-    /// vector cannot be longer than the input, memory usage is still
-    /// proportional to the length of the input.
+    /// In checked mode, the hint bounds the memory allocated at once for a
+    /// vector whose length is read from the input, so that a vector fitting
+    /// in the hint is allocated at once, and memory usage is still
+    /// proportional to the length of the input. The hint is used only for
+    /// this purpose: a wrong hint (e.g., the length of a file that is growing)
+    /// changes how memory is allocated, but not the result of
+    /// deserialization.
     ///
     /// The default implementation returns `None`.
     #[doc(hidden)]
     #[inline(always)]
-    fn __remaining(&self) -> Option<usize> {
+    fn __remaining_hint(&self) -> Option<usize> {
         None
     }
 }

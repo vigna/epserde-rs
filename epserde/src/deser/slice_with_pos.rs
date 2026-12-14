@@ -110,7 +110,7 @@ impl ReadWithPos for SliceWithPos<'_> {
     }
 
     #[inline(always)]
-    fn __remaining(&self) -> Option<usize> {
+    fn __remaining_hint(&self) -> Option<usize> {
         Some(self.data.len())
     }
 

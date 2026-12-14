@@ -23,7 +23,8 @@ pub struct ReaderWithPos<'a, F> {
     /// Whether the backend is in checked mode (see
     /// [`ReadWithPos::is_checked`]).
     checked: bool,
-    /// The length of the input, if known.
+    /// A hint on the length of the input, if available (see
+    /// [`ReadWithPos::__remaining_hint`]).
     len: Option<usize>,
 }
 
@@ -40,7 +41,8 @@ impl<'a, F: ReadNoStd> ReaderWithPos<'a, F> {
     }
 
     /// Creates a new [`ReaderWithPos`] in checked mode on top of a generic
-    /// [`ReadNoStd`] containing `len` bytes, if known.
+    /// [`ReadNoStd`] containing about `len` bytes, if available (see
+    /// [`ReadWithPos::__remaining_hint`]).
     ///
     /// See [`ReadWithPos::is_checked`].
     #[inline(always)]
@@ -80,7 +82,7 @@ impl<F: ReadNoStd> ReadWithPos for ReaderWithPos<'_, F> {
     }
 
     #[inline(always)]
-    fn __remaining(&self) -> Option<usize> {
+    fn __remaining_hint(&self) -> Option<usize> {
         self.len.map(|len| len.saturating_sub(self.pos))
     }
 

@@ -2,7 +2,7 @@
 name = "epserde-fuzz"
 version = "0.0.0"
 edition = "2024"
-# The library is also compiled by the tests of ε-serde
+# The code of the target is also compiled by the tests of ε-serde
 rust-version = "1.85"
 publish = false
 description = "Fuzzing of the checked deserialization methods of ε-serde"
@@ -16,6 +16,7 @@ cargo-fuzz = true
 [dependencies]
 epserde = { path = ".." }
 libfuzzer-sys = "0.4"
+anyhow = "1"
 
 [[bin]]
 name = "checked"

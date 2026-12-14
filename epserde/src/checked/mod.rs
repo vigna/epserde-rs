@@ -103,6 +103,26 @@
 //! # }
 //! ```
 //!
+//! # Memory usage
+//!
+//! Checked deserialization uses memory proportional to the length of the
+//! input, with a constant depending on the types involved, also when the input
+//! contains corrupted lengths of vectors, boxed slices, or strings: a vector
+//! of zero-copy values (or a string) is allocated at once only if it fits in
+//! the length of the input, when the length is available, or if it is small,
+//! and any other vector only if it is small; otherwise, the memory of the
+//! vector grows as its elements are read.
+//!
+//! The length of the input is available to ε-copy deserialization (and thus
+//! to the methods returning a [`MemCase`]) and to
+//! [`Deserialize::load_full_checked`] (as the length of the file). In these
+//! cases, a vector of zero-copy values is read with a single operation, and
+//! checked full-copy deserialization is about as fast as unchecked
+//! deserialization. [`Deserialize::deserialize_full_checked`] reads from a
+//! generic reader, whose length is not available, so it reads vectors of
+//! zero-copy values in chunks, which is slower: to deserialize the content of
+//! a file, use [`Deserialize::load_full_checked`].
+//!
 //! # Structures with padding
 //!
 //! Padding bytes accept every value, so a zero-copy structure with padding
@@ -276,6 +296,9 @@
 //! [`Serialize`]: crate::ser::Serialize
 //! [`Deserialize`]: crate::deser::Deserialize
 //! [`Deserialize::mmap_checked`]: crate::deser::Deserialize::mmap_checked
+//! [`Deserialize::load_full_checked`]: crate::deser::Deserialize::load_full_checked
+//! [`Deserialize::deserialize_full_checked`]: crate::deser::Deserialize::deserialize_full_checked
+//! [`MemCase`]: crate::deser::MemCase
 //! [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 //! [`assert_no_padding!`]: crate::assert_no_padding
 //! [`assert_checkable!`]: crate::assert_checkable

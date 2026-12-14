@@ -22,17 +22,17 @@ use alloc::{alloc::alloc_zeroed, vec::Vec};
 use std::alloc::alloc_zeroed;
 
 /// The maximum number of bytes preallocated in checked mode on the basis of
-/// a length read from the input, if the length of the input is not known or
-/// smaller.
+/// a length read from the input, if there is no hint on the length of the
+/// input or the hint is smaller.
 const CHECKED_PREALLOC_BYTES: usize = 1 << 16;
 
 /// Returns the number of elements of type `T` to preallocate in checked mode
-/// for a sequence of `len` elements, given the number of bytes left in the
-/// input, if known (see [`ReadWithPos::__remaining`]).
+/// for a sequence of `len` elements, given a hint on the number of bytes left
+/// in the input, if available (see [`ReadWithPos::__remaining_hint`]).
 ///
-/// At most the maximum between [`CHECKED_PREALLOC_BYTES`] and the number of
-/// bytes left in the input are preallocated (but at least one element), so
-/// memory usage is proportional to the length of the input.
+/// At most the maximum between [`CHECKED_PREALLOC_BYTES`] and the hint are
+/// preallocated (but at least one element), so memory usage is proportional
+/// to the length of the input.
 const fn checked_prealloc_len<T>(len: usize, remaining: Option<usize>) -> usize {
     let size = core::mem::size_of::<T>();
     let bytes = match remaining {
@@ -128,16 +128,13 @@ pub unsafe fn deser_full_vec_zero<T: ZeroCopy>(
         .ok_or(deser::Error::CapacityOverflow)?;
     let mut res: Vec<T> = Vec::new();
     if backend.is_checked() && num_bytes != 0 {
-        let remaining = backend.__remaining();
-        if remaining.is_some_and(|remaining| num_bytes > remaining) {
-            return Err(deser::Error::ReadError);
-        }
         // In checked mode read_exact must not see uninitialized memory, so
         // we have to zero the memory before reading. If the vector fits in
-        // the input, or it is short, we allocate it at once; otherwise, we
-        // read in chunks, so memory usage is proportional to the length of
-        // the input, and a corrupted length cannot cause a large allocation.
-        let chunk_len = checked_prealloc_len::<T>(len, remaining);
+        // the hint on the length of the input, or it is short, we allocate it
+        // at once; otherwise, we read in chunks, so memory usage is
+        // proportional to the length of the input, and a corrupted length
+        // cannot cause a large allocation.
+        let chunk_len = checked_prealloc_len::<T>(len, backend.__remaining_hint());
         if chunk_len == len {
             let layout =
                 core::alloc::Layout::array::<T>(len).map_err(|_| deser::Error::CapacityOverflow)?;
@@ -210,9 +207,13 @@ pub unsafe fn deser_full_vec_deep<T: DeepCopy + DeserInner>(
     let len = unsafe { usize::_deser_full_inner(backend)? };
     let mut res = Vec::new();
     // In checked mode the length comes from untrusted input, so we limit
-    // preallocation and let the vector grow as elements are read.
+    // preallocation and let the vector grow as elements are read. The hint on
+    // the length of the input is not used, as deserializing the elements one
+    // at a time dominates the cost of growing the vector, and the input might
+    // not be in memory (e.g., when it is memory mapped), so a corrupted length
+    // would cause a large allocation.
     let prealloc = if backend.is_checked() {
-        checked_prealloc_len::<T>(len, backend.__remaining())
+        checked_prealloc_len::<T>(len, None)
     } else {
         len
     };
@@ -307,9 +308,13 @@ pub unsafe fn deser_eps_vec_deep<'a, T: DeepCopy + DeserInner>(
     let len = unsafe { usize::_deser_full_inner(backend)? };
     let mut res = Vec::new();
     // In checked mode the length comes from untrusted input, so we limit
-    // preallocation and let the vector grow as elements are read.
+    // preallocation and let the vector grow as elements are read. The hint on
+    // the length of the input is not used, as deserializing the elements one
+    // at a time dominates the cost of growing the vector, and the input might
+    // not be in memory (e.g., when it is memory mapped), so a corrupted length
+    // would cause a large allocation.
     let prealloc = if backend.is_checked() {
-        checked_prealloc_len::<DeserType<'a, T>>(len, backend.__remaining())
+        checked_prealloc_len::<DeserType<'a, T>>(len, None)
     } else {
         len
     };

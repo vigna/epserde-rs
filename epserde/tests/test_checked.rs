@@ -1218,3 +1218,29 @@ fn test_known_length() -> Result<()> {
     std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
+
+// A FIFO reports a length of zero, which is only a hint
+#[cfg(all(unix, not(miri)))]
+#[test]
+fn test_fifo() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("epserde_test_fifo_{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("fifo");
+    anyhow::ensure!(
+        std::process::Command::new("mkfifo")
+            .arg(&path)
+            .status()?
+            .success()
+    );
+    let v: Vec<u64> = (0..100_000).collect();
+    let bytes = ser(&v)?.as_bytes().to_vec();
+    let writer_path = path.clone();
+    let writer = std::thread::spawn(move || std::fs::write(writer_path, bytes));
+    let result = <Vec<u64>>::load_full_checked(&path);
+    writer
+        .join()
+        .map_err(|_| anyhow::anyhow!("writer panicked"))??;
+    assert_eq!(result?, v);
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}

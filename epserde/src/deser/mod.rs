@@ -878,7 +878,8 @@ pub trait Deserialize: DeserInner {
         const { <Self as Checkable>::ASSERTIONS };
         let (file, file_len) = open_with_len(path)?;
         let mut buf_reader = BufReader::new(file);
-        // The length of the file bounds the memory allocated at once
+        // The length of the file is a hint bounding the memory allocated at
+        // once (pipes and some special files report a length of zero)
         let mut backend = ReaderWithPos::new_checked(&mut buf_reader, Some(file_len));
         Self::__check_header(&mut backend)?;
         // SAFETY: Self is Checkable and the backend is in checked mode

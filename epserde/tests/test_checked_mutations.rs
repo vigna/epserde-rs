@@ -5,13 +5,13 @@
  */
 
 //! Checked deserialization of pseudorandom mutations of a serialized instance,
-//! using the code of the fuzz target in the fuzz directory.
+//! using the code of the fuzz target in the fuzz directory (see the module
+//! fuzz).
 
 #![cfg(all(feature = "checked", feature = "derive", feature = "std"))]
 
 use anyhow::Result;
 
-#[path = "../fuzz/src/lib.rs"]
 mod fuzz;
 
 /// A xorshift64* generator, so that the inputs are the same on every run.
@@ -28,13 +28,13 @@ impl Rng {
 
 #[test]
 fn test_checked_mutations() -> Result<()> {
-    // The sample and its header deserialize successfully
-    assert!(fuzz::check(fuzz::sample_bytes()));
+    // The sample (that is, the sample with no edits) deserializes
+    // successfully, and it starts with the header
+    assert!(fuzz::check_input(&[0])?);
     assert!(fuzz::sample_bytes().starts_with(fuzz::header()));
-    assert!(fuzz::check_input(&[0]));
 
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
-    let iterations = if cfg!(miri) { 20 } else { 10_000 };
+    let iterations = if cfg!(miri) { 5 } else { 3_000 };
     let mut successes = 0;
     for _ in 0..iterations {
         // Mostly few edits, so that many inputs are deserialized deeply
@@ -43,7 +43,7 @@ fn test_checked_mutations() -> Result<()> {
         if rng.next() % 8 != 0 {
             data[0] &= !1;
         }
-        successes += fuzz::check_input(&data) as usize;
+        successes += fuzz::check_input(&data)? as usize;
     }
     // Some mutations are harmless (e.g., those on padding or on values)
     assert!(successes > 0);

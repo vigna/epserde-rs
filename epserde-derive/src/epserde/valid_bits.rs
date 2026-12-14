@@ -59,11 +59,15 @@ pub(crate) fn gen_union_align(e: &DataEnum) -> proc_macro2::TokenStream {
         .flat_map(|v| v.fields.iter().map(|f| &f.ty));
     quote! {
         {
-            let mut align = 1_usize;
+            // Shadowing instead of mutation, which would trigger an unused_mut
+            // warning on enums without fields
+            let align = 1_usize;
             #(
-                if align < ::core::mem::align_of::<#tys>() {
-                    align = ::core::mem::align_of::<#tys>();
-                }
+                let align = if align < ::core::mem::align_of::<#tys>() {
+                    ::core::mem::align_of::<#tys>()
+                } else {
+                    align
+                };
             )*
             align
         }
