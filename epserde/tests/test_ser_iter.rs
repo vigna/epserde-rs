@@ -117,6 +117,27 @@ fn test_ser_iter_len_under_reported() -> anyhow::Result<()> {
     Ok(())
 }
 
+// The checked serialization methods report a length mismatch, too
+#[cfg(feature = "checked")]
+#[test]
+fn test_ser_iter_len_mismatch_checked() -> anyhow::Result<()> {
+    let data = [true, false, true];
+    for delta in [-1, 1] {
+        let iter = SerIter::<bool, _>::new(LyingLen {
+            inner: data.iter(),
+            delta,
+        });
+        let mut cursor = <AlignedCursor<Aligned16>>::new();
+        match iter.serialize_checked(&mut cursor) {
+            Err(ser::Error::IteratorLengthMismatch { expected, .. }) => {
+                assert_eq!(expected, data.len().checked_add_signed(delta).unwrap());
+            }
+            res => anyhow::bail!("wrong result: {:?}", res),
+        }
+    }
+    Ok(())
+}
+
 #[test]
 fn test_ser_iter_serialized_twice() -> anyhow::Result<()> {
     let data = [1_i32, 2, 3];

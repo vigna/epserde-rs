@@ -10,15 +10,15 @@
 //! mode by [`CopyType::is_valid_bits`], unless they accept every bit pattern,
 //! and strings are checked to be valid UTF-8.
 //!
-//! The constants of [`Checkable`] of types with type parameters chain those of
-//! their parameters through [`checkable_constants!`], as hand-written
-//! implementations do, except for sequences, whose constant
-//! [`Checkable::NO_BIT_SCAN`] depends on whether the zero-copy element type
-//! accepts every bit pattern.
+//! The constants of [`Checkable`] of types containing values of their type
+//! parameters chain those of their parameters through
+//! [`checkable_constants!`], as hand-written implementations do, except for
+//! sequences, whose constant [`Checkable::NO_BIT_SCAN`] depends on whether the
+//! zero-copy element type accepts every bit pattern.
 //!
 //! [`checkable_constants!`]: crate::checkable_constants
 
-use super::{Checkable, chain_assertions};
+use super::{Checkable, chain_assertions, chain_no_padding};
 use crate::impls::iter::SerIter;
 use crate::traits::{CopySelector, CopyType};
 use core::hash::BuildHasherDefault;
@@ -123,10 +123,12 @@ const fn seq_no_bit_scan<T: CopyType + Checkable>() -> bool {
     }
 }
 
+/// Implements Checkable for sequences of elements of type T, with the given
+/// generics besides T.
 macro_rules! impl_checkable_seq {
-    ($($ty:ty),*) => {$(
-        unsafe impl<T: CopyType + Checkable> Checkable for $ty {
-            const NO_PADDING: () = T::NO_PADDING;
+    ($([$($g:tt)*] $ty:ty);* $(;)?) => {$(
+        unsafe impl<T: CopyType + Checkable, $($g)*> Checkable for $ty {
+            const NO_PADDING: () = chain_no_padding::<T>();
             const ASSERTIONS: () = chain_assertions::<T>();
             const NO_BIT_SCAN: bool = seq_no_bit_scan::<T>();
             const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
@@ -134,7 +136,15 @@ macro_rules! impl_checkable_seq {
     )*};
 }
 
-impl_checkable_seq!(Vec<T>, Box<[T]>, &[T], &mut [T]);
+impl_checkable_seq!(
+    [] Vec<T>;
+    [] Box<[T]>;
+    [] &[T];
+    [] &mut [T];
+    // Iterators are serialized exactly as vectors (and they cannot be
+    // deserialized)
+    [I: ExactSizeIterator] SerIter<T, I>;
+);
 
 // Homogeneous tuples: their elements fill them without padding (an
 // assumption on the layout chosen by the compiler, which is checked), so
@@ -195,13 +205,3 @@ impl_checkable_generic!(
     RangeTo<Idx> => Idx;
     RangeToInclusive<Idx> => Idx;
 );
-
-// Iterators are serialized exactly as vectors (and they cannot be
-// deserialized)
-
-unsafe impl<T: CopyType + Checkable, I: ExactSizeIterator> Checkable for SerIter<T, I> {
-    const NO_PADDING: () = T::NO_PADDING;
-    const ASSERTIONS: () = chain_assertions::<T>();
-    const NO_BIT_SCAN: bool = seq_no_bit_scan::<T>();
-    const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
-}

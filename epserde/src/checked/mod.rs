@@ -174,12 +174,12 @@
 //!   deserialization of the type does not validate the elements of vectors,
 //!   boxed slices, or slices of zero-copy values, that is, that the zero-copy
 //!   element types of the sequences involved accept every bit pattern (see
-//!   [`Checkable::NO_BIT_SCAN`]); on a zero-copy type,
-//!   which contains no sequences, the attribute asserts instead that the type
-//!   accepts every bit pattern, so that the elements of a sequence of the type
-//!   are not validated (the corresponding macro assertion is
-//!   `assert_no_bit_scan!(Vec<T>)`), and it cannot be used on zero-copy enums,
-//!   whose tags have invalid bit patterns;
+//!   [`Checkable::NO_BIT_SCAN`]); on a zero-copy type, which contains no
+//!   sequences, the attribute asserts instead that the type accepts every bit
+//!   pattern, so that the elements of a sequence of the type are not validated
+//!   (the corresponding macro assertion is `assert_no_bit_scan!(Vec<T>)`), and
+//!   it cannot be used on zero-copy enums, whose tags have invalid bit
+//!   patterns;
 //!
 //! - `#[epserde(no_utf8_scan)]` and [`assert_no_utf8_scan!`] assert that
 //!   checked deserialization of the type does not validate strings (see
@@ -339,11 +339,13 @@ mod impls;
 ///   type writes only initialized bytes (in particular, the zero-copy values
 ///   it contains have no padding).
 ///
-/// The first guarantee must not depend on [`NO_PADDING`]. For the second
-/// guarantee, [`NO_PADDING`] must evaluate the constants of all the types the
-/// serialization code relies upon, and code serializing values relying on
-/// this trait must evaluate [`NO_PADDING`], as the checked serialization
-/// methods do.
+/// The first guarantee must not depend on [`NO_PADDING`]. If the
+/// deserialization code passes to other code a backend wrapping the one it
+/// received, the wrapper must forward [`ReadWithPos::is_checked`]. For the
+/// second guarantee, [`NO_PADDING`] must evaluate the constants of all the
+/// types the serialization code relies upon, and code serializing values
+/// relying on this trait must evaluate [`NO_PADDING`], as the checked
+/// serialization methods do.
 ///
 /// For a zero-copy type, the deserialization code of ε-serde validates values
 /// read in checked mode using [`CopyType::is_valid_bits`], unless
@@ -372,7 +374,7 @@ mod impls;
 #[diagnostic::on_unimplemented(
     message = "`{Self}` does not support checked (de)serialization",
     label = "`{Self}` is not `Checkable`",
-    note = "types deriving `Epserde` are `Checkable` when the types of all their fields are; types with hand-written (de)serialization code are `Checkable` only if they implement it",
+    note = "types deriving `Epserde` are `Checkable` when the types of all their fields are; types with hand-written (de)serialization code are `Checkable` only if they implement it (the macro `epserde::checkable_constants!` defines the constants of the implementation)",
     note = "to find which field is not `Checkable`, add `#[epserde(checkable)]` to the types deriving `Epserde` you are interested in",
     note = "see https://docs.rs/epserde/latest/epserde/checked/ for more information"
 )]
@@ -564,8 +566,10 @@ macro_rules! __checkable_constants {
 /// The assertion is checked by `cargo check`, too, so it is useful to check
 /// specific instantiations of generic types, whose attributes
 /// `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
-/// `#[epserde(no_utf8_scan)]` are verified. Types with padding are accepted,
-/// as they can be used with the checked deserialization methods.
+/// `#[epserde(no_utf8_scan)]` are verified. If a type is not [`Checkable`],
+/// the compiler reports which of the types it contains is the culprit. Types
+/// with padding are accepted, as they can be used with the checked
+/// deserialization methods.
 ///
 /// # Examples
 ///
@@ -600,8 +604,7 @@ macro_rules! assert_checkable {
 /// The macro asserts also what [`assert_checkable!`] asserts.
 ///
 /// The assertion is checked by `cargo check`, too, so it is useful to check
-/// specific instantiations of generic types. If a type is not [`Checkable`],
-/// the compiler reports which of the types it contains is the culprit.
+/// specific instantiations of generic types.
 ///
 /// # Examples
 ///
@@ -666,7 +669,7 @@ macro_rules! assert_no_bit_scan {
                 ::core::concat!(
                     "Checked deserialization of ",
                     ::core::stringify!($ty),
-                    " validates the elements of a sequence of zero-copy values with invalid bit patterns, in time linear in its length"
+                    " validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length"
                 )
             );
         )+
@@ -674,7 +677,7 @@ macro_rules! assert_no_bit_scan {
 }
 
 /// Asserts at compile time that checked deserialization of the given types
-/// does not check strings (see [`Checkable::NO_UTF8_SCAN`]).
+/// does not validate strings (see [`Checkable::NO_UTF8_SCAN`]).
 ///
 /// The macro asserts also what [`assert_checkable!`] asserts.
 ///

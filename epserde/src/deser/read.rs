@@ -87,7 +87,9 @@ pub trait ReadWithPos: ReadNoStd + Sized {
     /// passes uninitialized memory to [`ReadNoStd::read_exact`]. Only the
     /// checked methods of [`Deserialize`] use backends in checked mode.
     ///
-    /// The default implementation returns false.
+    /// The default implementation returns false: a backend wrapping another
+    /// backend must forward this method, so that the code it is passed to
+    /// validates data in checked mode.
     ///
     /// [`Deserialize`]: crate::deser::Deserialize
     /// [`CopyType::is_valid_bits`]: crate::traits::CopyType::is_valid_bits

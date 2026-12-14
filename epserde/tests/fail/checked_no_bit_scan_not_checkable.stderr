@@ -9,7 +9,7 @@ help: the trait `Checkable` is not implemented for `N`
    |
  7 | pub struct N(u64);
    | ^^^^^^^^^^^^
-   = note: types deriving `Epserde` are `Checkable` when the types of all their fields are; types with hand-written (de)serialization code are `Checkable` only if they implement it
+   = note: types deriving `Epserde` are `Checkable` when the types of all their fields are; types with hand-written (de)serialization code are `Checkable` only if they implement it (the macro `epserde::checkable_constants!` defines the constants of the implementation)
    = note: to find which field is not `Checkable`, add `#[epserde(checkable)]` to the types deriving `Epserde` you are interested in
    = note: see https://docs.rs/epserde/latest/epserde/checked/ for more information
    = help: the following other types implement trait `Checkable`:

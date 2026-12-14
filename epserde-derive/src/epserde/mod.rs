@@ -74,10 +74,10 @@ pub(crate) struct EpserdeContext<'a> {
     pub(crate) no_padding: bool,
     /// Whether the type has `#[epserde(no_bit_scan)]`, which asserts that
     /// checked deserialization of the type does not validate the elements of
-    /// a sequence.
+    /// sequences of zero-copy values.
     pub(crate) no_bit_scan: bool,
     /// Whether the type has `#[epserde(no_utf8_scan)]`, which asserts that
-    /// checked deserialization of the type does not check strings.
+    /// checked deserialization of the type does not validate strings.
     pub(crate) no_utf8_scan: bool,
     /// Additional where-clause predicates for `DeserInner` impl from
     /// `#[epserde(bound(deser = "..."))]`.

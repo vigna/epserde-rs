@@ -471,17 +471,7 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
     flags: Flags,
     deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
-    let file_len = path
-        .as_ref()
-        .metadata()
-        .map_err(Error::FileOpenError)?
-        .len();
-    anyhow::ensure!(
-        file_len <= isize::MAX as u64,
-        "File too large for the current architecture (longer than isize::MAX)"
-    );
-    let file_len = file_len as usize;
-    let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+    let (file, file_len) = open_with_len(path)?;
 
     let mut uninit: MaybeUninit<MemCase<S>> = MaybeUninit::uninit();
     let ptr = uninit.as_mut_ptr();
@@ -1085,17 +1075,7 @@ pub trait Deserialize: DeserInner {
         note = "use `load_mem_checked` or `load_mem_unchecked` instead"
     )]
     unsafe fn load_mem(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
-        let file_len = path
-            .as_ref()
-            .metadata()
-            .map_err(Error::FileOpenError)?
-            .len();
-        anyhow::ensure!(
-            file_len <= isize::MAX as u64,
-            "File too large for the current architecture (longer than isize::MAX)"
-        );
-        let file_len = file_len as usize;
-        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+        let (file, file_len) = open_with_len(path)?;
         unsafe { Self::read_mem_unchecked(file, file_len) }
     }
 
@@ -1137,17 +1117,7 @@ pub trait Deserialize: DeserInner {
         note = "use `load_mmap_checked` or `load_mmap_unchecked` instead"
     )]
     unsafe fn load_mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
-        let file_len = path
-            .as_ref()
-            .metadata()
-            .map_err(Error::FileOpenError)?
-            .len();
-        anyhow::ensure!(
-            file_len <= isize::MAX as u64,
-            "File too large for the current architecture (longer than isize::MAX)"
-        );
-        let file_len = file_len as usize;
-        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+        let (file, file_len) = open_with_len(path)?;
         unsafe { Self::read_mmap_unchecked(file, file_len, flags) }
     }
 
@@ -1172,7 +1142,7 @@ pub trait Deserialize: DeserInner {
 
 /// Opens a file, returning it with its length, and checking that the length
 /// fits the current architecture.
-#[cfg(all(feature = "checked", feature = "std"))]
+#[cfg(feature = "std")]
 fn open_with_len(path: impl AsRef<Path>) -> anyhow::Result<(std::fs::File, usize)> {
     let file_len = path
         .as_ref()

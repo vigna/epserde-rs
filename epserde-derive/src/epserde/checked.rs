@@ -248,7 +248,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
                 }
             } else {
                 let msg = format!(
-                    "Checked deserialization of field type {} of {name_str} validates the elements of a sequence of zero-copy values with invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])",
+                    "Checked deserialization of field type {} of {name_str} validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])",
                     type_string(ty)
                 );
                 quote_spanned! {ty.span()=>
@@ -298,7 +298,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
                 }
             } else {
                 let msg = format!(
-                    "Checked deserialization of an instantiation of {name_str} validates the elements of a sequence of zero-copy values with invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])"
+                    "Checked deserialization of an instantiation of {name_str} validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])"
                 );
                 quote! {
                     assert!(<Self as ::epserde::checked::Checkable>::NO_BIT_SCAN, #msg);

@@ -11,15 +11,10 @@ error[E0080]: evaluation panicked: Type AlsoPadded has padding, so it cannot be 
    |          ^^^^^^^ evaluation of `<AlsoPadded as epserde::checked::Checkable>::NO_PADDING` failed here
 
 note: erroneous constant encountered
- --> src/checked/impls.rs
+ --> src/checked/mod.rs
   |
-  |             const NO_PADDING: () = T::NO_PADDING;
-  |                                    ^^^^^^^^^^^^^
-...
-  | impl_checkable_seq!(Vec<T>, Box<[T]>, &[T], &mut [T]);
-  | ----------------------------------------------------- in this macro invocation
-  |
-  = note: this note originates in the macro `impl_checkable_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
+  |     T::NO_PADDING
+  |     ^^^^^^^^^^^^^
 
 note: erroneous constant encountered
   --> tests/fail/checked_no_padding.rs:25:8

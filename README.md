@@ -134,8 +134,8 @@ These are the main limitations you should be aware of before choosing to use
 
 - Safe serialization through the [checked
   methods](#checked-and-unchecked-methods) requires types without padding, and
-  safe deserialization checks in linear time strings and sequences of
-  zero-copy values with invalid bit patterns (e.g., vectors of booleans). The
+  safe deserialization checks in linear time strings and sequences of zero-copy
+  values whose type has invalid bit patterns (e.g., vectors of booleans). The
   unchecked methods, available for all types, are `unsafe`, as they perform no
   validation and do not clean padding: if you use them to serialize data and
   distribute it, you must take care of these issues.

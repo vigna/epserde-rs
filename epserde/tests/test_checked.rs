@@ -10,6 +10,7 @@ use anyhow::Result;
 use core::fmt::Debug;
 use core::num::NonZeroU32;
 use epserde::deser::Error;
+use epserde::impls::iter::SerIter;
 use epserde::prelude::*;
 
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
@@ -1099,5 +1100,42 @@ fn test_validated_corruption_sweep() -> Result<()> {
             let _ = <Validated>::deserialize_eps_checked(bytes);
         }
     }
+    Ok(())
+}
+
+// Iterators are serialized as vectors, and their constants are those of
+// vectors
+
+type BoolIter = SerIter<bool, core::slice::Iter<'static, bool>>;
+type U32Iter = SerIter<u32, core::slice::Iter<'static, u32>>;
+type StringIter = SerIter<String, core::slice::Iter<'static, String>>;
+
+const _: () = <BoolIter as Checkable>::NO_PADDING;
+const _: () = <BoolIter as Checkable>::ASSERTIONS;
+const _: () = assert!(!<BoolIter as Checkable>::NO_BIT_SCAN);
+const _: () = assert!(<U32Iter as Checkable>::NO_BIT_SCAN);
+const _: () = assert!(<U32Iter as Checkable>::NO_UTF8_SCAN);
+const _: () = assert!(<StringIter as Checkable>::NO_BIT_SCAN);
+const _: () = assert!(!<StringIter as Checkable>::NO_UTF8_SCAN);
+
+#[test]
+fn test_ser_iter() -> Result<()> {
+    let flags = vec![true, false, true];
+    let cursor = ser(&SerIter::<bool, _>::new(flags.iter()))?;
+    assert_eq!(cursor.as_bytes(), ser(&flags)?.as_bytes());
+    assert_eq!(full::<Vec<bool>>(cursor.as_bytes())?, flags);
+    assert_eq!(
+        <Vec<bool>>::deserialize_eps_checked(cursor.as_bytes())?,
+        flags.as_slice()
+    );
+
+    let names = vec!["a".to_string(), "ε".to_string()];
+    let cursor = ser(&SerIter::<String, _>::new(names.iter()))?;
+    assert_eq!(cursor.as_bytes(), ser(&names)?.as_bytes());
+    assert_eq!(full::<Vec<String>>(cursor.as_bytes())?, names);
+    assert_eq!(
+        <Vec<String>>::deserialize_eps_checked(cursor.as_bytes())?,
+        vec!["a", "ε"]
+    );
     Ok(())
 }
