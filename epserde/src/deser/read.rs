@@ -84,12 +84,16 @@ pub trait ReadWithPos: ReadNoStd + Sized {
     /// In checked mode, deserialization validates values whose type has a
     /// validity invariant (e.g., [`bool`], [`char`], or [`str`]), also when
     /// they are zero-copy data (see [`CopyType::is_valid_bits`]), and never
-    /// passes uninitialized memory to [`ReadNoStd::read_exact`]. Only the
-    /// checked methods of [`Deserialize`] use backends in checked mode.
+    /// passes uninitialized memory to [`ReadNoStd::read_exact`]. The checked
+    /// methods of [`Deserialize`] use backends in checked mode.
     ///
     /// The default implementation returns false: a backend wrapping another
     /// backend must forward this method, so that the code it is passed to
-    /// validates data in checked mode.
+    /// validates data in checked mode. Likewise, hand-written deserialization
+    /// code that, while deserializing in checked mode, creates a backend
+    /// (e.g., for part of its input) must create it in checked mode, with
+    /// `SliceWithPos::new_checked` or `ReaderWithPos::new_checked` (with the
+    /// feature `checked`).
     ///
     /// [`Deserialize`]: crate::deser::Deserialize
     /// [`CopyType::is_valid_bits`]: crate::traits::CopyType::is_valid_bits

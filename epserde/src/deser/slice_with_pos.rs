@@ -49,9 +49,11 @@ impl<'a> SliceWithPos<'a> {
     /// Returns a new [`SliceWithPos`] in checked mode reading from `backend`,
     /// positioned at its start.
     ///
-    /// See [`ReadWithPos::is_checked`].
+    /// Hand-written deserialization code that, while deserializing in checked
+    /// mode, creates a backend (e.g., for part of its input) must create it in
+    /// checked mode: see [`ReadWithPos::is_checked`].
     #[cfg(feature = "checked")]
-    pub(crate) const fn new_checked(backend: &'a [u8]) -> Self {
+    pub const fn new_checked(backend: &'a [u8]) -> Self {
         Self {
             data: backend,
             pos: 0,

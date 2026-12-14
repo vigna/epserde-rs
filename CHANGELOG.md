@@ -15,24 +15,26 @@
   that the types of their fields do). Values with a validity invariant (`bool`,
   `char`, nonzero integers, and enum tags) are validated, also when they are
   zero-copy data referenced in place by ε-copy deserialization, and strings are
-  validated as UTF-8. To be serialized, zero-copy types must have no padding,
-  which is checked at compile time: types with padding can be serialized only
-  with the unchecked methods, but they can be deserialized with the checked
-  ones. The attributes `#[epserde(checkable)]`, `#[epserde(no_padding)]`,
-  `#[epserde(no_bit_scan)]`, and `#[epserde(no_utf8_scan)]` (and the macros
-  `assert_checkable!`, `assert_no_padding!`, `assert_no_bit_scan!`, and
-  `assert_no_utf8_scan!`) assert at compile time that a type implements
-  `Checkable`, that it has no padding, or that checked deserialization performs
-  no validation in linear time of the elements of sequences of zero-copy values,
-  or of strings, respectively; the attributes are checked at the definition of
-  the type and on the instantiations of generic types used with the checked
-  methods. Hand-written implementations of `Checkable` define its constants with
-  the macro `checkable_constants!`, given the types they rely upon. Memory
-  mapping a file remains unsafe, but its only safety requirement is that the
-  file is not modified. The feature is enabled by default, and the examples (in
-  the README and in the examples directory, which now require the features
-  `derive` and `checked`) use the checked methods, except for those illustrating
-  the unchecked ones.
+  validated as UTF-8. Memory usage is proportional to the length of the input,
+  also when the input contains corrupted lengths. To be serialized, zero-copy
+  types must have no padding, which is checked at compile time: types with
+  padding can be serialized only with the unchecked methods, but they can be
+  deserialized with the checked ones. The attributes `#[epserde(checkable)]`,
+  `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
+  `#[epserde(no_utf8_scan)]` (and the macros `assert_checkable!`,
+  `assert_no_padding!`, `assert_no_bit_scan!`, and `assert_no_utf8_scan!`)
+  assert at compile time that a type implements `Checkable`, that it has no
+  padding, or that checked deserialization performs no validation in linear time
+  of the elements of sequences of zero-copy values, or of strings, respectively;
+  the attributes are checked at the definition of the type and on the
+  instantiations of generic types used with the checked methods. Hand-written
+  implementations of `Checkable` define its constants with the macro
+  `checkable_constants!`, given the types they rely upon. Memory mapping a file
+  remains unsafe, but its only safety requirement is that the file is not
+  modified. The feature is enabled by default, and the examples (in the README
+  and in the examples directory, which now require the features `derive` and
+  `checked`) use the checked methods, except for those illustrating the
+  unchecked ones.
 
 - `CopyType` has a new constant `ANY_BITS` and a new method
   `is_valid_bits`, with default implementations, which checked deserialization
@@ -40,10 +42,13 @@
   values at once, so the implementations for `bool`, `char`, and nonzero
   integers are vectorized by the compiler.
 
-- `ReadWithPos` has a new provided method `is_checked`, and `deser::Error`
-  has new variants `InvalidValue` and `InvalidUtf8`, reported by checked
-  deserialization, and `FullCopyUnsupported`, which hand-written code can
-  return for types that cannot be full-copy deserialized.
+- `ReadWithPos` has a new provided method `is_checked`, and `deser::Error` has
+  new variants `InvalidValue` and `InvalidUtf8`, reported by checked
+  deserialization, and `FullCopyUnsupported`, which hand-written code can return
+  for types that cannot be full-copy deserialized. The new constructors
+  `SliceWithPos::new_checked` and `ReaderWithPos::new_checked` create backends
+  in checked mode, for hand-written deserialization code creating a backend
+  (e.g., for part of its input).
 
 ### Improved
 
@@ -54,6 +59,10 @@
 ### Fixed
 
 - Deriving `Epserde` on an enum without variants no longer fails to compile.
+
+- The methods loading a file into memory (`load_mem` and `load_mmap`, in their
+  checked and unchecked variants) work also with pipes and special files
+  reporting a length of zero (e.g., `/dev/stdin` or files in `/proc`).
 
 - Deriving `Epserde` on an enum with named fields no longer causes
   `uncommon_codepoints` warnings with recent compilers.

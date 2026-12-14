@@ -832,7 +832,7 @@ pub trait Deserialize: DeserInner {
         Self: Checkable,
     {
         const { <Self as Checkable>::ASSERTIONS };
-        let mut backend = ReaderWithPos::new_checked(backend, None);
+        let mut backend = ReaderWithPos::new_checked(backend);
         Self::__check_header(&mut backend)?;
         // SAFETY: Self is Checkable and the backend is in checked mode
         unsafe { Self::_deser_full_inner(&mut backend) }
@@ -880,7 +880,7 @@ pub trait Deserialize: DeserInner {
         let mut buf_reader = BufReader::new(file);
         // The length of the file is a hint bounding the memory allocated at
         // once (pipes and some special files report a length of zero)
-        let mut backend = ReaderWithPos::new_checked(&mut buf_reader, Some(file_len));
+        let mut backend = ReaderWithPos::new_checked_with_hint(&mut buf_reader, Some(file_len));
         Self::__check_header(&mut backend)?;
         // SAFETY: Self is Checkable and the backend is in checked mode
         Ok(unsafe { Self::_deser_full_inner(&mut backend) }?)
@@ -919,8 +919,8 @@ pub trait Deserialize: DeserInner {
     where
         Self: Checkable,
     {
-        let (file, file_len) = open_with_len(path)?;
-        Self::read_mem_checked(file, file_len)
+        let (content, len) = open_content(path)?;
+        Self::read_mem_checked(content, len)
     }
 
     /// Reads data from a reader into `mmap()`-allocated memory and safely
@@ -960,8 +960,8 @@ pub trait Deserialize: DeserInner {
     where
         Self: Checkable,
     {
-        let (file, file_len) = open_with_len(path)?;
-        Self::read_mmap_checked(file, file_len, flags)
+        let (content, len) = open_content(path)?;
+        Self::read_mmap_checked(content, len, flags)
     }
 
     /// Memory maps a file and ε-copy deserializes a data structure from it,
@@ -1081,8 +1081,8 @@ pub trait Deserialize: DeserInner {
         note = "use `load_mem_checked` or `load_mem_unchecked` instead"
     )]
     unsafe fn load_mem(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
-        let (file, file_len) = open_with_len(path)?;
-        unsafe { Self::read_mem_unchecked(file, file_len) }
+        let (content, len) = open_content(path)?;
+        unsafe { Self::read_mem_unchecked(content, len) }
     }
 
     /// Deprecated alias of [`read_mmap_unchecked`].
@@ -1123,8 +1123,8 @@ pub trait Deserialize: DeserInner {
         note = "use `load_mmap_checked` or `load_mmap_unchecked` instead"
     )]
     unsafe fn load_mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
-        let (file, file_len) = open_with_len(path)?;
-        unsafe { Self::read_mmap_unchecked(file, file_len, flags) }
+        let (content, len) = open_content(path)?;
+        unsafe { Self::read_mmap_unchecked(content, len, flags) }
     }
 
     /// Deprecated alias of [`mmap_unchecked`].
@@ -1161,6 +1161,23 @@ fn open_with_len(path: impl AsRef<Path>) -> anyhow::Result<(std::fs::File, usize
     );
     let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
     Ok((file, file_len as usize))
+}
+
+/// Opens a file for loading its whole content, returning a reader of its
+/// content with the content's length.
+///
+/// Pipes and some special files report a length of zero: in this case, the
+/// content is read into memory to know its length.
+#[cfg(feature = "std")]
+fn open_content(path: impl AsRef<Path>) -> anyhow::Result<(Box<dyn std::io::Read>, usize)> {
+    let (mut file, file_len) = open_with_len(path)?;
+    if file_len != 0 {
+        return Ok((Box::new(file), file_len));
+    }
+    let mut content = Vec::new();
+    std::io::Read::read_to_end(&mut file, &mut content)?;
+    let len = content.len();
+    Ok((Box::new(std::io::Cursor::new(content)), len))
 }
 
 /// Inner trait to implement deserialization of a type.

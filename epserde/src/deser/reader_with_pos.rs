@@ -41,13 +41,23 @@ impl<'a, F: ReadNoStd> ReaderWithPos<'a, F> {
     }
 
     /// Creates a new [`ReaderWithPos`] in checked mode on top of a generic
-    /// [`ReadNoStd`] containing about `len` bytes, if available (see
-    /// [`ReadWithPos::__remaining_hint`]).
+    /// [`ReadNoStd`].
     ///
-    /// See [`ReadWithPos::is_checked`].
+    /// Hand-written deserialization code that, while deserializing in checked
+    /// mode, creates a backend (e.g., for part of its input) must create it in
+    /// checked mode: see [`ReadWithPos::is_checked`].
     #[inline(always)]
     #[cfg(feature = "checked")]
-    pub(crate) const fn new_checked(backend: &'a mut F, len: Option<usize>) -> Self {
+    pub const fn new_checked(backend: &'a mut F) -> Self {
+        Self::new_checked_with_hint(backend, None)
+    }
+
+    /// Creates a new [`ReaderWithPos`] in checked mode on top of a generic
+    /// [`ReadNoStd`] containing about `len` bytes, if available (see
+    /// [`ReadWithPos::__remaining_hint`]).
+    #[inline(always)]
+    #[cfg(feature = "checked")]
+    pub(crate) const fn new_checked_with_hint(backend: &'a mut F, len: Option<usize>) -> Self {
         Self {
             backend,
             pos: 0,

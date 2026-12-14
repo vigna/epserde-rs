@@ -34,7 +34,7 @@ fn test_checked_mutations() -> Result<()> {
     assert!(fuzz::sample_bytes().starts_with(fuzz::header()));
 
     let mut rng = Rng(0x9E37_79B9_7F4A_7C15);
-    let iterations = if cfg!(miri) { 5 } else { 3_000 };
+    let iterations = if cfg!(miri) { 3 } else { 3_000 };
     let mut successes = 0;
     for _ in 0..iterations {
         // Mostly few edits, so that many inputs are deserialized deeply
@@ -47,5 +47,29 @@ fn test_checked_mutations() -> Result<()> {
     }
     // Some mutations are harmless (e.g., those on padding or on values)
     assert!(successes > 0);
+    Ok(())
+}
+
+// The minimized corpus of the fuzzer, which covers all the code it reached
+// (under Miri, which takes up to a minute per input, test_checked_mutations
+// runs instead)
+#[test]
+#[cfg_attr(miri, ignore)]
+fn test_checked_corpus() -> Result<()> {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fuzz/corpus");
+    let mut paths = std::fs::read_dir(dir)?
+        .map(|entry| Ok(entry?.path()))
+        .collect::<Result<Vec<_>>>()?;
+    paths.sort();
+    assert!(!paths.is_empty());
+    let mut successes = 0;
+    for path in &paths {
+        successes += fuzz::check_input(&std::fs::read(path)?)? as usize;
+    }
+    // The corpus was generated on a 64-bit platform, and the width of usize
+    // is part of the serialized data
+    if cfg!(target_pointer_width = "64") {
+        assert!(successes > 0);
+    }
     Ok(())
 }

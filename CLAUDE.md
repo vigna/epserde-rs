@@ -36,10 +36,17 @@ cd epserde && for f in examples/*.rs; do cargo run --example "$(basename "${f%.r
 
 # Fuzz checked deserialization (needs cargo-fuzz and nightly; cargo-fuzz
 # replaces build.rustflags with its own RUSTFLAGS, appending the environment's)
-cd epserde && RUSTFLAGS="-C target-cpu=native" cargo +nightly fuzz run checked -- -max_total_time=300
+# (new inputs go to the ignored fuzz/corpus/checked; the committed minimized
+# corpus tests/fuzz/corpus seeds the run)
+cd epserde && RUSTFLAGS="-C target-cpu=native" cargo +nightly fuzz run checked fuzz/corpus/checked tests/fuzz/corpus -- -max_total_time=300
+
+# Refresh the committed corpus after fuzzing (or after changing the fuzzed types)
+cd epserde && cp fuzz/corpus/checked/* tests/fuzz/corpus/ && cargo +nightly fuzz cmin checked tests/fuzz/corpus
 ```
 
-The fuzz crate `epserde/fuzz` is standalone (its own `[workspace]`, not published); the code of its target is the module `epserde/tests/fuzz/mod.rs`, which the target includes via `#[path]` and `tests/test_checked_mutations.rs` declares as `mod fuzz`, so that the published crate (which excludes the nested fuzz package) contains everything its tests need.
+The fuzz crate `epserde/fuzz` is standalone (its own `[workspace]`, not published); the code of its target is the module `epserde/tests/fuzz/mod.rs`, which the target includes via `#[path]` and `tests/test_checked_mutations.rs` declares as `mod fuzz`, so that the published crate (which excludes the nested fuzz package) contains everything its tests need. `tests/test_checked_mutations.rs` replays the committed corpus `tests/fuzz/corpus` (skipped under Miri, where an input can take a minute: Miri runs 3 pseudorandom mutations instead, about 25 s under Tree Borrows; the cost per input varies tenfold, and 8 inputs took over 3 minutes), and the CI job `fuzz` fuzzes for two minutes seeded with it. The corpus depends on the fuzzed types and on the pointer width (it was generated on 64 bits): regenerate it when the types change.
+
+Checked deserialization allocates memory proportional to the input: every vector (zero-copy or deep-copy) preallocates at most the maximum between 64 KiB and the hidden `ReadWithPos::__remaining_hint()` (the rest of a slice, or the file length in `load_full_checked`), and grows as elements are read beyond it. The hint is never a reason to reject input (FIFOs and procfs files report length 0). Hand-written code creating a backend while deserializing in checked mode must use the public `SliceWithPos::new_checked`/`ReaderWithPos::new_checked`.
 
 CI tests against Rust 1.85.0, stable, beta, and nightly, with three feature combinations: default, `--no-default-features --features 'derive'`, and `--all-features`.
 

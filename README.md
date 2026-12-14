@@ -59,9 +59,11 @@ which use the same format:
   valid UTF-8. Zero-copy data accepting every bit pattern is not inspected, so
   ε-copy deserialization of a vector of such data takes constant time; vectors
   of zero-copy values with a validity invariant, and strings, are checked in
-  linear time. Types to be serialized must contain no padding, which is checked
-  at compile time. The standard types can be used with the checked methods, and
-  so can the types deriving [`Epserde`] whose fields can.
+  linear time. Memory usage is proportional to the length of the input, also
+  when the input contains corrupted lengths. Types to be serialized must contain
+  no padding, which is checked at compile time. The standard types can be used
+  with the checked methods, and so can the types deriving [`Epserde`] whose
+  fields can.
 
 - The _unchecked_ methods, whose names end with `_unchecked`, are available for
   all types, but they are `unsafe`, as they perform no validation: they must be

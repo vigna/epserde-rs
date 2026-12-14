@@ -108,17 +108,16 @@
 //! Checked deserialization uses memory proportional to the length of the
 //! input, with a constant depending on the types involved, also when the input
 //! contains corrupted lengths of vectors, boxed slices, or strings: a vector
-//! of zero-copy values (or a string) is allocated at once only if it fits in
-//! the length of the input, when the length is available, or if it is small,
-//! and any other vector only if it is small; otherwise, the memory of the
+//! is allocated at once only if it is small, or if it fits in the length of
+//! the input, when the length is available; otherwise, the memory of the
 //! vector grows as its elements are read.
 //!
 //! The length of the input is available to ε-copy deserialization (and thus
 //! to the methods returning a [`MemCase`]) and to
 //! [`Deserialize::load_full_checked`] (as the length of the file). In these
-//! cases, a vector of zero-copy values is read with a single operation, and
-//! checked full-copy deserialization is about as fast as unchecked
-//! deserialization. [`Deserialize::deserialize_full_checked`] reads from a
+//! cases, a vector is allocated at once, and a vector of zero-copy values is
+//! read with a single operation, so checked full-copy deserialization is about
+//! as fast as unchecked deserialization. [`Deserialize::deserialize_full_checked`] reads from a
 //! generic reader, whose length is not available, so it reads vectors of
 //! zero-copy values in chunks, which is slower: to deserialize the content of
 //! a file, use [`Deserialize::load_full_checked`].
@@ -356,7 +355,10 @@ mod impls;
 ///
 /// The first guarantee must not depend on [`NO_PADDING`]. If the
 /// deserialization code passes to other code a backend wrapping the one it
-/// received, the wrapper must forward [`ReadWithPos::is_checked`]. For the
+/// received, the wrapper must forward [`ReadWithPos::is_checked`]; if it
+/// creates a backend (e.g., for part of its input), the backend must be in
+/// checked mode whenever the one it received is (see
+/// [`SliceWithPos::new_checked`] and [`ReaderWithPos::new_checked`]). For the
 /// second guarantee, [`NO_PADDING`] must evaluate the constants of all the
 /// types the serialization code relies upon, and code serializing values
 /// relying on this trait must evaluate [`NO_PADDING`], as the checked
@@ -377,6 +379,8 @@ mod impls;
 /// [`Deserialize`]: crate::deser::Deserialize
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [`ReadWithPos::is_checked`]: crate::deser::ReadWithPos::is_checked
+/// [`SliceWithPos::new_checked`]: crate::deser::SliceWithPos::new_checked
+/// [`ReaderWithPos::new_checked`]: crate::deser::ReaderWithPos::new_checked
 /// [`NO_PADDING`]: Checkable::NO_PADDING
 /// [`NO_BIT_SCAN`]: Checkable::NO_BIT_SCAN
 /// [`NO_UTF8_SCAN`]: Checkable::NO_UTF8_SCAN

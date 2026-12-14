@@ -1219,7 +1219,8 @@ fn test_known_length() -> Result<()> {
     Ok(())
 }
 
-// A FIFO reports a length of zero, which is only a hint
+// A FIFO reports a length of zero, which is only a hint for load_full_checked,
+// and makes load_mem_checked and load_mmap_checked read the content first
 #[cfg(all(unix, not(miri)))]
 #[test]
 fn test_fifo() -> Result<()> {
@@ -1234,13 +1235,134 @@ fn test_fifo() -> Result<()> {
     );
     let v: Vec<u64> = (0..100_000).collect();
     let bytes = ser(&v)?.as_bytes().to_vec();
-    let writer_path = path.clone();
-    let writer = std::thread::spawn(move || std::fs::write(writer_path, bytes));
-    let result = <Vec<u64>>::load_full_checked(&path);
-    writer
-        .join()
-        .map_err(|_| anyhow::anyhow!("writer panicked"))??;
-    assert_eq!(result?, v);
+    // Writes the serialized data to the FIFO while the closure reads it
+    let through_fifo = |load: &dyn Fn() -> Result<Vec<u64>>| -> Result<Vec<u64>> {
+        let writer_path = path.clone();
+        let writer_bytes = bytes.clone();
+        let writer = std::thread::spawn(move || std::fs::write(writer_path, writer_bytes));
+        let result = load();
+        writer
+            .join()
+            .map_err(|_| anyhow::anyhow!("writer panicked"))??;
+        result
+    };
+    assert_eq!(through_fifo(&|| <Vec<u64>>::load_full_checked(&path))?, v);
+    assert_eq!(
+        through_fifo(&|| Ok(<Vec<u64>>::load_mem_checked(&path)?.uncase().to_vec()))?,
+        v
+    );
+    #[cfg(feature = "mmap")]
+    assert_eq!(
+        through_fifo(&|| Ok(<Vec<u64>>::load_mmap_checked(&path, Flags::empty())?
+            .uncase()
+            .to_vec()))?,
+        v
+    );
     std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
+// A hand-written type storing a vector as an embedded blob, which it
+// deserializes with a backend created in the same mode as the one it is given
+#[derive(Debug, PartialEq)]
+struct Framed(Vec<bool>);
+
+mod framed {
+    use super::Framed;
+    use core::hash::Hash;
+    use epserde::deser::{self, DeserInner, ReadWithPos, ReaderWithPos, SliceWithPos};
+    use epserde::prelude::Checkable;
+    use epserde::ser::{self, SerInner, WriteWithNames, WriterWithPos};
+    use epserde::traits::{AlignHash, CopyType, Deep, PadTo, TypeHash};
+
+    unsafe impl CopyType for Framed {
+        type Copy = Deep;
+    }
+
+    impl TypeHash for Framed {
+        fn type_hash(hasher: &mut impl core::hash::Hasher) {
+            "Framed".hash(hasher);
+        }
+    }
+
+    impl AlignHash for Framed {
+        fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
+    }
+
+    impl PadTo for Framed {
+        fn pad_to() -> usize {
+            1
+        }
+    }
+
+    impl SerInner for Framed {
+        type SerType = Self;
+        const IS_ZERO_COPY: bool = false;
+        unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+            let mut blob = Vec::new();
+            unsafe { self.0._ser_inner(&mut WriterWithPos::new(&mut blob)) }?;
+            unsafe { backend.write("blob", &blob) }
+        }
+    }
+
+    impl DeserInner for Framed {
+        epserde::check_covariance!();
+        type DeserType<'a> = Self;
+
+        unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            let blob = unsafe { <Vec<u8>>::_deser_full_inner(backend) }?;
+            let mut blob = blob.as_slice();
+            let mut inner = if backend.is_checked() {
+                ReaderWithPos::new_checked(&mut blob)
+            } else {
+                ReaderWithPos::new(&mut blob)
+            };
+            Ok(Framed(unsafe {
+                <Vec<bool>>::_deser_full_inner(&mut inner)
+            }?))
+        }
+
+        unsafe fn _deser_eps_inner<'a>(
+            backend: &mut SliceWithPos<'a>,
+        ) -> deser::Result<Self::DeserType<'a>> {
+            let blob = unsafe { <Vec<u8>>::_deser_eps_inner(backend) }?;
+            let mut inner = if backend.is_checked() {
+                SliceWithPos::new_checked(blob)
+            } else {
+                SliceWithPos::new(blob)
+            };
+            Ok(Framed(unsafe {
+                <Vec<bool>>::_deser_full_inner(&mut inner)
+            }?))
+        }
+    }
+
+    // SAFETY: the deserialization code creates backends in the same mode as
+    // the one it is given
+    unsafe impl Checkable for Framed {
+        epserde::checkable_constants!(Vec<u8>, Vec<bool>);
+    }
+}
+
+#[test]
+fn test_sub_backend() -> Result<()> {
+    let framed = Framed(vec![true, false]);
+    let cursor = ser(&framed)?;
+    assert_eq!(
+        Framed::deserialize_full_checked(&mut cursor.as_bytes())?,
+        framed
+    );
+    assert_eq!(Framed::deserialize_eps_checked(cursor.as_bytes())?, framed);
+    // An invalid boolean in the blob is detected by the backends created by
+    // the deserialization code
+    let corrupted = corrupt_tail(&cursor, &[2]);
+    assert!(matches!(
+        Framed::deserialize_full_checked(&mut corrupted.as_bytes()),
+        Err(Error::InvalidValue(_))
+    ));
+    assert!(matches!(
+        Framed::deserialize_eps_checked(corrupted.as_bytes()),
+        Err(Error::InvalidValue(_))
+    ));
     Ok(())
 }
