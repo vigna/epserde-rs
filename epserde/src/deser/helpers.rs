@@ -17,50 +17,53 @@ use core::ptr::NonNull;
 use crate::deser::DeserType;
 
 #[cfg(not(feature = "std"))]
-use alloc::vec::Vec;
+use alloc::{alloc::alloc_zeroed, vec::Vec};
+#[cfg(feature = "std")]
+use std::alloc::alloc_zeroed;
 
 /// The maximum number of bytes preallocated in checked mode on the basis of
-/// a length read from the input.
+/// a length read from the input, if the length of the input is not known or
+/// smaller.
 const CHECKED_PREALLOC_BYTES: usize = 1 << 16;
 
 /// Returns the number of elements of type `T` to preallocate in checked mode
-/// for a sequence of `len` elements, so that at most
-/// [`CHECKED_PREALLOC_BYTES`] bytes (but at least one element) are
-/// preallocated.
-const fn checked_prealloc_len<T>(len: usize) -> usize {
+/// for a sequence of `len` elements, given the number of bytes left in the
+/// input, if known (see [`ReadWithPos::__remaining`]).
+///
+/// At most the maximum between [`CHECKED_PREALLOC_BYTES`] and the number of
+/// bytes left in the input are preallocated (but at least one element), so
+/// memory usage is proportional to the length of the input.
+const fn checked_prealloc_len<T>(len: usize, remaining: Option<usize>) -> usize {
     let size = core::mem::size_of::<T>();
+    let bytes = match remaining {
+        Some(remaining) if remaining > CHECKED_PREALLOC_BYTES => remaining,
+        _ => CHECKED_PREALLOC_BYTES,
+    };
     let max = if size == 0 {
         usize::MAX
-    } else if CHECKED_PREALLOC_BYTES / size == 0 {
+    } else if bytes / size == 0 {
         1
     } else {
-        CHECKED_PREALLOC_BYTES / size
+        bytes / size
     };
     if len < max { len } else { max }
 }
 
-/// Returns whether `bytes`, whose length is a multiple of the size of `T`,
-/// contains valid values of the zero-copy type `T`, as established by
-/// [`CopyType::is_valid_bits`].
+/// Checks that `bytes` contains valid values of the zero-copy type `T`, as
+/// established by [`CopyType::is_valid_bits`], which validates all of them in
+/// a single call.
+///
+/// The length of `bytes` must be a multiple of the size of `T`. Nothing is
+/// inspected if every bit pattern is a valid value of `T` (see
+/// [`CopyType::ANY_BITS`]), so in that case the check takes constant time.
 ///
 /// Values of zero-sized types are not inspected. This is correct because no
 /// zero-copy type is uninhabited: zero-copy types are `repr(C)`, and an enum
 /// without variants cannot be `repr(C)`, so the only value of a zero-sized
 /// zero-copy type, which has no bytes, is valid.
 #[inline(always)]
-pub(crate) fn all_valid_bits<T: CopyType>(bytes: &[u8]) -> bool {
-    let size = core::mem::size_of::<T>();
-    size == 0 || bytes.chunks_exact(size).all(T::is_valid_bits)
-}
-
-/// Checks that `bytes` contains valid values of the zero-copy type `T`.
-///
-/// The length of `bytes` must be a multiple of the size of `T`. Nothing is
-/// inspected if every bit pattern is a valid value of `T` (see
-/// [`CopyType::ANY_BITS`]), so in that case the check takes constant time.
-#[inline(always)]
 pub(crate) fn check_zero_bits<T: CopyType>(bytes: &[u8]) -> deser::Result<()> {
-    if T::ANY_BITS || all_valid_bits::<T>(bytes) {
+    if T::ANY_BITS || core::mem::size_of::<T>() == 0 || T::is_valid_bits(bytes) {
         Ok(())
     } else {
         Err(deser::Error::InvalidValue(core::any::type_name::<T>()))
@@ -104,7 +107,8 @@ pub unsafe fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> de
 /// validated with [`CopyType::is_valid_bits`].
 ///
 /// Note that this method uses a single [`ReadNoStd::read_exact`] call to read
-/// the entire vector.
+/// the entire vector, unless it reads in checked mode a vector longer than the
+/// input might be.
 ///
 /// # Safety
 ///
@@ -124,11 +128,35 @@ pub unsafe fn deser_full_vec_zero<T: ZeroCopy>(
         .ok_or(deser::Error::CapacityOverflow)?;
     let mut res: Vec<T> = Vec::new();
     if backend.is_checked() && num_bytes != 0 {
+        let remaining = backend.__remaining();
+        if remaining.is_some_and(|remaining| num_bytes > remaining) {
+            return Err(deser::Error::ReadError);
+        }
         // In checked mode read_exact must not see uninitialized memory, so
-        // we have to zero the memory before reading. We read in chunks, so
-        // memory usage is proportional to the length of the input, and a
-        // corrupted length cannot cause a large allocation.
-        let chunk_len = checked_prealloc_len::<T>(len);
+        // we have to zero the memory before reading. If the vector fits in
+        // the input, or it is short, we allocate it at once; otherwise, we
+        // read in chunks, so memory usage is proportional to the length of
+        // the input, and a corrupted length cannot cause a large allocation.
+        let chunk_len = checked_prealloc_len::<T>(len, remaining);
+        if chunk_len == len {
+            let layout =
+                core::alloc::Layout::array::<T>(len).map_err(|_| deser::Error::CapacityOverflow)?;
+            // SAFETY: the layout has nonzero size, as num_bytes is not zero
+            let ptr = unsafe { alloc_zeroed(layout) } as *mut T;
+            if ptr.is_null() {
+                return Err(deser::Error::CapacityOverflow);
+            }
+            // SAFETY: the memory has been allocated by the global allocator
+            // with the layout of an array of len elements of type T
+            let mut res = unsafe { Vec::from_raw_parts(ptr, 0, len) };
+            // SAFETY: the memory contains num_bytes zeroed bytes
+            let bytes = unsafe { core::slice::from_raw_parts_mut(ptr as *mut u8, num_bytes) };
+            backend.read_exact(bytes)?;
+            check_zero_bits::<T>(bytes)?;
+            // SAFETY: read_exact filled all len elements, which are valid
+            unsafe { res.set_len(len) };
+            return Ok(res);
+        }
         let mut remaining = len;
         while remaining != 0 {
             let n = remaining.min(chunk_len);
@@ -184,7 +212,7 @@ pub unsafe fn deser_full_vec_deep<T: DeepCopy + DeserInner>(
     // In checked mode the length comes from untrusted input, so we limit
     // preallocation and let the vector grow as elements are read.
     let prealloc = if backend.is_checked() {
-        checked_prealloc_len::<T>(len)
+        checked_prealloc_len::<T>(len, backend.__remaining())
     } else {
         len
     };
@@ -281,7 +309,7 @@ pub unsafe fn deser_eps_vec_deep<'a, T: DeepCopy + DeserInner>(
     // In checked mode the length comes from untrusted input, so we limit
     // preallocation and let the vector grow as elements are read.
     let prealloc = if backend.is_checked() {
-        checked_prealloc_len::<DeserType<'a, T>>(len)
+        checked_prealloc_len::<DeserType<'a, T>>(len, backend.__remaining())
     } else {
         len
     };

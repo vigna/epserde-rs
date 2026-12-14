@@ -7,7 +7,7 @@
 
 //! Implementations for arrays.
 
-use crate::deser::helpers::{all_valid_bits, check_zero_bits};
+use crate::deser::helpers::check_zero_bits;
 use crate::prelude::*;
 use core::hash::Hash;
 use core::mem::MaybeUninit;
@@ -18,9 +18,10 @@ unsafe impl<T: CopyType, const N: usize> CopyType for [T; N] {
     type Copy = T::Copy;
     const ANY_BITS: bool = T::ANY_BITS;
 
+    // A sequence of arrays is a sequence of elements
     #[inline(always)]
     fn is_valid_bits(bytes: &[u8]) -> bool {
-        all_valid_bits::<T>(bytes)
+        T::is_valid_bits(bytes)
     }
 }
 

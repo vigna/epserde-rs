@@ -119,12 +119,22 @@ pub unsafe trait CopyType: Sized {
     /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
     const ANY_BITS: bool = true;
 
-    /// Returns whether `bytes`, whose length is [`size_of::<Self>()`], is the
-    /// representation of a valid value of this type.
+    /// Returns whether `bytes`, whose length is a multiple of
+    /// [`size_of::<Self>()`], is the representation of a sequence of valid
+    /// values of this type.
+    ///
+    /// The bytes contain zero or more consecutive values: checked
+    /// deserialization validates in a single call a value, or all the elements
+    /// of a sequence, so implementations can validate many values at once
+    /// (e.g., without branches, so that the compiler can vectorize the code).
+    /// An implementation validating a value at a time can iterate on
+    /// [`chunks_exact(size_of::<Self>())`], if the size of the type is not zero
+    /// (values of zero-sized zero-copy types are always valid).
     ///
     /// Padding bytes are not inspected. See [`ANY_BITS`].
     ///
     /// [`size_of::<Self>()`]: core::mem::size_of
+    /// [`chunks_exact(size_of::<Self>())`]: slice::chunks_exact
     /// [`ANY_BITS`]: CopyType::ANY_BITS
     #[inline(always)]
     fn is_valid_bits(bytes: &[u8]) -> bool {

@@ -32,14 +32,15 @@ use syn::{Data, spanned::Spanned};
 /// the enum. The constant chains those of the fields, so evaluating the
 /// constant of the top-level type (as the checked serialization methods do)
 /// evaluates the assertions of all types involved. The chaining goes through
-/// the function `epserde::checked::chain_no_padding`, whose calls are evaluated
-/// only when the calling constant is, so a field type with padding is reported
-/// only when the type is used with a checked serialization method. The four
-/// constants are emitted by the hidden macro `epserde::__checkable_constants!`,
-/// which also defines those of most standard generic types and to which the
-/// public macro `epserde::checkable_constants!` for hand-written
-/// implementations expands, passing the field types, the check of the layout of
-/// the type, and the assertions on the instantiations described below.
+/// the hidden function `epserde::checked::__chain_no_padding`, whose calls are
+/// evaluated only when the calling constant is, so a field type with padding is
+/// reported only when the type is used with a checked serialization method. The
+/// four constants are emitted by the hidden macro
+/// `epserde::__checkable_constants!`, which also defines those of most standard
+/// generic types and to which the public macro `epserde::checkable_constants!`
+/// for hand-written implementations expands, passing the field types, the check
+/// of the layout of the type, and the assertions on the instantiations
+/// described below.
 ///
 /// The constants `Checkable::NO_BIT_SCAN` and `Checkable::NO_UTF8_SCAN` are the
 /// conjunctions of those of the fields. The four attributes emit, for each
@@ -61,8 +62,8 @@ use syn::{Data, spanned::Spanned};
 /// have invalid bit patterns.
 ///
 /// The constant `Checkable::ASSERTIONS`, which all checked methods evaluate,
-/// chains those of the fields through `epserde::checked::chain_assertions`; for
-/// types with type or const parameters, whose fields involving parameters
+/// chains those of the fields through `epserde::checked::__chain_assertions`;
+/// for types with type or const parameters, whose fields involving parameters
 /// cannot be checked at the definition, it asserts also the properties stated
 /// by the attributes on the instantiation. For `#[epserde(no_padding)]`, it
 /// evaluates the constant `Checkable::NO_PADDING` of the type, whose layout
@@ -115,15 +116,14 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     // The message names the attribute if present, as the check is then also
     // evaluated by the constant ASSERTIONS, possibly in a checked
     // deserialization method
-    let padding_msg = if ctx.no_padding {
-        format!(
-            "Type {name_str} has padding, so it cannot be serialized by checked methods (its fields do not fill it; #[epserde(no_padding)])"
-        )
+    let attribute = if ctx.no_padding {
+        "; #[epserde(no_padding)]"
     } else {
-        format!(
-            "Type {name_str} has padding, so it cannot be serialized by checked methods (its fields do not fill it)"
-        )
+        ""
     };
+    let padding_msg = format!(
+        "Type {name_str} has padding, so it cannot be serialized by checked methods (its fields do not fill it{attribute})"
+    );
     // The check of the layout of the type itself, where the type is named by
     // the given tokens (Self in the implementation, the name of the type in
     // the assertion of #[epserde(no_padding)])
@@ -150,7 +150,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
                         let mut offset = tag_size;
                         #(
                             assert!(
-                                offset % ::core::mem::align_of::<#tys>() == 0,
+                                offset.next_multiple_of(::core::mem::align_of::<#tys>()) == offset,
                                 #padding_msg
                             );
                             offset += ::core::mem::size_of::<#tys>();
@@ -285,7 +285,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     if !params.is_empty() {
         if ctx.no_padding {
             instance_asserts.extend(quote! {
-                ::epserde::checked::chain_no_padding::<Self>();
+                ::epserde::checked::__chain_no_padding::<Self>();
             });
         }
         if ctx.no_bit_scan {

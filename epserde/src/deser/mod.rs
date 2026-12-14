@@ -832,7 +832,7 @@ pub trait Deserialize: DeserInner {
         Self: Checkable,
     {
         const { <Self as Checkable>::ASSERTIONS };
-        let mut backend = ReaderWithPos::new_checked(backend);
+        let mut backend = ReaderWithPos::new_checked(backend, None);
         Self::__check_header(&mut backend)?;
         // SAFETY: Self is Checkable and the backend is in checked mode
         unsafe { Self::_deser_full_inner(&mut backend) }
@@ -875,9 +875,14 @@ pub trait Deserialize: DeserInner {
     where
         Self: Checkable,
     {
-        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+        const { <Self as Checkable>::ASSERTIONS };
+        let (file, file_len) = open_with_len(path)?;
         let mut buf_reader = BufReader::new(file);
-        Self::deserialize_full_checked(&mut buf_reader).map_err(|e| e.into())
+        // The length of the file bounds the memory allocated at once
+        let mut backend = ReaderWithPos::new_checked(&mut buf_reader, Some(file_len));
+        Self::__check_header(&mut backend)?;
+        // SAFETY: Self is Checkable and the backend is in checked mode
+        Ok(unsafe { Self::_deser_full_inner(&mut backend) }?)
     }
 
     /// Reads data from a reader into heap-allocated memory and safely ε-copy

@@ -158,26 +158,53 @@ macro_rules! impl_nonzero_ser_des {
     )*};
 }
 
-/// Returns whether some byte is nonzero, that is, whether the bytes represent
-/// a nonzero integer.
+/// Returns whether each group of `size_of::<T>()` bytes contains a nonzero
+/// byte, that is, whether the bytes represent a sequence of nonzero integers
+/// of the size of `T`.
+///
+/// The code has no branches, so that the compiler can vectorize it.
 #[inline(always)]
-fn is_nonzero(bytes: &[u8]) -> bool {
-    bytes.iter().any(|&b| b != 0)
+fn all_nonzero<T>(bytes: &[u8]) -> bool {
+    bytes
+        .chunks_exact(size_of::<T>())
+        .fold(true, |valid, value| {
+            valid & (value.iter().fold(0, |or, &byte| or | byte) != 0)
+        })
+}
+
+/// Returns whether the bytes represent a sequence of valid booleans.
+///
+/// The code has no branches, so that the compiler can vectorize it.
+#[inline(always)]
+fn all_bool(bytes: &[u8]) -> bool {
+    bytes.iter().fold(0, |or, &byte| or | byte) <= 1
+}
+
+/// Returns whether the bytes represent a sequence of valid characters, that
+/// is, of Unicode scalar values (at most 0x10FFFF, and not surrogates).
+///
+/// The code has no branches, so that the compiler can vectorize it.
+#[inline(always)]
+fn all_char(bytes: &[u8]) -> bool {
+    bytes.chunks_exact(4).fold(true, |valid, value| {
+        let value = u32::from_ne_bytes([value[0], value[1], value[2], value[3]]);
+        valid & ((value < 0xD800) | (value.wrapping_sub(0xE000) <= 0x10FFFF - 0xE000))
+    })
 }
 
 impl_prim_type_hash!(
-    NonZeroIsize => is_nonzero,
-    NonZeroI8 => is_nonzero,
-    NonZeroI16 => is_nonzero,
-    NonZeroI32 => is_nonzero,
-    NonZeroI64 => is_nonzero,
-    NonZeroI128 => is_nonzero,
-    NonZeroUsize => is_nonzero,
-    NonZeroU8 => is_nonzero,
-    NonZeroU16 => is_nonzero,
-    NonZeroU32 => is_nonzero,
-    NonZeroU64 => is_nonzero,
-    NonZeroU128 => is_nonzero
+    NonZeroIsize => all_nonzero::<NonZeroIsize>,
+    NonZeroI8 => all_nonzero::<NonZeroI8>,
+    NonZeroI16 => all_nonzero::<NonZeroI16>,
+    NonZeroI32 => all_nonzero::<NonZeroI32>,
+    NonZeroI64 => all_nonzero::<NonZeroI64>,
+    NonZeroI128 => all_nonzero::<NonZeroI128>,
+    NonZeroUsize => all_nonzero::<NonZeroUsize>,
+    NonZeroU8 => all_nonzero::<NonZeroU8>,
+    NonZeroU16 => all_nonzero::<NonZeroU16>,
+    NonZeroU32 => all_nonzero::<NonZeroU32>,
+    NonZeroU64 => all_nonzero::<NonZeroU64>,
+    NonZeroU128 => all_nonzero::<NonZeroU128>
 );
 
 impl_nonzero_ser_des!(
@@ -195,15 +222,7 @@ impl_nonzero_ser_des!(
     NonZeroU128 => u128
 );
 
-impl_prim_type_hash!(
-    bool => |bytes: &[u8]| bytes[0] <= 1,
-    char => |bytes: &[u8]| {
-        let mut buf = [0; 4];
-        buf.copy_from_slice(bytes);
-        char::from_u32(u32::from_ne_bytes(buf)).is_some()
-    },
-    ()
-);
+impl_prim_type_hash!(bool => all_bool, char => all_char, ());
 
 // Booleans are zero-copy serialized as u8.
 

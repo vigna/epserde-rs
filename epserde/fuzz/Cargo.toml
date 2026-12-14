@@ -1,0 +1,25 @@
+[package]
+name = "epserde-fuzz"
+version = "0.0.0"
+edition = "2024"
+# The library is also compiled by the tests of ε-serde
+rust-version = "1.85"
+publish = false
+description = "Fuzzing of the checked deserialization methods of ε-serde"
+
+[package.metadata]
+cargo-fuzz = true
+
+# Standalone crate: keep libfuzzer-sys out of the main workspace lock file.
+[workspace]
+
+[dependencies]
+epserde = { path = ".." }
+libfuzzer-sys = "0.4"
+
+[[bin]]
+name = "checked"
+path = "fuzz_targets/checked.rs"
+test = false
+doc = false
+bench = false

@@ -67,14 +67,14 @@ macro_rules! impl_tuples {
             type Copy = Zero;
             const ANY_BITS: bool = T::ANY_BITS;
 
-            // Validation element by element depends on the layout of the
-            // tuple, which is checked here, as this method is called also when
-            // the tuple is the element of a sequence or the field of a
-            // structure
+            // A sequence of tuples is a sequence of elements, which depends
+            // on the layout of the tuple, which is checked here, as this
+            // method is called also when the tuple is the element of a
+            // sequence or the field of a structure
             #[inline(always)]
             fn is_valid_bits(bytes: &[u8]) -> bool {
                 const { assert_homogeneous_layout::<Self, T>([$(::core::stringify!($t)),*].len()) };
-                crate::deser::helpers::all_valid_bits::<T>(bytes)
+                T::is_valid_bits(bytes)
             }
         }
 

@@ -23,6 +23,8 @@ pub struct ReaderWithPos<'a, F> {
     /// Whether the backend is in checked mode (see
     /// [`ReadWithPos::is_checked`]).
     checked: bool,
+    /// The length of the input, if known.
+    len: Option<usize>,
 }
 
 impl<'a, F: ReadNoStd> ReaderWithPos<'a, F> {
@@ -33,20 +35,22 @@ impl<'a, F: ReadNoStd> ReaderWithPos<'a, F> {
             backend,
             pos: 0,
             checked: false,
+            len: None,
         }
     }
 
     /// Creates a new [`ReaderWithPos`] in checked mode on top of a generic
-    /// [`ReadNoStd`].
+    /// [`ReadNoStd`] containing `len` bytes, if known.
     ///
     /// See [`ReadWithPos::is_checked`].
     #[inline(always)]
     #[cfg(feature = "checked")]
-    pub(crate) const fn new_checked(backend: &'a mut F) -> Self {
+    pub(crate) const fn new_checked(backend: &'a mut F, len: Option<usize>) -> Self {
         Self {
             backend,
             pos: 0,
             checked: true,
+            len,
         }
     }
 }
@@ -73,6 +77,11 @@ impl<F: ReadNoStd> ReadWithPos for ReaderWithPos<'_, F> {
     #[inline(always)]
     fn is_checked(&self) -> bool {
         self.checked
+    }
+
+    #[inline(always)]
+    fn __remaining(&self) -> Option<usize> {
+        self.len.map(|len| len.saturating_sub(self.pos))
     }
 
     fn align<T: PadTo>(&mut self) -> deser::Result<()> {

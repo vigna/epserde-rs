@@ -1,0 +1,39 @@
+error[E0080]: evaluation panicked: Checked deserialization of an instantiation of Holder validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])
+ --> tests/fail/checked_field_assertions.rs:3:10
+  |
+3 | #[derive(Epserde)]
+  |          ^^^^^^^ evaluation of `<Holder<bool> as epserde::checked::Checkable>::ASSERTIONS` failed here
+
+note: erroneous constant encountered
+  --> tests/fail/checked_field_assertions.rs:16:10
+   |
+16 |     bad: Holder<bool>,
+   |          ^^^^^^
+
+error[E0080]: evaluation panicked: Checked deserialization of an instantiation of Holder validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])
+ --> tests/fail/checked_field_assertions.rs:3:10
+  |
+3 | #[derive(Epserde)]
+  |          ^^^^^^^ evaluation of `<Holder<char> as epserde::checked::Checkable>::ASSERTIONS` failed here
+
+note: erroneous constant encountered
+ --> src/checked/mod.rs
+  |
+  |     T::ASSERTIONS
+  |     ^^^^^^^^^^^^^
+
+note: erroneous constant encountered
+  --> tests/fail/checked_field_assertions.rs:20:1
+   |
+20 | epserde::assert_checkable!(Holder<u8>, Vec<Holder<char>>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: this note originates in the macro `epserde::assert_checkable` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+note: erroneous constant encountered
+  --> tests/fail/checked_field_assertions.rs:21:1
+   |
+21 | epserde::assert_no_padding!(Option<Holder<i32>>, Holder<bool>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: this note originates in the macro `epserde::assert_no_padding` (in Nightly builds, run with -Z macro-backtrace for more info)

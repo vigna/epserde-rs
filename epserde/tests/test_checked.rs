@@ -244,9 +244,8 @@ epserde::assert_no_utf8_scan!(
     DerivedEnum<char>,
 );
 
-// A hand-written implementation can chain directly the constants of types
-// with linear-time validation, as the scan constants are plain booleans, and
-// it chains the padding constants through chain_no_padding, so that it
+// A hand-written implementation defining its constants with the macro
+// chains the scan constants of types with linear-time validation, and it
 // compiles also when a field type has padding (HandPadded below)
 #[allow(dead_code)]
 struct HandWritten(String, Vec<bool>);
@@ -255,10 +254,7 @@ struct HandWritten(String, Vec<bool>);
 struct HandPadded(Vec<Padding>);
 
 unsafe impl Checkable for HandPadded {
-    const NO_PADDING: () = epserde::checked::chain_no_padding::<Vec<Padding>>();
-    const NO_BIT_SCAN: bool = <Vec<Padding> as Checkable>::NO_BIT_SCAN;
-    const NO_UTF8_SCAN: bool = <Vec<Padding> as Checkable>::NO_UTF8_SCAN;
-    const ASSERTIONS: () = epserde::checked::chain_assertions::<Vec<Padding>>();
+    epserde::checkable_constants!(Vec<Padding>);
 }
 
 unsafe impl Checkable for HandWritten {
@@ -276,6 +272,37 @@ struct HandLeaf([u8; 4]);
 unsafe impl Checkable for HandLeaf {
     epserde::checkable_constants!();
 }
+
+// Hand-written implementations whose own code validates data in linear time
+#[allow(dead_code)]
+struct HandBits(Vec<u8>);
+
+unsafe impl Checkable for HandBits {
+    epserde::checkable_constants!(Vec<u8>; no_bit_scan = false);
+}
+
+#[allow(dead_code)]
+struct HandUtf8(Vec<u8>);
+
+unsafe impl Checkable for HandUtf8 {
+    epserde::checkable_constants!(Vec<u8>; no_utf8_scan = false,);
+}
+
+#[allow(dead_code)]
+struct HandBoth;
+
+unsafe impl Checkable for HandBoth {
+    epserde::checkable_constants!(; no_bit_scan = false, no_utf8_scan = false);
+}
+
+const _: () = assert!(!<HandBits as Checkable>::NO_BIT_SCAN);
+const _: () = assert!(<HandBits as Checkable>::NO_UTF8_SCAN);
+const _: () = assert!(<HandUtf8 as Checkable>::NO_BIT_SCAN);
+const _: () = assert!(!<HandUtf8 as Checkable>::NO_UTF8_SCAN);
+const _: () = assert!(!<HandBoth as Checkable>::NO_BIT_SCAN);
+const _: () = assert!(!<HandBoth as Checkable>::NO_UTF8_SCAN);
+const _: () = <HandBoth as Checkable>::NO_PADDING;
+const _: () = <HandBoth as Checkable>::ASSERTIONS;
 
 const _: () = <HandLeaf as Checkable>::NO_PADDING;
 const _: () = <HandLeaf as Checkable>::ASSERTIONS;
@@ -1137,5 +1164,57 @@ fn test_ser_iter() -> Result<()> {
         <Vec<String>>::deserialize_eps_checked(cursor.as_bytes())?,
         vec!["a", "ε"]
     );
+    Ok(())
+}
+
+// A field without type parameters is fully deserialized also by ε-copy
+// deserialization, from a backend whose length is known
+#[derive(Epserde, Debug, PartialEq)]
+struct Bits {
+    v: Vec<bool>,
+}
+
+/// Returns the bytes of the cursor with the length of a trailing vector of `n`
+/// one-byte elements replaced by `len`.
+fn with_len(cursor: &AlignedCursor, n: usize, len: u64) -> AlignedCursor {
+    let mut tail = len.to_ne_bytes().to_vec();
+    tail.extend_from_slice(&cursor.as_bytes()[cursor.as_bytes().len() - n..]);
+    corrupt_tail(cursor, &tail)
+}
+
+#[test]
+fn test_known_length() -> Result<()> {
+    let flags = Bits {
+        v: vec![true, false, true],
+    };
+    let cursor = ser(&flags)?;
+    assert_eq!(Bits::deserialize_eps_checked(cursor.as_bytes())?, flags);
+    // The vector is allocated at once and validated
+    assert!(matches!(
+        Bits::deserialize_eps_checked(corrupt_tail(&cursor, &[2]).as_bytes()),
+        Err(Error::InvalidValue(_))
+    ));
+    // A vector longer than the input is rejected
+    for len in [4, 1 << 40, u64::MAX >> 1] {
+        assert!(matches!(
+            Bits::deserialize_eps_checked(with_len(&cursor, 3, len).as_bytes()),
+            Err(Error::ReadError | Error::CapacityOverflow)
+        ));
+    }
+
+    // The length of a file is known, too
+    let dir = std::env::temp_dir().join(format!("epserde_test_known_{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("data");
+    let v: Vec<u16> = (0..60_000).collect();
+    v.store_checked(&path)?;
+    assert_eq!(<Vec<u16>>::load_full_checked(&path)?, v);
+    flags.store_checked(&path)?;
+    assert_eq!(Bits::load_full_checked(&path)?, flags);
+    std::fs::write(&path, corrupt_tail(&cursor, &[2]).as_bytes())?;
+    assert!(Bits::load_full_checked(&path).is_err());
+    std::fs::write(&path, with_len(&cursor, 3, 1 << 40).as_bytes())?;
+    assert!(Bits::load_full_checked(&path).is_err());
+    std::fs::remove_dir_all(&dir)?;
     Ok(())
 }

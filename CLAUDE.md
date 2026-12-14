@@ -33,7 +33,13 @@ cargo test test_name -- --skip fail
 
 # Run all examples
 cd epserde && for f in examples/*.rs; do cargo run --example "$(basename "${f%.rs}")"; done
+
+# Fuzz checked deserialization (needs cargo-fuzz and nightly; cargo-fuzz
+# replaces build.rustflags with its own RUSTFLAGS, appending the environment's)
+cd epserde && RUSTFLAGS="-C target-cpu=native" cargo +nightly fuzz run checked -- -max_total_time=300
 ```
+
+The fuzz crate `epserde/fuzz` is standalone (its own `[workspace]`); its library `src/lib.rs` is also included by `epserde/tests/test_checked_mutations.rs` via `#[path]`, so it must compile both as a crate root and as a module of an integration test (no crate-level attributes).
 
 CI tests against Rust 1.85.0, stable, beta, and nightly, with three feature combinations: default, `--no-default-features --features 'derive'`, and `--all-features`.
 
@@ -117,9 +123,12 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   not apply; the output goes through `epserde::__checkable_impls!`, which
   expands to nothing without the feature). Zero-copy values are validated in
   checked mode by the zero-copy helpers (`deser_full_zero`,
-  `deser_full_vec_zero` per chunk, `deser_eps_zero`, `deser_eps_slice_zero`,
+  `deser_full_vec_zero`, `deser_eps_zero`, `deser_eps_slice_zero`,
   and the array helpers) through the defaulted items
-  `CopyType::ANY_BITS`/`CopyType::is_valid_bits` (defaults: any bit
+  `CopyType::ANY_BITS`/`CopyType::is_valid_bits` (`is_valid_bits` validates
+  zero or more consecutive values in one call, so `bool`/`char`/nonzero use
+  branch-free vectorizable folds and arrays/tuples forward to the element
+  type; defaults: any bit
   pattern valid; overridden for `bool`, `char`, nonzero integers, arrays,
   tuples, and by the derive for zero-copy structs, field by field at
   `offset_of!`, and zero-copy enums, via a local field-less mirror of the tag
@@ -132,9 +141,9 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   enums, bytes after a variant shorter than the enum are padding). rustc
   evaluates eagerly (even in `cargo check`) any constant of a concrete type
   named in a compiled body, so derived impls chain the fields' `NO_PADDING`
-  through the public generic const fn `checked::chain_no_padding::<F>()`,
-  which defers evaluation (hand-written impls are told to use it too, usually
-  through `checkable_constants!`; the derive emits the hidden
+  through the hidden generic const fn `checked::__chain_no_padding::<F>()`,
+  which defers evaluation (hand-written impls are told to use
+  `checkable_constants!`, which expands to it; the derive emits the hidden
   `epserde::__checkable_constants!([F, ...] { own layout check } { instance
   asserts })`, which `checkable_constants!` also expands to, so the chaining
   of all four constants is defined in one place): types
@@ -163,15 +172,18 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   evaluate the types' `ASSERTIONS` (checking the bound and the
   instantiation), mirroring the attributes. `checkable_constants!(T, ...)`,
   invoked inside a hand-written `unsafe impl Checkable`, defines the four
-  constants by chaining those of the given types. Without the feature, all
+  constants by chaining those of the given types (optional trailing
+  `; no_bit_scan = e, no_utf8_scan = e` are ANDed in, for code validating in
+  linear time itself; the chaining functions are hidden, so the macro is the
+  only documented way). Without the feature, all
   five macros exist as hidden fallbacks expanding to `compile_error!`, like
   the attributes (tested by the doctests of `CompileChecksWithoutChecked` in
   `lib.rs`). A fourth constant, `ASSERTIONS: ()`,
   is evaluated by every checked method (serialization and deserialization):
   std generic impls and derived impls chain it through
-  `checked::chain_assertions::<F>()`, and for derived types with type/const
+  `checked::__chain_assertions::<F>()`, and for derived types with type/const
   parameters it also asserts the attributes on the instantiation
-  (`chain_no_padding::<Self>()`, whose layout check then names the attribute,
+  (`__chain_no_padding::<Self>()`, whose layout check then names the attribute,
   so checked serialization reports a padded instantiation once;
   `assert!(Self::NO_BIT_SCAN)`, ...), so
   instantiations violating an attribute fail at `cargo build`, also when

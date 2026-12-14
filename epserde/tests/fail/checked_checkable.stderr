@@ -1,0 +1,24 @@
+error[E0277]: `N` does not support checked (de)serialization
+  --> tests/fail/checked_checkable.rs:33:8
+   |
+33 |     n: N,
+   |        ^ `N` is not `Checkable`
+   |
+help: the trait `Checkable` is not implemented for `N`
+  --> tests/fail/checked_checkable.rs:7:1
+   |
+ 7 | pub struct N(u64);
+   | ^^^^^^^^^^^^
+   = note: types deriving `Epserde` are `Checkable` when the types of all their fields are; types with hand-written (de)serialization code are `Checkable` only if they implement it (the macro `epserde::checkable_constants!` defines the constants of the implementation)
+   = note: to find which field is not `Checkable`, add `#[epserde(checkable)]` to the types deriving `Epserde` you are interested in
+   = note: see https://docs.rs/epserde/latest/epserde/checked/ for more information
+   = help: the following other types implement trait `Checkable`:
+             &'a str
+             &T
+             &[T]
+             &mut T
+             &mut [T]
+             ()
+             (T, T)
+             (T, T, T)
+           and $N others

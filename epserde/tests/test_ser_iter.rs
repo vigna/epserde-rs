@@ -122,7 +122,8 @@ fn test_ser_iter_len_under_reported() -> anyhow::Result<()> {
 #[test]
 fn test_ser_iter_len_mismatch_checked() -> anyhow::Result<()> {
     let data = [true, false, true];
-    for delta in [-1, 1] {
+    // Pairs of the error in the declared length and the declared length
+    for (delta, declared) in [(-1, 2), (1, 4)] {
         let iter = SerIter::<bool, _>::new(LyingLen {
             inner: data.iter(),
             delta,
@@ -130,7 +131,7 @@ fn test_ser_iter_len_mismatch_checked() -> anyhow::Result<()> {
         let mut cursor = <AlignedCursor<Aligned16>>::new();
         match iter.serialize_checked(&mut cursor) {
             Err(ser::Error::IteratorLengthMismatch { expected, .. }) => {
-                assert_eq!(expected, data.len().checked_add_signed(delta).unwrap());
+                assert_eq!(expected, declared);
             }
             res => anyhow::bail!("wrong result: {:?}", res),
         }

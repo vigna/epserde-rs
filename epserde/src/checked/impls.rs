@@ -18,7 +18,7 @@
 //!
 //! [`checkable_constants!`]: crate::checkable_constants
 
-use super::{Checkable, chain_assertions, chain_no_padding};
+use super::{__chain_assertions, __chain_no_padding, Checkable};
 use crate::impls::iter::SerIter;
 use crate::traits::{CopySelector, CopyType};
 use core::hash::BuildHasherDefault;
@@ -128,8 +128,8 @@ const fn seq_no_bit_scan<T: CopyType + Checkable>() -> bool {
 macro_rules! impl_checkable_seq {
     ($([$($g:tt)*] $ty:ty);* $(;)?) => {$(
         unsafe impl<T: CopyType + Checkable, $($g)*> Checkable for $ty {
-            const NO_PADDING: () = chain_no_padding::<T>();
-            const ASSERTIONS: () = chain_assertions::<T>();
+            const NO_PADDING: () = __chain_no_padding::<T>();
+            const ASSERTIONS: () = __chain_assertions::<T>();
             const NO_BIT_SCAN: bool = seq_no_bit_scan::<T>();
             const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
         }

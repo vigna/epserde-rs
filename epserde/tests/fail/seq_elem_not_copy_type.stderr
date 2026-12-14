@@ -1,0 +1,158 @@
+error[E0277]: `Foo` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
+  --> tests/fail/seq_elem_not_copy_type.rs:12:10
+   |
+12 | #[derive(Epserde)]
+   |          ^^^^^^^ `Foo` does not implement `CopyType`
+   |
+help: the trait `CopyType` is not implemented for `Foo`
+  --> tests/fail/seq_elem_not_copy_type.rs:10:1
+   |
+10 | struct Foo(u32);
+   | ^^^^^^^^^^
+   = note: types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap
+   = note: if `Foo` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`
+   = help: the following other types implement trait `CopyType`:
+             &[T]
+             &mut [T]
+             &str
+             ()
+             (T,)
+             (T, T)
+             (T, T, T)
+             (T, T, T, T)
+           and $N others
+   = note: required for `Vec<Foo>` to implement `epserde::ser::SerInner`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Foo` cannot be serialized by ε-serde, as it does not implement `SerInner`
+  --> tests/fail/seq_elem_not_copy_type.rs:12:10
+   |
+12 | #[derive(Epserde)]
+   |          ^^^^^^^ `Foo` does not implement `SerInner`
+   |
+help: the trait `epserde::ser::SerInner` is not implemented for `Foo`
+  --> tests/fail/seq_elem_not_copy_type.rs:10:1
+   |
+10 | struct Foo(u32);
+   | ^^^^^^^^^^
+   = note: types deriving `Epserde` implement `SerInner` and `DeserInner`; the standard types supported by ε-serde implement them when their type parameters do
+   = help: the following other types implement trait `epserde::ser::SerInner`:
+             ()
+             (T,)
+             (T, T)
+             (T, T, T)
+             (T, T, T, T)
+             (T, T, T, T, T)
+             (T, T, T, T, T, T)
+             (T, T, T, T, T, T, T)
+           and $N others
+   = note: required for `Vec<Foo>` to implement `epserde::ser::SerInner`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Vec<Foo>` cannot be serialized by ε-serde, as it does not implement `SerInner`
+  --> tests/fail/seq_elem_not_copy_type.rs:12:10
+   |
+12 | #[derive(Epserde)]
+   |          ^^^^^^^ `Vec<Foo>` does not implement `SerInner`
+   |
+   = help: the trait `SerHelper<_>` is not implemented for `Vec<Foo>`
+   = note: types deriving `Epserde` implement `SerInner` and `DeserInner`; the standard types supported by ε-serde implement them when their type parameters do
+help: `Vec<T>` implements trait `SerHelper<T>`
+  --> src/impls/vec.rs
+   |
+   | impl<T: ZeroCopy> SerHelper<Zero> for Vec<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SerHelper<epserde::traits::Zero>`
+...
+   | impl<T: DeepCopy> SerHelper<Deep> for Vec<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SerHelper<Deep>`
+   = note: required for `Vec<Foo>` to implement `epserde::ser::SerInner`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Foo` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
+  --> tests/fail/seq_elem_not_copy_type.rs:12:10
+   |
+12 | #[derive(Epserde)]
+   |          ^^^^^^^ `Foo` does not implement `CopyType`
+   |
+help: the trait `CopyType` is not implemented for `Foo`
+  --> tests/fail/seq_elem_not_copy_type.rs:10:1
+   |
+10 | struct Foo(u32);
+   | ^^^^^^^^^^
+   = note: types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap
+   = note: if `Foo` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`
+   = help: the following other types implement trait `CopyType`:
+             &[T]
+             &mut [T]
+             &str
+             ()
+             (T,)
+             (T, T)
+             (T, T, T)
+             (T, T, T, T)
+           and $N others
+   = note: required for `Vec<Foo>` to implement `DeserInner`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Foo` cannot be deserialized by ε-serde, as it does not implement `DeserInner`
+  --> tests/fail/seq_elem_not_copy_type.rs:12:10
+   |
+12 | #[derive(Epserde)]
+   |          ^^^^^^^ `Foo` does not implement `DeserInner`
+   |
+help: the trait `DeserInner` is not implemented for `Foo`
+  --> tests/fail/seq_elem_not_copy_type.rs:10:1
+   |
+10 | struct Foo(u32);
+   | ^^^^^^^^^^
+   = note: types deriving `Epserde` implement `SerInner` and `DeserInner`; the standard types supported by ε-serde implement them when their type parameters do
+   = help: the following other types implement trait `DeserInner`:
+             ()
+             (T,)
+             (T, T)
+             (T, T, T)
+             (T, T, T, T)
+             (T, T, T, T, T)
+             (T, T, T, T, T, T)
+             (T, T, T, T, T, T, T)
+           and $N others
+   = note: required for `Vec<Foo>` to implement `DeserInner`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Vec<Foo>` cannot be deserialized by ε-serde, as it does not implement `DeserInner`
+  --> tests/fail/seq_elem_not_copy_type.rs:12:10
+   |
+12 | #[derive(Epserde)]
+   |          ^^^^^^^ `Vec<Foo>` does not implement `DeserInner`
+   |
+   = help: the trait `DeserHelper<_>` is not implemented for `Vec<Foo>`
+   = note: types deriving `Epserde` implement `SerInner` and `DeserInner`; the standard types supported by ε-serde implement them when their type parameters do
+help: `Vec<T>` implements trait `DeserHelper<T>`
+  --> src/impls/vec.rs
+   |
+   | impl<T: ZeroCopy> DeserHelper<Zero> for Vec<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<epserde::traits::Zero>`
+...
+   | impl<T: DeepCopy + DeserInner> DeserHelper<Deep> for Vec<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<Deep>`
+   = note: required for `Vec<Foo>` to implement `DeserInner`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the elements of `Vec<Foo>` cannot be serialized by ε-serde, as their type implements neither `ZeroCopy` nor `DeepCopy`
+  --> tests/fail/seq_elem_not_copy_type.rs:12:10
+   |
+12 | #[derive(Epserde)]
+   |          ^^^^^^^ the element type of `Vec<Foo>` implements neither `ZeroCopy` nor `DeepCopy`
+   |
+   = help: the trait `SerHelper<_>` is not implemented for `Vec<Foo>`
+   = note: the element type must implement `CopyType` (e.g., by deriving `Epserde`), and the other traits required by `ZeroCopy` or `DeepCopy`
+help: `Vec<T>` implements trait `SerHelper<T>`
+  --> src/impls/vec.rs
+   |
+   | impl<T: ZeroCopy> SerHelper<Zero> for Vec<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SerHelper<epserde::traits::Zero>`
+...
+   | impl<T: DeepCopy> SerHelper<Deep> for Vec<T> {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SerHelper<Deep>`
+   = note: required for `Vec<Foo>` to implement `epserde::ser::SerInner`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)

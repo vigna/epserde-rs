@@ -109,6 +109,11 @@ impl ReadWithPos for SliceWithPos<'_> {
         self.checked
     }
 
+    #[inline(always)]
+    fn __remaining(&self) -> Option<usize> {
+        Some(self.data.len())
+    }
+
     /// Pads the cursor to the correct alignment.
     ///
     /// Note that this method also checks that the absolute memory position is

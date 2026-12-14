@@ -99,12 +99,16 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
 
                 #[inline(always)]
                 fn is_valid_bits(bytes: &[u8]) -> bool {
-                    true #(&& {
-                        let offset = ::core::mem::offset_of!(Self, #names);
-                        <#tys as ::epserde::traits::CopyType>::is_valid_bits(
-                            &bytes[offset..offset + ::core::mem::size_of::<#tys>()],
-                        )
-                    })*
+                    let size = ::core::mem::size_of::<Self>();
+                    // Values of zero-sized zero-copy types are always valid
+                    size == 0 || bytes.chunks_exact(size).all(|bytes| {
+                        true #(&& {
+                            let offset = ::core::mem::offset_of!(Self, #names);
+                            <#tys as ::epserde::traits::CopyType>::is_valid_bits(
+                                &bytes[offset..offset + ::core::mem::size_of::<#tys>()],
+                            )
+                        })*
+                    })
                 }
             }
         }
@@ -140,25 +144,30 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
                 fn is_valid_bits(bytes: &[u8]) -> bool {
                     #tag_def
                     let tag_size = ::core::mem::size_of::<#tag>();
-                    let tag_bytes = &bytes[..tag_size];
-                    let Some(variant) = __EPSERDE__TAGS.iter().position(|t| {
-                        // SAFETY: a field-less enum has no padding, so all its
-                        // bytes are initialized
-                        let valid = unsafe {
-                            ::core::slice::from_raw_parts(
-                                t as *const #tag as *const u8,
-                                tag_size,
-                            )
+                    // Validates a single value
+                    let valid = |bytes: &[u8]| -> bool {
+                        let tag_bytes = &bytes[..tag_size];
+                        let Some(variant) = __EPSERDE__TAGS.iter().position(|t| {
+                            // SAFETY: a field-less enum has no padding, so all
+                            // its bytes are initialized
+                            let valid = unsafe {
+                                ::core::slice::from_raw_parts(
+                                    t as *const #tag as *const u8,
+                                    tag_size,
+                                )
+                            };
+                            tag_bytes == valid
+                        }) else {
+                            return false;
                         };
-                        tag_bytes == valid
-                    }) else {
-                        return false;
+                        let payload = tag_size.next_multiple_of(#union_align);
+                        match variant {
+                            #(#arms)*
+                            _ => false,
+                        }
                     };
-                    let payload = tag_size.next_multiple_of(#union_align);
-                    match variant {
-                        #(#arms)*
-                        _ => false,
-                    }
+                    // A zero-copy enum has a tag, so it is not zero-sized
+                    bytes.chunks_exact(::core::mem::size_of::<Self>()).all(valid)
                 }
             }
         }

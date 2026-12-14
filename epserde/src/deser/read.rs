@@ -97,4 +97,18 @@ pub trait ReadWithPos: ReadNoStd + Sized {
     fn is_checked(&self) -> bool {
         false
     }
+
+    /// Returns the number of bytes left in the backend, if known.
+    ///
+    /// In checked mode, the bound makes it possible to allocate at once the
+    /// memory of a vector whose length is read from the input: since the
+    /// vector cannot be longer than the input, memory usage is still
+    /// proportional to the length of the input.
+    ///
+    /// The default implementation returns `None`.
+    #[doc(hidden)]
+    #[inline(always)]
+    fn __remaining(&self) -> Option<usize> {
+        None
+    }
 }
