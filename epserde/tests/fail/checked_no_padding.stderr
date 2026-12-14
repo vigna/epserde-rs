@@ -1,10 +1,10 @@
-error[E0080]: evaluation panicked: Type Padded has padding, so it cannot be serialized by checked methods (its fields do not fill it; #[epserde(no_padding)])
+error[E0080]: evaluation panicked: Type Padded has padding (its fields do not fill it), which #[epserde(no_padding)] forbids
  --> tests/fail/checked_no_padding.rs:8:8
   |
 8 | struct Padded {
   |        ^^^^^^ evaluation of `_` failed here
 
-error[E0080]: evaluation panicked: Type AlsoPadded has padding, so it cannot be serialized by checked methods (its fields do not fill it)
+error[E0080]: evaluation panicked: Type AlsoPadded has padding (its fields do not fill it), so it cannot be serialized by the checked methods; make the padding an explicit field, or use the unchecked methods (the checked ones can still deserialize it)
   --> tests/fail/checked_no_padding.rs:13:10
    |
 13 | #[derive(Epserde, Clone, Copy)]

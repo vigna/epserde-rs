@@ -113,17 +113,24 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         quote_spanned! {ty.span()=> for<#lifetime> #ty: ::epserde::checked::Checkable }
     });
 
-    // The message names the attribute if present, as the check is then also
-    // evaluated by the constant ASSERTIONS, possibly in a checked
-    // deserialization method
-    let attribute = if ctx.no_padding {
-        "; #[epserde(no_padding)]"
-    } else {
-        ""
+    // If the attribute is present, the message names it as the reason, as the
+    // check is then also evaluated by the constant ASSERTIONS, possibly in a
+    // checked deserialization method; otherwise, the message explains how to
+    // proceed
+    let padding_msg = match (&input.data, ctx.no_padding) {
+        (Data::Enum(_), true) => format!(
+            "Enum {name_str} has padding (its tag and the fields of some variant do not fill it), which #[epserde(no_padding)] forbids"
+        ),
+        (Data::Enum(_), false) => format!(
+            "Enum {name_str} has padding (its tag and the fields of some variant do not fill it), so it cannot be serialized by the checked methods; use the unchecked methods (the checked ones can still deserialize it)"
+        ),
+        (_, true) => format!(
+            "Type {name_str} has padding (its fields do not fill it), which #[epserde(no_padding)] forbids"
+        ),
+        (_, false) => format!(
+            "Type {name_str} has padding (its fields do not fill it), so it cannot be serialized by the checked methods; make the padding an explicit field, or use the unchecked methods (the checked ones can still deserialize it)"
+        ),
     };
-    let padding_msg = format!(
-        "Type {name_str} has padding, so it cannot be serialized by checked methods (its fields do not fill it{attribute})"
-    );
     // The check of the layout of the type itself, where the type is named by
     // the given tokens (Self in the implementation, the name of the type in
     // the assertion of #[epserde(no_padding)])
