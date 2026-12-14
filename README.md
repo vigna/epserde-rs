@@ -70,22 +70,6 @@ which use the same format:
   used only on data coming from a correct serialization. They are faster, as
   they do not validate strings and other values.
 
-Both families are methods of the traits [`Serialize`] and [`Deserialize`], and
-they use the same format. All the examples below use the checked methods; an
-[example](#example-checked-and-unchecked-methods) shows what they validate, and
-when you need the unchecked ones.
-
-Memory mapping a file is `unsafe` also with the checked methods, as the file
-might be modified while it is mapped, but that is the only safety requirement.
-The attribute `#[epserde(checkable)]` asserts at compile time that a type can be
-used with the checked methods, and the attributes `#[epserde(no_padding)]`,
-`#[epserde(no_bit_scan)]`, and `#[epserde(no_utf8_scan)]` assert that a type has
-no padding, so that it can be serialized by the checked methods, and that
-checked deserialization of the type does not validate in linear time the
-elements of sequences, or strings, respectively. See the
-[specification](#checked-serialization-and-deserialization) and the
-documentation of the [`checked`] module for the details.
-
 ## Who
 
 Tommaso Fontana, while working at INRIA under the supervision of Stefano
@@ -641,9 +625,8 @@ struct Point {
     y: u32,
 }
 
-// Usable with the checked methods, checked at the definition
+// Usable with the checked methods
 #[derive(Epserde, Debug, PartialEq)]
-#[epserde(checkable)]
 struct Shape<P> {
     points: P,
     name: String,
@@ -756,10 +739,10 @@ types:
 
 ```rust
 # use epserde::prelude::*;
-// No padding, checked at the definition
+// No padding and usable with the checked methods, checked at the definition
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
-#[epserde(zero_copy, no_padding)]
+#[epserde(zero_copy, checkable, no_padding)]
 struct Point {
     x: u32,
     y: u32,
