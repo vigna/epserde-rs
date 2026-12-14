@@ -17,11 +17,20 @@ jobs:
       - name: Check formatting
         run: cargo fmt -- --check
       - name: Clippy (default)
-        run: cargo clippy -- -D warnings
+        run: cargo clippy --all-targets -- -D warnings
       - name: Clippy (no default features)
-        run: cargo clippy --no-default-features --features derive -- -D warnings
+        run: cargo clippy --all-targets --no-default-features --features derive -- -D warnings
       - name: Clippy (all features)
-        run: cargo clippy --all-features -- -D warnings
+        run: cargo clippy --all-targets --all-features -- -D warnings
+      - name: Documentation (all features)
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
+      - name: Documentation (no default features)
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --no-default-features --features std
+      - name: Features in isolation
+        run: |
+          for feature in "" std mmap derive checked mem_dbg schema; do
+            cargo build -p epserde --no-default-features --features "$feature"
+          done
 
   build:
     runs-on: ubuntu-latest

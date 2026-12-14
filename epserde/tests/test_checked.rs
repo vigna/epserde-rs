@@ -1366,3 +1366,104 @@ fn test_sub_backend() -> Result<()> {
     ));
     Ok(())
 }
+
+// Packed structures: fields at unaligned offsets are validated, and ε-copy
+// deserialization references the elements in place
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C, packed)]
+#[epserde(zero_copy, no_padding)]
+struct Tight {
+    a: u8,
+    b: u32,
+    c: bool,
+}
+
+// A packed structure with padding, and an over-aligned one
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C, packed(2))]
+#[epserde(zero_copy)]
+struct Packed2 {
+    a: u8,
+    b: u32,
+    c: bool,
+}
+
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C, align(8))]
+#[epserde(zero_copy)]
+struct Aligned8 {
+    a: u32,
+    c: bool,
+}
+
+#[test]
+fn test_packed_and_aligned() -> Result<()> {
+    let v = vec![
+        Tight {
+            a: 1,
+            b: 2,
+            c: true,
+        },
+        Tight {
+            a: 3,
+            b: 4,
+            c: false,
+        },
+    ];
+    let cursor = ser(&v)?;
+    assert_eq!(full::<Vec<Tight>>(cursor.as_bytes())?, v);
+    assert_eq!(
+        <Vec<Tight>>::deserialize_eps_checked(cursor.as_bytes())?,
+        v.as_slice()
+    );
+    // The last byte is the field c of the last element, at offset 5
+    let corrupted = corrupt_tail(&cursor, &[2]);
+    assert!(matches!(
+        full::<Vec<Tight>>(corrupted.as_bytes()),
+        Err(Error::InvalidValue(_))
+    ));
+    assert!(matches!(
+        <Vec<Tight>>::deserialize_eps_checked(corrupted.as_bytes()),
+        Err(Error::InvalidValue(_))
+    ));
+
+    // Types with padding can be deserialized with arbitrary padding bytes:
+    // in Packed2, the bytes at offsets 1 and 7; in Aligned8, those from 5 to 7
+    let packed = vec![
+        Packed2 {
+            a: 7,
+            b: 9,
+            c: true,
+        };
+        2
+    ];
+    let aligned = vec![Aligned8 { a: 9, c: true }; 2];
+    for padding in [0, 0xFF] {
+        let mut cursor = <AlignedCursor>::new();
+        // SAFETY: the padding bytes are overwritten below
+        unsafe { packed.serialize_unchecked(&mut cursor)? };
+        let len = cursor.as_bytes().len();
+        for i in [len - 16 + 1, len - 16 + 7, len - 8 + 1, len - 8 + 7] {
+            cursor.as_bytes_mut()[i] = padding;
+        }
+        assert_eq!(full::<Vec<Packed2>>(cursor.as_bytes())?, packed);
+        assert_eq!(
+            <Vec<Packed2>>::deserialize_eps_checked(cursor.as_bytes())?,
+            packed.as_slice()
+        );
+
+        let mut cursor = <AlignedCursor>::new();
+        // SAFETY: the padding bytes are overwritten below
+        unsafe { aligned.serialize_unchecked(&mut cursor)? };
+        let len = cursor.as_bytes().len();
+        for elem in [len - 16, len - 8] {
+            cursor.as_bytes_mut()[elem + 5..elem + 8].fill(padding);
+        }
+        assert_eq!(full::<Vec<Aligned8>>(cursor.as_bytes())?, aligned);
+        assert_eq!(
+            <Vec<Aligned8>>::deserialize_eps_checked(cursor.as_bytes())?,
+            aligned.as_slice()
+        );
+    }
+    Ok(())
+}

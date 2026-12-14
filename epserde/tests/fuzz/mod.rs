@@ -83,6 +83,17 @@ pub enum Level {
     High = 251,
 }
 
+/// A packed zero-copy structure without padding, whose fields with invalid
+/// bit patterns are at unaligned offsets.
+#[derive(Epserde, Debug, Clone, Copy, PartialEq)]
+#[repr(C, packed)]
+#[epserde(zero_copy, no_padding)]
+pub struct Tight {
+    pub a: u8,
+    pub c: char,
+    pub b: bool,
+}
+
 /// A deep-copy enumeration.
 #[derive(Epserde, Debug, Clone, PartialEq)]
 pub enum Tree {
@@ -96,12 +107,13 @@ pub enum Tree {
 
 /// The fuzzed structure; its type parameters are ε-copy deserialized.
 #[derive(Epserde, Debug, Clone, PartialEq)]
-pub struct Data<S, B, N, W, A> {
+pub struct Data<S, B, N, W, A, T> {
     pub shapes: S,
     pub bits: B,
     pub names: N,
     pub shared: W,
     pub words: A,
+    pub tight: T,
     pub trees: Vec<Tree>,
     pub boxed: Box<Tree>,
     pub signed: Rc<Vec<Signed>>,
@@ -119,7 +131,8 @@ pub struct Data<S, B, N, W, A> {
 }
 
 /// The main fuzzed type.
-pub type Owned = Data<Vec<Shape>, Vec<bool>, Vec<String>, Arc<Vec<Couple<char>>>, [String; 2]>;
+pub type Owned =
+    Data<Vec<Shape>, Vec<bool>, Vec<String>, Arc<Vec<Couple<char>>>, [String; 2], Vec<Tight>>;
 
 /// A zero-copy structure with padding.
 #[derive(Epserde, Debug, Clone, Copy, PartialEq)]
@@ -128,6 +141,25 @@ pub type Owned = Data<Vec<Shape>, Vec<bool>, Vec<String>, Arc<Vec<Couple<char>>>
 pub struct Padded {
     pub b: bool,
     pub x: u32,
+}
+
+/// A packed zero-copy structure with padding.
+#[derive(Epserde, Debug, Clone, Copy, PartialEq)]
+#[repr(C, packed(2))]
+#[epserde(zero_copy)]
+pub struct Packed2 {
+    pub b: bool,
+    pub c: char,
+    pub d: bool,
+}
+
+/// An over-aligned zero-copy structure, with padding at the end.
+#[derive(Epserde, Debug, Clone, Copy, PartialEq)]
+#[repr(C, align(16))]
+#[epserde(zero_copy)]
+pub struct Aligned16 {
+    pub c: char,
+    pub b: bool,
 }
 
 /// A zero-copy enumeration with padding after the tag and after its shorter
@@ -145,15 +177,17 @@ pub enum Loose {
 /// the checked methods: its instances are obtained only by following a valid
 /// header with the input.
 #[derive(Epserde, Debug, Clone, PartialEq)]
-pub struct Padding<L, P> {
+pub struct Padding<L, P, Q, G> {
     pub loose: L,
     pub padded: P,
+    pub packed: Q,
+    pub aligned: G,
     pub single: Loose,
     pub inner: Padded,
 }
 
 /// The fuzzed type containing types with padding.
-pub type PaddedOwned = Padding<Vec<Loose>, Vec<Padded>>;
+pub type PaddedOwned = Padding<Vec<Loose>, Vec<Padded>, Vec<Packed2>, Vec<Aligned16>>;
 
 /// Returns the instance whose serialization is mutated by [`check_input`].
 pub fn sample() -> Owned {
@@ -177,6 +211,18 @@ pub fn sample() -> Owned {
         names: vec!["ε-serde".into(), String::new(), "fuzz".into()],
         shared: Arc::new(vec![Couple { a: 'a', b: 'z' }]),
         words: ["first".into(), "second".into()],
+        tight: vec![
+            Tight {
+                a: 1,
+                c: 'π',
+                b: true,
+            },
+            Tight {
+                a: 2,
+                c: '\u{10FFFF}',
+                b: false,
+            },
+        ],
         trees: vec![
             Tree::Leaf,
             Tree::Node(vec![1, 2, 3].into_boxed_slice(), "node".into()),
