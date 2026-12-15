@@ -295,6 +295,20 @@ epserde::assert_no_utf8_scan!(
     DerivedEnum<char>,
 );
 
+// Arrays of length zero contain nothing to validate
+epserde::assert_no_bit_scan!(
+    Vec<[bool; 0]>,
+    Vec<[[char; 3]; 0]>,
+    Vec<[[char; 0]; 3]>,
+    [Vec<bool>; 0],
+    Vec<[Vec<bool>; 0]>,
+);
+epserde::assert_no_utf8_scan!([String; 0], Vec<[String; 0]>, [[String; 2]; 0]);
+
+const _: () = assert!(!<Vec<[bool; 1]> as Checkable>::NO_BIT_SCAN);
+const _: () = assert!(!<[Vec<bool>; 1] as Checkable>::NO_BIT_SCAN);
+const _: () = assert!(!<[String; 1] as Checkable>::NO_UTF8_SCAN);
+
 // A hand-written implementation defining its constants with the macro
 // chains the scan constants of types with linear-time validation, and it
 // compiles also when a field type has padding (HandPadded below)
@@ -552,6 +566,18 @@ fn test_self_fields() -> Result<()> {
         a: [vec![1, 2], vec![3]],
         b,
     })
+}
+
+#[test]
+fn test_empty_arrays() -> Result<()> {
+    round_trip_full(vec![[true; 0]; 3])?;
+    let a: [String; 0] = [];
+    round_trip_full(a)?;
+    let v: Vec<[Vec<bool>; 0]> = vec![[], [], []];
+    let cursor = ser(&v)?;
+    let eps: Vec<[&[bool]; 0]> = <Vec<[Vec<bool>; 0]>>::deserialize_eps_checked(cursor.as_bytes())?;
+    assert_eq!(eps.len(), 3);
+    Ok(())
 }
 
 #[test]

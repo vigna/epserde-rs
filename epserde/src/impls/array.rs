@@ -16,7 +16,8 @@ use ser::*;
 
 unsafe impl<T: CopyType, const N: usize> CopyType for [T; N] {
     type Copy = T::Copy;
-    const ANY_BITS: bool = T::ANY_BITS;
+    // An array of length zero has a single value
+    const ANY_BITS: bool = N == 0 || T::ANY_BITS;
 
     // A sequence of arrays is a sequence of elements
     #[inline(always)]

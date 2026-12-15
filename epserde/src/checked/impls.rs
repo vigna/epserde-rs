@@ -104,10 +104,14 @@ impl_checkable_leaf!([] Box<str>, false);
 impl_checkable_leaf!(['a] &'a str, false);
 
 // Arrays have no padding between elements, and their elements are validated
-// in time bounded by the size of the array
+// in time bounded by the size of the array; arrays of length zero have no
+// elements to validate
 
 unsafe impl<T: Checkable, const N: usize> Checkable for [T; N] {
-    crate::checkable_constants!(T);
+    const NO_PADDING: () = __chain_no_padding::<T>();
+    const ASSERTIONS: () = __chain_assertions::<T>();
+    const NO_BIT_SCAN: bool = N == 0 || T::NO_BIT_SCAN;
+    const NO_UTF8_SCAN: bool = N == 0 || T::NO_UTF8_SCAN;
 }
 
 // Sequences
