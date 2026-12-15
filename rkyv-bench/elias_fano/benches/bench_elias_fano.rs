@@ -246,7 +246,7 @@ mod images {
     }
 
     /// The temporary directory containing the images, created by the first
-    /// call to [`images`] and deleted by [`cleanup`].
+    /// call to [`images`] and deleted by [`Cleanup`].
     static DIR: Mutex<Option<tempfile::TempDir>> = Mutex::new(None);
 
     /// Returns the images of the given configuration, writing them out on the
@@ -254,7 +254,7 @@ mod images {
     ///
     /// The images are leaked so that they can be borrowed by every benchmark;
     /// they are just paths, and the temporary directory containing the files
-    /// is deleted by [`cleanup`].
+    /// is deleted by [`Cleanup`].
     pub fn images(n: usize, l: usize, ef: &EfUnaligned) -> &'static Images {
         static CACHE: OnceLock<Mutex<BTreeMap<(usize, usize), &'static Images>>> = OnceLock::new();
 
@@ -301,14 +301,21 @@ mod images {
         images
     }
 
-    /// Deletes the temporary directory containing the images.
+    /// Deletes when dropped the temporary directory containing the images.
     ///
     /// A static is never dropped, so the directory has to be deleted
-    /// explicitly once all benchmarks have been run: the images of the
-    /// largest configurations take gigabytes.
-    pub fn cleanup() {
-        if let Some(dir) = DIR.lock().unwrap().take() {
-            dir.close().expect("cannot delete the temporary dir");
+    /// explicitly once all benchmarks have been run, also if one of them
+    /// panics: the images of the largest configurations take gigabytes.
+    pub struct Cleanup;
+
+    impl Drop for Cleanup {
+        fn drop(&mut self) {
+            // This code might be executed during unwinding, so it must not
+            // panic: the mutex is poisoned if writing an image failed
+            let dir = DIR.lock().unwrap_or_else(|e| e.into_inner()).take();
+            if let Some(Err(e)) = dir.map(|dir| dir.close()) {
+                eprintln!("cannot delete the temporary dir: {e}");
+            }
         }
     }
 }
@@ -531,8 +538,8 @@ criterion_group!(
 // What `criterion_main!(benches)` expands to, plus the deletion of the
 // serialized images.
 fn main() {
+    #[cfg(any(all(feature = "epserde", feature = "mmap"), feature = "rkyv"))]
+    let _cleanup = images::Cleanup;
     benches();
     Criterion::default().configure_from_args().final_summary();
-    #[cfg(any(all(feature = "epserde", feature = "mmap"), feature = "rkyv"))]
-    images::cleanup();
 }
