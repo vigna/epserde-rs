@@ -499,9 +499,10 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// that the user modify its behavior, and hide internal serialization methods.
 ///
 /// Deserialization methods come in two families: the _checked_ methods, whose
-/// names end with `_checked`, are safe, and are available with the feature
-/// `checked` for types implementing [`Checkable`] (see the [`checked`] module);
-/// the _unchecked_ methods, whose names end with `_unchecked`, are available
+/// names end with `_checked`, are safe (except for
+/// [`Deserialize::mmap_checked`], as the file might be modified while it is
+/// mapped), and are available with the feature `checked` for types implementing
+/// [`Checkable`] (see the [`checked`] module); the _unchecked_ methods, whose names end with `_unchecked`, are available
 /// for all types, but they are unsafe. The checked methods evaluate at compile
 /// time the assertions of the attributes of the types involved (see the
 /// [assertions] section of the [`checked`] module), so using them on an
