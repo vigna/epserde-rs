@@ -303,6 +303,42 @@ impl<S: DeserInner> Drop for BackendGuard<S> {
     }
 }
 
+/// Deserializes a data structure from the bytes of a backend using `deser`,
+/// returning a [`MemCase`] containing the data structure and the backend.
+///
+/// The backend is written to its final field of the [`MemCase`] before
+/// deserialization, and it is dropped if deserialization errors or panics.
+///
+/// # Safety
+///
+/// `deser` must be sound on the bytes of `backend`, which must not be
+/// [`MemBackend::None`].
+unsafe fn deser_from_backend<S: DeserInner>(
+    backend: MemBackend,
+    deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
+) -> anyhow::Result<MemCase<S>> {
+    let mut uninit: MaybeUninit<MemCase<S>> = MaybeUninit::uninit();
+    let ptr = uninit.as_mut_ptr();
+
+    // store the backend inside the MemCase
+    unsafe {
+        addr_of_mut!((*ptr).1).write(backend);
+    }
+    // From here on the backend is dropped if deserialization errors or
+    // panics, so it cannot leak.
+    let guard = BackendGuard(ptr);
+    // deserialize the data structure
+    let mem = unsafe { (*ptr).1.as_bytes().unwrap() };
+    let s = deser(mem)?;
+    core::mem::forget(guard);
+    // write the deserialized struct in the MemCase
+    unsafe {
+        addr_of_mut!((*ptr).0).write(MaybeDangling::new(s));
+    }
+    // finish init
+    Ok(unsafe { uninit.assume_init() })
+}
+
 /// Reads data from a reader into heap-allocated memory and deserializes a
 /// data structure from it using `deser`, returning a [`MemCase`] containing
 /// the data structure and the memory.
@@ -332,9 +368,6 @@ pub(crate) unsafe fn read_mem_with<S: DeserInner>(
         .ok_or_else(|| anyhow::anyhow!("Size too large: adding alignment padding overflows usize"))?
         .max(pad_to);
     let layout = core::alloc::Layout::from_size_align(capacity, pad_to)?;
-
-    let mut uninit: MaybeUninit<MemCase<S>> = MaybeUninit::uninit();
-    let ptr = uninit.as_mut_ptr();
 
     // SAFETY: the first size bytes of the vector will be filled by
     // read_exact (which errors out on short reads), and the remaining
@@ -381,23 +414,8 @@ pub(crate) unsafe fn read_mem_with<S: DeserInner>(
 
     let backend = MemBackend::Memory(AliasableBox::from(aligned_vec.into_boxed_slice()));
 
-    // store the backend inside the MemCase
-    unsafe {
-        addr_of_mut!((*ptr).1).write(backend);
-    }
-    // From here on the backend is dropped if deserialization errors or
-    // panics, so it cannot leak.
-    let guard = BackendGuard(ptr);
-    // deserialize the data structure
-    let mem = unsafe { (*ptr).1.as_bytes().unwrap() };
-    let s = deser(mem)?;
-    core::mem::forget(guard);
-    // write the deserialized struct in the MemCase
-    unsafe {
-        addr_of_mut!((*ptr).0).write(MaybeDangling::new(s));
-    }
-    // finish init
-    Ok(unsafe { uninit.assume_init() })
+    // SAFETY: the caller guarantees that deser is sound on the bytes read
+    unsafe { deser_from_backend(backend, deser) }
 }
 
 /// Reads data from a reader into `mmap()`-allocated memory and deserializes
@@ -423,9 +441,6 @@ pub(crate) unsafe fn read_mmap_with<S: DeserInner>(
         .ok_or_else(|| anyhow::anyhow!("Size too large: adding alignment padding overflows usize"))?
         .max(16);
 
-    let mut uninit: MaybeUninit<MemCase<S>> = MaybeUninit::uninit();
-    let ptr = uninit.as_mut_ptr();
-
     let mut mmap = mmap_rs::MmapOptions::new(capacity)?
         .with_flags(flags.mmap_flags())
         .map_mut()?;
@@ -436,23 +451,8 @@ pub(crate) unsafe fn read_mmap_with<S: DeserInner>(
 
     let backend = MemBackend::Mmap(mmap.make_read_only().map_err(|(_, err)| err)?);
 
-    // store the backend inside the MemCase
-    unsafe {
-        addr_of_mut!((*ptr).1).write(backend);
-    }
-    // From here on the backend is dropped if deserialization errors or
-    // panics, so it cannot leak.
-    let guard = BackendGuard(ptr);
-    // deserialize the data structure
-    let mem = unsafe { (*ptr).1.as_bytes().unwrap() };
-    let s = deser(mem)?;
-    core::mem::forget(guard);
-    // write the deserialized struct in the MemCase
-    unsafe {
-        addr_of_mut!((*ptr).0).write(MaybeDangling::new(s));
-    }
-    // finish init
-    Ok(unsafe { uninit.assume_init() })
+    // SAFETY: the caller guarantees that deser is sound on the bytes read
+    unsafe { deser_from_backend(backend, deser) }
 }
 
 /// Memory maps a file and deserializes a data structure from it using
@@ -473,9 +473,6 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 ) -> anyhow::Result<MemCase<S>> {
     let (file, file_len) = open_with_len(path)?;
 
-    let mut uninit: MaybeUninit<MemCase<S>> = MaybeUninit::uninit();
-    let ptr = uninit.as_mut_ptr();
-
     let mmap = unsafe {
         mmap_rs::MmapOptions::new(file_len)?
             .with_flags(flags.mmap_flags())
@@ -483,23 +480,9 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
             .map()?
     };
 
-    // store the backend inside the MemCase
-    unsafe {
-        addr_of_mut!((*ptr).1).write(MemBackend::Mmap(mmap));
-    }
-    // From here on the backend is dropped if deserialization errors or
-    // panics, so it cannot leak.
-    let guard = BackendGuard(ptr);
-    let mmap = unsafe { (*ptr).1.as_bytes().unwrap() };
-    // deserialize the data structure
-    let s = deser(mmap)?;
-    core::mem::forget(guard);
-    // write the deserialized struct in the MemCase
-    unsafe {
-        addr_of_mut!((*ptr).0).write(MaybeDangling::new(s));
-    }
-    // finish init
-    Ok(unsafe { uninit.assume_init() })
+    // SAFETY: the caller guarantees that deser is sound on the content of the
+    // file, and that the file is not modified
+    unsafe { deser_from_backend(MemBackend::Mmap(mmap), deser) }
 }
 
 /// Main deserialization trait. It is separated from [`DeserInner`] to avoid
