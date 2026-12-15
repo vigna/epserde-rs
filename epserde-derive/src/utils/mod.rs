@@ -101,9 +101,10 @@ pub(crate) fn get_type_const_params(
 /// Returns whether the given tokens contain, at any depth, an identifier in
 /// `names` or `Self`.
 ///
-/// Used to find field types involving type or const parameters, which cannot
-/// be named in free constants. The test is syntactic, and errs on the side of
-/// skipping types (e.g., a path segment with the same name as a parameter).
+/// Used to find field types involving type or const parameters or `Self`, which
+/// cannot be named in free constants. The test is syntactic, so it might find
+/// also types that do not involve them (e.g., types with a path segment with
+/// the same name as a parameter).
 pub(crate) fn mentions_any(tokens: proc_macro2::TokenStream, names: &[String]) -> bool {
     tokens.into_iter().any(|token| match token {
         proc_macro2::TokenTree::Ident(ident) => {

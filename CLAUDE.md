@@ -163,8 +163,10 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   attributes `#[epserde(checkable)]`, `#[epserde(no_padding)]`,
   `#[epserde(no_bit_scan)]`, and `#[epserde(no_utf8_scan)]` (through
   `epserde::__checkable_assert!`, an error without the feature) emit, for each
-  field type not mentioning type/const parameters or `Self`, a free constant
-  spanned at the field type evaluating `<F as Checkable>::ASSERTIONS` (all
+  field type not mentioning type/const parameters, a free constant (or, if the
+  field type mentions `Self` in a type without parameters, a statement in the
+  implementation of a local trait, evaluated by a free constant) spanned at the
+  field type evaluating `<F as Checkable>::ASSERTIONS` (all
   four, so a non-Checkable field type is an E0277 at the field, and a concrete
   instantiation of a generic type violating its attributes is an error at the
   field, under `cargo check`), plus `<F as Checkable>::NO_PADDING` or an

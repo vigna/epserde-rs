@@ -199,6 +199,32 @@ assert_impl!(
     Item,
 );
 
+// The assertions are checked also on field types mentioning Self (violations
+// are in tests/fail/checked_self_fields.rs)
+
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy, no_padding, no_bit_scan)]
+struct SelfSized {
+    a: [u8; Self::LEN],
+    b: u32,
+}
+
+impl SelfSized {
+    const LEN: usize = 4;
+}
+
+#[derive(Epserde, Debug, PartialEq, Clone)]
+#[epserde(no_padding, no_bit_scan, no_utf8_scan)]
+struct SelfFields {
+    a: [Vec<u8>; Self::LEN],
+    b: Vec<SelfSized>,
+}
+
+impl SelfFields {
+    const LEN: usize = 2;
+}
+
 // Types containing linear-time validation compile, and are checkable
 
 #[derive(Epserde)]
@@ -492,6 +518,15 @@ fn test_generic_zero_copy() -> Result<()> {
         b: 2_u32,
     })?;
     Ok(())
+}
+
+#[test]
+fn test_self_fields() -> Result<()> {
+    let b = vec![SelfSized { a: [1; 4], b: 2 }];
+    round_trip_full(SelfFields {
+        a: [vec![1, 2], vec![3]],
+        b,
+    })
 }
 
 #[test]

@@ -50,7 +50,10 @@ use syn::{Data, spanned::Spanned};
 /// constant of the field type, so that the compiler reports, also with `cargo
 /// check`, an error pointing at the field (in particular, when the field type
 /// is not `Checkable`, or when it is an instantiation of a generic type
-/// violating its attributes). For a zero-copy type without parameters,
+/// violating its attributes). In a type without parameters, the assertions on
+/// the field types mentioning `Self`, which cannot be named in a free constant,
+/// are evaluated in the implementation of a local trait for the type. For a
+/// zero-copy type without parameters,
 /// `#[epserde(no_padding)]` asserts also the absence of padding in the layout
 /// of the type, with a free constant repeating the check of
 /// `Checkable::NO_PADDING` with `Self` replaced by the name of the type. On
@@ -207,51 +210,53 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     let assertable: Vec<&syn::Type> = field_types
         .iter()
         .copied()
-        .filter(|ty| !mentions_any(quote!(#ty), &params))
+        .filter(|ty| params.is_empty() || !mentions_any(quote!(#ty), &params))
         .collect();
     let any_attribute = ctx.checkable || ctx.no_padding || ctx.no_bit_scan || ctx.no_utf8_scan;
+    // Free constants, evaluating the assertions on the field types that do not
+    // mention Self
     let mut asserts = proc_macro2::TokenStream::new();
+    // Statements for the body of an implementation for the type, evaluating
+    // the assertions on the field types that mention Self: they are present
+    // only if the type has no parameters
+    let mut self_asserts = proc_macro2::TokenStream::new();
+    // Adds the evaluation of a constant expression of unit type
+    let mut push_assert = |ty: &syn::Type, expr: proc_macro2::TokenStream| {
+        if mentions_any(quote!(#ty), &[]) {
+            self_asserts.extend(quote_spanned! {ty.span()=> let () = #expr; });
+        } else {
+            asserts.extend(quote_spanned! {ty.span()=> const _: () = #expr; });
+        }
+    };
     if any_attribute {
         // Evaluating the constant ASSERTIONS of a field type makes a field
         // type that is not Checkable, or an instantiation of a generic type
         // violating its attributes, an error at the field
         for ty in &assertable {
-            asserts.extend(quote_spanned! {ty.span()=>
-                const _: () = <#ty as ::epserde::checked::Checkable>::ASSERTIONS;
-            });
+            push_assert(
+                ty,
+                quote_spanned! {ty.span()=> <#ty as ::epserde::checked::Checkable>::ASSERTIONS },
+            );
         }
     }
     if ctx.no_padding {
         for ty in &assertable {
-            asserts.extend(quote_spanned! {ty.span()=>
-                const _: () = <#ty as ::epserde::checked::Checkable>::NO_PADDING;
-            });
-        }
-        // The layout of a zero-copy type can be checked at the definition if
-        // the type has no parameters (and its fields do not mention Self)
-        if ctx.is_zero_copy && params.is_empty() && assertable.len() == field_types.len() {
-            // All tokens are spanned at the name of the type, so that the
-            // error points at it, and not at the derive
-            let check = respan(padding_check(quote!(#name), &padding_msg), name.span());
-            asserts.extend(quote_spanned! {name.span()=>
-                #[allow(clippy::identity_op)]
-                const _: () = { #check };
-            });
+            push_assert(
+                ty,
+                quote_spanned! {ty.span()=> <#ty as ::epserde::checked::Checkable>::NO_PADDING },
+            );
         }
     }
     if ctx.no_bit_scan {
         for ty in &assertable {
-            asserts.extend(if ctx.is_zero_copy {
+            let expr = if ctx.is_zero_copy {
                 let msg = format!(
                     "Field type {} of zero-copy type {name_str} has invalid bit patterns, so checked deserialization validates the elements of a sequence of {name_str}, in time linear in its length (#[epserde(no_bit_scan)])",
                     type_string(ty)
                 );
                 // The fields of a zero-copy type contain no sequences
                 quote_spanned! {ty.span()=>
-                    const _: () = ::core::assert!(
-                        <#ty as ::epserde::traits::CopyType>::ANY_BITS,
-                        #msg
-                    );
+                    ::core::assert!(<#ty as ::epserde::traits::CopyType>::ANY_BITS, #msg)
                 }
             } else {
                 let msg = format!(
@@ -259,12 +264,10 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
                     type_string(ty)
                 );
                 quote_spanned! {ty.span()=>
-                    const _: () = ::core::assert!(
-                        <#ty as ::epserde::checked::Checkable>::NO_BIT_SCAN,
-                        #msg
-                    );
+                    ::core::assert!(<#ty as ::epserde::checked::Checkable>::NO_BIT_SCAN, #msg)
                 }
-            });
+            };
+            push_assert(ty, expr);
         }
     }
     if ctx.no_utf8_scan {
@@ -273,13 +276,45 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
                 "Checked deserialization of field type {} of {name_str} checks that strings are valid UTF-8, in time linear in their length (#[epserde(no_utf8_scan)])",
                 type_string(ty)
             );
-            asserts.extend(quote_spanned! {ty.span()=>
-                const _: () = ::core::assert!(
-                    <#ty as ::epserde::checked::Checkable>::NO_UTF8_SCAN,
-                    #msg
-                );
+            push_assert(
+                ty,
+                quote_spanned! {ty.span()=>
+                    ::core::assert!(<#ty as ::epserde::checked::Checkable>::NO_UTF8_SCAN, #msg)
+                },
+            );
+        }
+    }
+    // The layout of a zero-copy type can be checked at the definition if the
+    // type has no parameters
+    if ctx.no_padding && ctx.is_zero_copy && params.is_empty() {
+        // All tokens are spanned at the name of the type, so that the error
+        // points at it, and not at the derive; the check names the types of
+        // the fields, so it must be in an implementation if they mention Self
+        let check = respan(padding_check(quote!(#name), &padding_msg), name.span());
+        if field_types.iter().any(|ty| mentions_any(quote!(#ty), &[])) {
+            self_asserts.extend(check);
+        } else {
+            asserts.extend(quote_spanned! {name.span()=>
+                #[allow(clippy::identity_op)]
+                const _: () = { #check };
             });
         }
+    }
+    if !self_asserts.is_empty() {
+        // Self cannot be used in a free constant, so the assertions are in the
+        // implementation of a local trait, evaluated by a free constant
+        asserts.extend(quote! {
+            const _: () = {
+                trait __Epserde__Assertions {
+                    const __EPSERDE__ASSERTIONS: ();
+                }
+                #[allow(clippy::identity_op)]
+                impl __Epserde__Assertions for #name {
+                    const __EPSERDE__ASSERTIONS: () = { #self_asserts };
+                }
+                <#name as __Epserde__Assertions>::__EPSERDE__ASSERTIONS
+            };
+        });
     }
 
     // The constant ASSERTIONS chains those of the fields; for types with

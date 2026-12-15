@@ -1,0 +1,41 @@
+error[E0080]: evaluation panicked: Checked deserialization of field type [Vec<bool>; Self::LEN] of Bits validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])
+  --> tests/fail/checked_self_fields.rs:13:10
+   |
+13 |     bad: [Vec<bool>; Self::LEN],
+   |          ^^^^^^^^^^^^^^^^^^^^^^ evaluation of `<Bits as _::__Epserde__Assertions>::__EPSERDE__ASSERTIONS` failed here
+
+note: erroneous constant encountered
+ --> tests/fail/checked_self_fields.rs:9:10
+  |
+9 | #[derive(Epserde)]
+  |          ^^^^^^^
+  |
+  = note: this note originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0080]: evaluation panicked: Checked deserialization of field type <Self as Payload>::Value of Utf8 checks that strings are valid UTF-8, in time linear in their length (#[epserde(no_utf8_scan)])
+  --> tests/fail/checked_self_fields.rs:23:10
+   |
+23 |     bad: <Self as Payload>::Value,
+   |          ^ evaluation of `<Utf8 as _::__Epserde__Assertions>::__EPSERDE__ASSERTIONS` failed here
+
+note: erroneous constant encountered
+  --> tests/fail/checked_self_fields.rs:20:10
+   |
+20 | #[derive(Epserde)]
+   |          ^^^^^^^
+   |
+   = note: this note originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0080]: evaluation panicked: Type Padded has padding (its fields do not fill it), which #[epserde(no_padding)] forbids
+  --> tests/fail/checked_self_fields.rs:33:8
+   |
+33 | struct Padded {
+   |        ^^^^^^ evaluation of `<Padded as _::__Epserde__Assertions>::__EPSERDE__ASSERTIONS` failed here
+
+note: erroneous constant encountered
+  --> tests/fail/checked_self_fields.rs:30:10
+   |
+30 | #[derive(Epserde, Clone, Copy)]
+   |          ^^^^^^^
+   |
+   = note: this note originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
