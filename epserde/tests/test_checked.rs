@@ -225,6 +225,16 @@ impl SelfFields {
     const LEN: usize = 2;
 }
 
+// The copy type of the field is bounded only in the generated where clauses
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy, no_padding, no_bit_scan, bound(deser = "T: ZeroCopy"))]
+struct BoundWrapper<T: Copy + 'static> {
+    a: T,
+}
+
+epserde::assert_no_bit_scan!(Vec<BoundWrapper<u32>>);
+
 // Types containing linear-time validation compile, and are checkable
 
 #[derive(Epserde)]
@@ -527,6 +537,11 @@ fn test_self_fields() -> Result<()> {
         a: [vec![1, 2], vec![3]],
         b,
     })
+}
+
+#[test]
+fn test_bound_wrapper() -> Result<()> {
+    round_trip_full(vec![BoundWrapper { a: 1_u32 }])
 }
 
 #[test]

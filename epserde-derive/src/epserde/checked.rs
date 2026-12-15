@@ -76,6 +76,9 @@ use syn::{Data, spanned::Spanned};
 /// Bounds on field types are higher-ranked bounds with a dummy lifetime, so an
 /// implementation whose field bound does not hold (e.g., for a field of a type
 /// with hand-written code not implementing `Checkable`) simply does not apply.
+/// For zero-copy types with parameters and `#[epserde(no_bit_scan)]`, field
+/// types are bounded also by `CopyType`, as the assertion on the instantiations
+/// uses the implementation of `CopyType` for the type, which has such bounds.
 ///
 /// The output is wrapped in a macro of epserde that expands to nothing (or to
 /// an error, if one of the attributes above is present) if the feature
@@ -105,6 +108,10 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         .filter(|ty| seen.insert(quote!(#ty).to_string()))
         .collect();
 
+    // The assertion of #[epserde(no_bit_scan)] on the instantiations of a
+    // zero-copy type uses its implementation of CopyType, which is bounded by
+    // those of the types of the fields
+    let needs_copy_type = ctx.is_zero_copy && ctx.no_bit_scan && !ctx.type_const_params.is_empty();
     let bounds = field_types.iter().map(|ty| {
         // The lifetime is located at the field type, so that errors point at
         // the field, with the hygiene of the macro, so that rustc's naming
@@ -113,7 +120,11 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
             "'__epserde__checked",
             proc_macro2::Span::mixed_site().located_at(ty.span()),
         );
-        quote_spanned! {ty.span()=> for<#lifetime> #ty: ::epserde::checked::Checkable }
+        let copy_type =
+            needs_copy_type.then(|| quote_spanned! {ty.span()=> + ::epserde::traits::CopyType });
+        quote_spanned! {ty.span()=>
+            for<#lifetime> #ty: ::epserde::checked::Checkable #copy_type
+        }
     });
 
     // If the attribute is present, the message names it as the reason, as the
