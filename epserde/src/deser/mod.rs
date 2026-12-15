@@ -339,12 +339,16 @@ unsafe fn deser_from_backend<S: DeserInner>(
     Ok(unsafe { uninit.assume_init() })
 }
 
+/// The number of bytes that [`read_mem_with`] zeroes, and then reads, at a time.
+const ZEROED_CHUNK_LEN: usize = 1 << 20;
+
 /// Reads data from a reader into heap-allocated memory and deserializes a
 /// data structure from it using `deser`, returning a [`MemCase`] containing
 /// the data structure and the memory.
 ///
 /// If `zeroed` is true, the memory is zeroed before being passed to
-/// [`ReadNoStd::read_exact`].
+/// [`ReadNoStd::read_exact`], which is called on chunks of
+/// [`ZEROED_CHUNK_LEN`] bytes.
 ///
 /// See [`Deserialize::read_mem_unchecked`].
 ///
@@ -371,30 +375,17 @@ pub(crate) unsafe fn read_mem_with<S: DeserInner>(
 
     // SAFETY: the first size bytes of the vector will be filled by
     // read_exact (which errors out on short reads), and the remaining
-    // bytes are zeroed explicitly below. If zeroed is true, the memory is
-    // initialized also before read_exact is called.
+    // bytes are zeroed explicitly below.
     #[allow(invalid_value)]
     let mut aligned_vec = unsafe {
         #[cfg(not(feature = "std"))]
-        let alloc_func = if zeroed {
-            alloc::alloc::alloc_zeroed
-        } else {
-            alloc::alloc::alloc
-        };
+        use alloc::alloc::{alloc, handle_alloc_error};
         #[cfg(feature = "std")]
-        let alloc_func = if zeroed {
-            std::alloc::alloc_zeroed
-        } else {
-            std::alloc::alloc
-        };
-        #[cfg(not(feature = "std"))]
-        let handle_alloc_error_func = alloc::alloc::handle_alloc_error;
-        #[cfg(feature = "std")]
-        let handle_alloc_error_func = std::alloc::handle_alloc_error;
+        use std::alloc::{alloc, handle_alloc_error};
 
-        let raw = alloc_func(layout);
+        let raw = alloc(layout);
         if raw.is_null() {
-            handle_alloc_error_func(layout);
+            handle_alloc_error(layout);
         }
 
         <Vec<MemoryAlignment>>::from_raw_parts(
@@ -404,13 +395,32 @@ pub(crate) unsafe fn read_mem_with<S: DeserInner>(
         )
     };
 
-    let bytes =
-        unsafe { core::slice::from_raw_parts_mut(aligned_vec.as_mut_ptr() as *mut u8, capacity) };
-
-    read.read_exact(&mut bytes[..size])?;
+    let bytes = aligned_vec.as_mut_ptr() as *mut u8;
+    // The memory is zeroed just before it is read into, and not all at once,
+    // so that it is not resident before it is needed (see open_content)
+    let chunk_len = if zeroed {
+        ZEROED_CHUNK_LEN
+    } else {
+        size.max(1)
+    };
+    let mut pos = 0;
+    while pos < size {
+        let len = chunk_len.min(size - pos);
+        // SAFETY: the chunk is within the first size bytes of the allocation
+        let chunk = unsafe {
+            if zeroed {
+                bytes.add(pos).write_bytes(0, len);
+            }
+            core::slice::from_raw_parts_mut(bytes.add(pos), len)
+        };
+        read.read_exact(chunk)?;
+        pos += len;
+    }
     // Fixes the last few bytes to guarantee zero-extension semantics
     // for bit vectors and full-vector initialization.
-    bytes[size..].fill(0);
+    //
+    // SAFETY: the allocation contains capacity bytes
+    unsafe { bytes.add(size).write_bytes(0, capacity - size) };
 
     let backend = MemBackend::Memory(AliasableBox::from(aligned_vec.into_boxed_slice()));
 
@@ -1151,21 +1161,79 @@ fn open_with_len(path: impl AsRef<Path>) -> anyhow::Result<(std::fs::File, usize
     Ok((file, file_len as usize))
 }
 
+/// The content of a reader, stored in chunks.
+///
+/// Reading from this structure frees the chunks as soon as they have been
+/// read.
+#[cfg(feature = "std")]
+struct Chunks {
+    /// The chunks that have not been entirely read.
+    chunks: std::collections::VecDeque<Vec<u8>>,
+    /// The number of bytes of the first chunk that have been read.
+    pos: usize,
+}
+
+#[cfg(feature = "std")]
+impl Chunks {
+    /// The length of the first chunk.
+    const MIN_LEN: usize = 1 << 16;
+    /// The maximum length of a chunk: chunks are large, so that allocators
+    /// return their memory to the operating system when they are freed.
+    const MAX_LEN: usize = 1 << 24;
+
+    /// Reads all data from the given reader, returning it with its length.
+    fn read_from(mut read: impl std::io::Read) -> std::io::Result<(Self, usize)> {
+        let mut chunks = std::collections::VecDeque::new();
+        let mut len = 0;
+        let mut max_len = Self::MIN_LEN;
+        loop {
+            let mut chunk = Vec::with_capacity(max_len);
+            let mut take = std::io::Read::take(&mut read, max_len as u64);
+            let chunk_len = std::io::Read::read_to_end(&mut take, &mut chunk)?;
+            if chunk_len != 0 {
+                chunks.push_back(chunk);
+                len += chunk_len;
+            }
+            if chunk_len < max_len {
+                return Ok((Self { chunks, pos: 0 }, len));
+            }
+            max_len = (2 * max_len).min(Self::MAX_LEN);
+        }
+    }
+}
+
+#[cfg(feature = "std")]
+impl std::io::Read for Chunks {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        let Some(chunk) = self.chunks.front() else {
+            return Ok(0);
+        };
+        let len = buf.len().min(chunk.len() - self.pos);
+        buf[..len].copy_from_slice(&chunk[self.pos..self.pos + len]);
+        self.pos += len;
+        if self.pos == chunk.len() {
+            self.chunks.pop_front();
+            self.pos = 0;
+        }
+        Ok(len)
+    }
+}
+
 /// Opens a file for loading its whole content, returning a reader of its
 /// content with the content's length.
 ///
 /// Pipes and some special files report a length of zero: in this case, the
-/// content is read into memory to know its length.
+/// content is read into memory to know its length. The memory is freed while
+/// the content is read from the returned reader, so a loader copying the content
+/// into newly allocated memory does not use twice the memory.
 #[cfg(feature = "std")]
 fn open_content(path: impl AsRef<Path>) -> anyhow::Result<(Box<dyn std::io::Read>, usize)> {
-    let (mut file, file_len) = open_with_len(path)?;
+    let (file, file_len) = open_with_len(path)?;
     if file_len != 0 {
         return Ok((Box::new(file), file_len));
     }
-    let mut content = Vec::new();
-    std::io::Read::read_to_end(&mut file, &mut content)?;
-    let len = content.len();
-    Ok((Box::new(std::io::Cursor::new(content)), len))
+    let (content, len) = Chunks::read_from(file)?;
+    Ok((Box::new(content), len))
 }
 
 /// Inner trait to implement deserialization of a type.
@@ -1500,4 +1568,37 @@ pub trait DeserHelper<T: CopySelector> {
     unsafe fn _deser_eps_inner_impl<'a>(
         backend: &mut SliceWithPos<'a>,
     ) -> Result<Self::DeserType<'a>>;
+}
+
+#[cfg(all(test, feature = "std"))]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn test_chunks() -> anyhow::Result<()> {
+        const MIN_LEN: usize = Chunks::MIN_LEN;
+        for len in [
+            0,
+            1,
+            MIN_LEN - 1,
+            MIN_LEN,
+            MIN_LEN + 1,
+            3 * MIN_LEN,
+            10 * MIN_LEN + 5,
+        ] {
+            let data: Vec<u8> = (0..len).map(|i| (i % 251) as u8).collect();
+            let (mut chunks, chunks_len) = Chunks::read_from(&data[..])?;
+            assert_eq!(chunks_len, len);
+            let left = |chunks: &Chunks| chunks.chunks.iter().map(Vec::len).sum::<usize>();
+            assert_eq!(left(&chunks), len);
+            // The first two chunks are freed after they have been read
+            let mut read = vec![0; len.min(3 * MIN_LEN)];
+            std::io::Read::read_exact(&mut chunks, &mut read)?;
+            assert_eq!(left(&chunks), len - read.len());
+            std::io::Read::read_to_end(&mut chunks, &mut read)?;
+            assert!(read == data);
+            assert!(chunks.chunks.is_empty());
+        }
+        Ok(())
+    }
 }

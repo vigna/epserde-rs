@@ -1347,7 +1347,7 @@ fn test_fifo() -> Result<()> {
             .status()?
             .success()
     );
-    let v: Vec<u64> = (0..100_000).collect();
+    let v: Vec<u64> = (0..300_000).collect();
     let bytes = ser(&v)?.as_bytes().to_vec();
     // Writes the serialized data to the FIFO while the closure reads it
     let through_fifo = |load: &dyn Fn() -> Result<Vec<u64>>| -> Result<Vec<u64>> {
