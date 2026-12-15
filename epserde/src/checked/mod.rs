@@ -31,8 +31,9 @@
 //! its type, but validating the elements of a vector, boxed slice, or slice
 //! whose zero-copy element type has invalid bit patterns, or the bytes of a
 //! string, takes time linear in their length (see [below]); in particular, when
-//! deserializing from a memory-mapped file, all the pages containing such data
-//! are read.
+//! deserializing from a memory-mapped file, the pages containing the bytes to
+//! validate (e.g., the [`bool`] fields of the elements of a vector of zero-copy
+//! structures) are read.
 //!
 //! The checked serialization methods assert at compile time that the zero-copy
 //! types involved have no padding, so that serialization writes only
