@@ -77,17 +77,18 @@ fn gen_enum_align_hash_body(
 /// given name, recursing into groups.
 ///
 /// Used when copying enum discriminant expressions into the fieldless mirror
-/// enums of the zero-copy type-hash path and of the validation of zero-copy
-/// enums: inside the mirror, Self would denote
+/// enum of the zero-copy type-hash path: inside the mirror, Self would denote
 /// the mirror itself, which has none of the enum's impls, whereas the
-/// expression was written with Self denoting the derived enum. The
-/// substitution is exact because a discriminant expression mentioning Self
-/// compiles only for non-generic enums, where the bare name denotes the same
-/// type.
-pub(crate) fn replace_self(
-    tokens: proc_macro2::TokenStream,
-    name: &syn::Ident,
-) -> proc_macro2::TokenStream {
+/// expression was written with Self denoting the derived enum. A discriminant
+/// expression mentioning Self compiles only for non-generic enums, where the
+/// bare name denotes the same type.
+///
+/// The substitution is syntactic, so it changes the value of an expression
+/// passing Self as a token to a macro (e.g., `stringify!(Self).len()`). The
+/// type hash is still deterministic, and it cannot be changed without making
+/// existing data unreadable, but the validation of tags needs the exact values,
+/// so it does not use this function.
+fn replace_self(tokens: proc_macro2::TokenStream, name: &syn::Ident) -> proc_macro2::TokenStream {
     tokens
         .into_iter()
         .map(|token| match token {
@@ -107,38 +108,9 @@ pub(crate) fn replace_self(
         .collect()
 }
 
-/// Generates a local fieldless enum named `mirror` with the representation and
-/// the discriminants of the tag of the zero-copy enum `name`.
-///
-/// The fieldless enum has the same discriminants of the original enum, as
-/// fields never affect discriminant values, and, by RFC 2195, it is laid out as
-/// the tag of the original enum, so its values are exactly the valid tags. It
-/// is used to hash the discriminant values and to validate tags.
-///
-/// The mirror needs the repr that fixes the discriminant values. A primitive
-/// integer repr sets both the discriminant type and its wrapping, so when one
-/// is present it alone is mirrored: pairing it with C (as the original
-/// data-carrying enum may, e.g. repr(C, u8)) is a conflicting-repr error on a
-/// fieldless enum, where C would independently pick the discriminant type.
-/// Otherwise C is mirrored, giving C-int-sized discriminants. align/packed
-/// govern layout, not discriminant values, and are dropped.
-///
-/// Each variant keeps its explicit discriminant expression, where present.
-/// Rust forbids enum discriminants from mentioning the enum's generic
-/// parameters, so the expressions are safe to copy into this non-generic
-/// mirror. Self, however, is permitted, and inside the mirror it would denote
-/// the mirror itself, so it is replaced with the enum's name; the substitution
-/// is exact because a discriminant mentioning Self compiles only for
-/// non-generic enums. A Self variant reference thus resolves to the same value,
-/// and a layout query such as `size_of::<Self>()` cannot occur at all: it is
-/// rejected upstream as a query cycle.
-pub(crate) fn gen_tag_mirror(
-    repr_hints: &[String],
-    name: &syn::Ident,
-    e: &syn::DataEnum,
-    mirror: &syn::Ident,
-) -> proc_macro2::TokenStream {
-    let repr = repr_hints
+/// Returns the primitive integer type in the given repr hints, if any.
+pub(crate) fn int_repr(repr_hints: &[String]) -> Option<syn::Ident> {
+    repr_hints
         .iter()
         .find(|hint| {
             matches!(
@@ -156,14 +128,48 @@ pub(crate) fn gen_tag_mirror(
                     | "isize"
             )
         })
-        .map(String::as_str)
-        .unwrap_or("C");
-    let repr = syn::Ident::new(repr, proc_macro2::Span::call_site());
-    let variants = e.variants.iter().map(|variant| {
+        .map(|hint| syn::Ident::new(hint, proc_macro2::Span::call_site()))
+}
+
+/// Generates a local fieldless enum named `mirror` with the representation and
+/// the discriminants of the tag of the zero-copy enum `e`.
+///
+/// The fieldless enum has the same discriminants of the original enum, as
+/// fields never affect discriminant values, and, by RFC 2195, it is laid out as
+/// the tag of the original enum, so its values are exactly the valid tags. It
+/// is used to hash the discriminant values and to validate tags.
+///
+/// The mirror needs the repr that fixes the discriminant values. A primitive
+/// integer repr sets both the discriminant type and its wrapping, so when one
+/// is present it alone is mirrored: pairing it with C (as the original
+/// data-carrying enum may, e.g. repr(C, u8)) is a conflicting-repr error on a
+/// fieldless enum, where C would independently pick the discriminant type.
+/// Otherwise C is mirrored, giving C-int-sized discriminants. align/packed
+/// govern layout, not discriminant values, and are dropped.
+///
+/// Each explicit discriminant expression is replaced by the result of
+/// `discriminant` on the index of the variant and on the expression. Rust
+/// forbids enum discriminants from mentioning the enum's generic parameters, so
+/// the expressions are safe to copy into this non-generic mirror. Self,
+/// however, is permitted, and inside the mirror it would denote the mirror
+/// itself, so `discriminant` must return an expression not containing it. A
+/// layout query such as `size_of::<Self>()` cannot occur at all: it is rejected
+/// upstream as a query cycle.
+pub(crate) fn gen_tag_mirror(
+    repr_hints: &[String],
+    e: &syn::DataEnum,
+    mirror: &syn::Ident,
+    discriminant: impl Fn(usize, &syn::Expr) -> proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
+    let repr = match int_repr(repr_hints) {
+        Some(int) => quote! { #int },
+        None => quote! { C },
+    };
+    let variants = e.variants.iter().enumerate().map(|(i, variant)| {
         let ident = &variant.ident;
         match &variant.discriminant {
             Some((_, expr)) => {
-                let expr = replace_self(quote! { #expr }, name);
+                let expr = discriminant(i, expr);
                 quote! { #ident = #expr }
             }
             None => quote! { #ident },
@@ -262,9 +268,11 @@ pub(crate) fn gen_enum_type_info_impl(
     let mirror_ident = syn::Ident::new("__Epserde__DiscrMirror", proc_macro2::Span::call_site());
     // The mirror is a local item in the type_hash body; it is emitted only for
     // zero-copy enums, where a repr is guaranteed to be present.
-    let mirror_decl = ctx
-        .is_zero_copy
-        .then(|| gen_tag_mirror(&ctx.repr_attrs, ctx.name, e, &mirror_ident));
+    let mirror_decl = ctx.is_zero_copy.then(|| {
+        gen_tag_mirror(&ctx.repr_attrs, e, &mirror_ident, |_, expr| {
+            replace_self(quote! { #expr }, ctx.name)
+        })
+    });
 
     // Process each variant
     for variant in &e.variants {

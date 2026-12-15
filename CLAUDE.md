@@ -139,7 +139,7 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   pattern valid; overridden for `bool`, `char`, nonzero integers, arrays,
   tuples, and by the derive for zero-copy structs, field by field at
   `offset_of!`, and zero-copy enums, via a local field-less mirror of the tag
-  with the same repr and discriminants, `Self` replaced by the enum name, and
+  with the same repr and discriminants, discriminants mentioning `Self` evaluated in a local trait implementation, and
   the `repr(C)` layout of each variant's fields after the union-aligned tag).
   `Checkable` has three constants. `NO_PADDING: ()` is evaluated only by the
   checked serialization methods and `assert_no_padding!` (padding bytes accept

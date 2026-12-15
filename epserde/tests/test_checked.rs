@@ -101,6 +101,21 @@ enum DataEnum {
     C { c: [u8; 1] },
 }
 
+// In the discriminants, Self must have its usual meaning, also in the input of
+// a macro, where it is just a token
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C, u8)]
+#[epserde(zero_copy)]
+enum SelfDiscriminants {
+    A(u8) = stringify!(Self).len() as u8,
+    B(bool) = Self::B_TAG,
+    C(u8),
+}
+
+impl SelfDiscriminants {
+    const B_TAG: u8 = 10;
+}
+
 // The tag is followed by padding (the payload has alignment four), and C is
 // shorter than the enum: it can be serialized only by the unchecked methods
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
@@ -1066,6 +1081,33 @@ fn test_validated_enums() -> Result<()> {
     }
     for tail in [[2, 2], [0, 0], [4, 0], [0xFF, 1]] {
         assert_invalid::<Vec<DataEnum>>(&corrupt_tail(&cursor, &tail));
+    }
+    Ok(())
+}
+
+#[test]
+fn test_validated_self_discriminants() -> Result<()> {
+    let v = vec![
+        SelfDiscriminants::A(1),
+        SelfDiscriminants::B(true),
+        SelfDiscriminants::C(2),
+    ];
+    round_trip_full(v.clone())?;
+    let cursor = ser(&v)?;
+    assert_eq!(
+        <Vec<SelfDiscriminants>>::deserialize_eps_checked(cursor.as_bytes())?,
+        v.as_slice()
+    );
+    for (tail, d) in [
+        ([4, 0xFF], SelfDiscriminants::A(0xFF)),
+        ([10, 0], SelfDiscriminants::B(false)),
+        ([11, 3], SelfDiscriminants::C(3)),
+    ] {
+        assert_eq!(with_tail::<Vec<SelfDiscriminants>>(&cursor, &tail)?[2], d);
+    }
+    // The second tag is the length of the name of the type
+    for tail in [[10, 2], [17, 0], [12, 0]] {
+        assert_invalid::<Vec<SelfDiscriminants>>(&corrupt_tail(&cursor, &tail));
     }
     Ok(())
 }

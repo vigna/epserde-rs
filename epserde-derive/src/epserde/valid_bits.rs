@@ -21,7 +21,8 @@
 
 use super::EpserdeContext;
 use crate::attrs::repr_hints;
-use crate::type_info::enums::gen_tag_mirror;
+use crate::type_info::enums::{gen_tag_mirror, int_repr};
+use crate::utils::mentions_any;
 use quote::{format_ident, quote};
 use syn::{Data, DataEnum};
 
@@ -35,15 +36,52 @@ pub(crate) fn tag_name() -> syn::Ident {
 /// representation and the discriminants of the tag of the given enum (see
 /// [`gen_tag_mirror`]), and of a constant `__EPSERDE__TAGS` containing its
 /// values in order of declaration.
+///
+/// The discriminant expressions mentioning `Self`, which in the definition of
+/// the tag would denote the tag itself, are evaluated in the implementation for
+/// the enum of a local trait, where `Self` has its original meaning also when it
+/// is in the input of a macro or in a nested item. An enum with such expressions
+/// has no parameters, so it is denoted by its name.
 pub(crate) fn gen_tag_def(ctx: &EpserdeContext, e: &DataEnum) -> proc_macro2::TokenStream {
     let tag = tag_name();
     // Zero-copy types are checked to be repr(C) before we get here, so the
     // hints parse
     let hints = repr_hints(&ctx.derive_input.attrs).unwrap_or_default();
-    let mirror = gen_tag_mirror(&hints, &ctx.derive_input.ident, e, &tag);
+    let name = &ctx.derive_input.ident;
+    let discr_name = |i: usize| format_ident!("__EPSERDE__DISCR__{i}");
+    let mentions_self = |expr: &syn::Expr| mentions_any(quote!(#expr), &[]);
+    let mirror = gen_tag_mirror(&hints, e, &tag, |i, expr| {
+        if mentions_self(expr) {
+            let discr = discr_name(i);
+            quote!(<#name as __Epserde__Discr>::#discr)
+        } else {
+            quote!(#expr)
+        }
+    });
+    // The type of the discriminants
+    let int = int_repr(&hints).unwrap_or_else(|| format_ident!("isize"));
+    let (discrs, exprs): (Vec<_>, Vec<_>) = e
+        .variants
+        .iter()
+        .enumerate()
+        .filter_map(|(i, v)| v.discriminant.as_ref().map(|(_, expr)| (i, expr)))
+        .filter(|(_, expr)| mentions_self(expr))
+        .map(|(i, expr)| (discr_name(i), expr))
+        .unzip();
+    let discr_def = (!discrs.is_empty()).then(|| {
+        quote! {
+            trait __Epserde__Discr {
+                #(const #discrs: #int;)*
+            }
+            impl __Epserde__Discr for #name {
+                #(const #discrs: #int = #exprs;)*
+            }
+        }
+    });
     let idents = e.variants.iter().map(|v| &v.ident);
     let num_variants = e.variants.len();
     quote! {
+        #discr_def
         #mirror
         const __EPSERDE__TAGS: [#tag; #num_variants] = [#(#tag::#idents,)*];
     }
