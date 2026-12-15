@@ -156,10 +156,7 @@ def overhead(index, op, n, l, subject, baseline):
     that the two medians are taken over the same placements.
     """
     g = f"ef_{op}_unchecked"
-    try:
-        s, b = index[(g, subject, n, l)], index[(g, baseline, n, l)]
-    except KeyError as e:
-        sys.exit(f"error: the dataset has no measurement for {e.args[0]}")
+    s, b = index[(g, subject, n, l)], index[(g, baseline, n, l)]
     common = s.keys() & b.keys()
     if not common:
         sys.exit(f"error: no launch contains both {subject} and {baseline} "
@@ -274,20 +271,36 @@ def main():
     fig, axes = plt.subplots(1, len(args.source), figsize=(width, args.height),
                              sharey=True, squeeze=False)
     tops, report = [], []
-    for ax, source, title in zip(axes[0], args.source, titles):
-        rows = load(source)
+    sources = [load(source) for source in args.source]
+    # A size has the same fill in all panels, also if some panel lacks it
+    sizes = sorted({n for rows in sources for _, arm, n, _ in index_of(rows)
+                    if arm in (args.subject, args.ref)}, key=n_value)
+    fills = ["#9ec5f4", "#2a78d6"] if args.color else ["#d4d4d4", "#585858"]
+    if len(sizes) > len(fills):  # more sizes than the two-tone scheme covers
+        fills = [str(v) for v in np.linspace(0.85, 0.3, len(sizes))]
+    fill_of = dict(zip(sizes, fills))
+    handles = {}
+    for ax, source, rows, title in zip(axes[0], args.source, sources, titles):
         index = index_of(rows)
-        query = [r for r in rows if not r["group"].startswith("ef_build")]
-        ops = args.ops or [o for o in OPS
-                           if any(r["group"] == f"ef_{o}_unchecked" for r in query)]
-        ls = sorted({r["l"] for r in query})
-        scales = sorted({r["n"] for r in query}, key=n_value)
-        if not ops or not scales:
-            sys.exit(f"error: {source} contains no unchecked query measurements")
+        # The widths measured for each operation and size on both
+        # representations: they might depend on the size.
+        widths = {}
+        wanted = list(dict.fromkeys(args.ops or OPS))
+        for op in wanted:
+            for group, arm, n, l in index:
+                if (group == f"ef_{op}_unchecked" and arm == args.subject
+                        and (group, args.ref, n, l) in index):
+                    widths.setdefault((op, n), []).append(l)
+        ops = [o for o in wanted if any(op == o for op, _ in widths)]
+        scales = sorted({n for _, n in widths}, key=n_value)
+        if not widths:
+            sys.exit(f"error: {source} contains no unchecked query measured on both "
+                     f"{args.subject} and {args.ref}")
+        missing = [o for o in args.ops or [] if o not in ops]
+        if missing:
+            sys.exit(f"error: {source} contains no measurement on both {args.subject} "
+                     f"and {args.ref} for {', '.join(missing)}")
 
-        fills = ["#9ec5f4", "#2a78d6"] if args.color else ["#d4d4d4", "#585858"]
-        if len(scales) > len(fills):  # more sizes than the two-tone scheme covers
-            fills = [str(v) for v in np.linspace(0.85, 0.3, len(scales))]
 
         x = np.arange(len(ops))
         bw = args.bar_width / len(scales)
@@ -295,8 +308,11 @@ def main():
         table, launches = [], set()
 
         for k, n in enumerate(scales):
-            means, lo, hi = [], [], []
-            for op in ops:
+            pos, means, lo, hi = [], [], [], []
+            for i, op in enumerate(ops):
+                ls = sorted(widths.get((op, n), []))
+                if not ls:
+                    continue
                 vs, counts = zip(*(overhead(index, op, n, l, args.subject, args.ref)
                                    for l in ls))
                 launches.update(counts)
@@ -304,11 +320,13 @@ def main():
                 means.append(m)
                 lo.append(m - min(vs))
                 hi.append(max(vs) - m)
-                table.append(f"       {n:>3} {op:5} {m:+6.1f}%  [{min(vs):+.1f}, {max(vs):+.1f}]")
-            pos = x + (k - (len(scales) - 1) / 2) * bw
+                table.append((f"       {n:>3} {op:5} {m:+6.1f}%  [{min(vs):+.1f}, {max(vs):+.1f}]",
+                              ls))
+                pos.append(x[i] + (k - (len(scales) - 1) / 2) * bw)
             # A small gap between neighbouring bars keeps their labels apart.
-            ax.bar(pos, means, bw * BAR_FILL, label=scale_label(n), color=fills[k],
-                   edgecolor="black", linewidth=0.5, zorder=3)
+            handles[n] = ax.bar(pos, means, bw * BAR_FILL, label=scale_label(n),
+                                color=fill_of[n], edgecolor="black", linewidth=0.5,
+                                zorder=3)
             ax.errorbar(pos, means, yerr=[lo, hi], fmt="none", ecolor="black",
                         elinewidth=0.5, capsize=1.5, capthick=0.5, zorder=4)
             for p, m, h in zip(pos, means, hi):
@@ -331,7 +349,7 @@ def main():
         if title:
             ax.set_title(title, fontsize=args.font_size, pad=3)
         tops.append(top)
-        report.append((source, len(rows), launches, ops, scales, ls, table))
+        report.append((source, len(rows), launches, ops, scales, table))
 
     first = axes[0][0]
     first.set_ylabel(f"{ARM_PROSE[args.subject]} overhead\nover {ARM_PROSE[args.ref]} (%)")
@@ -339,7 +357,8 @@ def main():
     first.set_ylim(0, max(tops) * (1.30 if several else 1.20))
     # With several panels the legend goes where the bars are lowest.
     legend = axes[0][tops.index(min(tops))] if several else first
-    legend.legend(ncol=len(report[0][4]), loc="upper right" if several else "upper left",
+    legend.legend(handles=[handles[n] for n in sorted(handles, key=n_value)],
+                  ncol=len(handles), loc="upper right" if several else "upper left",
                   fontsize=args.font_size - 0.5)
 
     fig.tight_layout(pad=0.2, w_pad=0.8)
@@ -347,13 +366,17 @@ def main():
     fig.savefig(pdf)
     fig.savefig(png, dpi=400)
 
-    for source, n_rows, launches, ops, scales, ls, table in report:
+    for source, n_rows, launches, ops, scales, table in report:
         count = "-".join(str(c) for c in sorted({min(launches), max(launches)}))
         print(f"read   {source} ({n_rows} measurements, "
               f"median of {count} launch{'es' if count != '1' else ''})")
+        # If the bars average different widths, they are printed for each bar
+        same = all(ls == table[0][1] for _, ls in table)
         print(f"plot   {args.subject} against {args.ref}; "
-              f"{len(ops)} ops x {len(scales)} sizes, averaged over l in {ls}")
-        print("\n".join(table))
+              f"{len(ops)} ops x {len(scales)} sizes, averaged over "
+              + (f"l in {table[0][1]}" if same else "different sets of widths"))
+        for line, ls in table:
+            print(line + ("" if same else f"  l in {ls}"))
     print(f"font   {serif} at {args.font_size}pt"
           + (f"; operation names in {mono}" if mono else
              "; operation names in the text face (Inconsolata not installed)"))
