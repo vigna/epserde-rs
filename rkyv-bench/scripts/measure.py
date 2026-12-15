@@ -25,6 +25,7 @@ The output directory receives
     logs/               the output of each build and of each launch
     run.log             machine, toolchain, commit and the progress of the run
 
+and, during the builds, a temporary cargo target directory `target-*`.
 Launches already in the output directory are skipped, so an interrupted run
 is resumed by the same command; creating the file `STOP` there ends the run
 after the current launch. If some launch fails the others are performed
@@ -120,7 +121,7 @@ class Run:
         exe = self.out / "bin" / f"s{seed}"
         if exe.exists():
             return None
-        target = self.out / "target" / f"s{seed}"
+        target = self.target / f"s{seed}"
         shuffle = f"link-arg=-Wl,--shuffle-sections=.text*={seed}"
         cmd = ["cargo", "bench", "--config", f'build.rustflags=["-C","{shuffle}"]',
                "--bench", self.args.bench, "--no-run"]
@@ -149,13 +150,17 @@ class Run:
         seeds = range(1, self.args.builds + 1)
         if all((self.out / "bin" / f"s{seed}").exists() for seed in seeds):
             return
-        with concurrent.futures.ThreadPoolExecutor(self.args.jobs) as pool:
-            errors = [e for e in pool.map(self.build, seeds) if e]
+        # A new directory, so that it can be safely deleted
+        self.target = Path(tempfile.mkdtemp(prefix="target-", dir=self.out))
+        try:
+            with concurrent.futures.ThreadPoolExecutor(self.args.jobs) as pool:
+                errors = [e for e in pool.map(self.build, seeds) if e]
+        finally:
+            shutil.rmtree(self.target, ignore_errors=True)
         for e in errors:
             self.log(e)
         if errors:
             sys.exit(1)
-        shutil.rmtree(self.out / "target", ignore_errors=True)
         # Let the machine cool down after the builds.
         time.sleep(SETTLE)
 
