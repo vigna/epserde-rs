@@ -259,7 +259,9 @@ pub trait Serialize {
         let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
         let mut buf_writer = BufWriter::new(file);
         self.serialize_checked(&mut buf_writer)?;
-        Ok(())
+        // The errors of the last write would be ignored when dropping the
+        // writer, and a hand-written implementation might not flush
+        WriteNoStd::flush(&mut buf_writer)
     }
 
     /// Deprecated alias of [`serialize_unchecked`].
@@ -313,7 +315,9 @@ pub trait Serialize {
         let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
         let mut buf_writer = BufWriter::new(file);
         unsafe { self.serialize_unchecked(&mut buf_writer)? };
-        Ok(())
+        // The errors of the last write would be ignored when dropping the
+        // writer, and a hand-written implementation might not flush
+        WriteNoStd::flush(&mut buf_writer)
     }
 }
 

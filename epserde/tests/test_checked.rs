@@ -1376,6 +1376,61 @@ fn test_fifo() -> Result<()> {
     Ok(())
 }
 
+// A hand-written implementation of Serialize that does not flush the writer;
+// before writing, it waits for the given thread
+struct NoFlush(std::sync::Mutex<Option<std::thread::JoinHandle<()>>>);
+
+impl Serialize for NoFlush {
+    unsafe fn ser_on_field_write(
+        &self,
+        backend: &mut impl epserde::ser::WriteWithNames,
+    ) -> epserde::ser::Result<()> {
+        if let Some(thread) = self.0.lock().ok().and_then(|mut thread| thread.take()) {
+            thread.join().ok();
+        }
+        backend.write_all(&[0; 16])
+    }
+}
+
+// SAFETY: the type writes only initialized bytes, and cannot be deserialized
+unsafe impl Checkable for NoFlush {
+    epserde::checkable_constants!();
+}
+
+// The methods storing to a file must report the errors of the last write also
+// if the implementation of Serialize does not flush: here the last write fails
+// because the reader of a FIFO has been closed
+#[cfg(all(unix, not(miri)))]
+#[test]
+fn test_store_last_write_error() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("epserde_test_flush_{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("fifo");
+    anyhow::ensure!(
+        std::process::Command::new("mkfifo")
+            .arg(&path)
+            .status()?
+            .success()
+    );
+    let value = || {
+        let path = path.clone();
+        // Opens the FIFO, unblocking the writer, and immediately closes it
+        let reader = std::thread::spawn(move || drop(std::fs::File::open(path)));
+        NoFlush(std::sync::Mutex::new(Some(reader)))
+    };
+    assert!(matches!(
+        value().store_checked(&path),
+        Err(epserde::ser::Error::IoError(_))
+    ));
+    // SAFETY: the type writes only initialized bytes
+    assert!(matches!(
+        unsafe { value().store_unchecked(&path) },
+        Err(epserde::ser::Error::IoError(_))
+    ));
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
 // A hand-written type storing a vector as an embedded blob, which it
 // deserializes with a backend created in the same mode as the one it is given
 #[derive(Debug, PartialEq)]

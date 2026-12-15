@@ -75,6 +75,9 @@
 - The methods loading or mapping a file obtain its length after opening it, so
   they work correctly also if the file is concurrently replaced by another one.
 
+- The methods storing to a file report the errors of the last write also if a
+  hand-written implementation of `Serialize` does not flush its writer.
+
 - Deriving `Epserde` on an enum with named fields no longer causes
   `uncommon_codepoints` warnings with recent compilers.
 
