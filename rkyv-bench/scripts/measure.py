@@ -27,7 +27,9 @@ The output directory receives
 
 Launches already in the output directory are skipped, so an interrupted run
 is resumed by the same command; creating the file `STOP` there ends the run
-after the current launch.
+after the current launch. If some launch fails the others are performed
+anyway, but the exit status is nonzero; the same command will repeat the
+failed launches.
 
 It needs Linux, `taskset`, and lld as the linker (the default of the Rust
 toolchain on x86-64 Linux), on a machine that is doing nothing else. The
@@ -159,10 +161,13 @@ class Run:
 
     # ---------------------------------------------------------- launches
     def launch(self, seed, launch):
+        """Launches a build, unless the launch has already been completed.
+
+        Returns whether the launch was successful."""
         name = f"s{seed}-{launch}"
         ok = self.out / "logs" / f"{name}.ok"
         if ok.exists():
-            return
+            return True
         a = self.args
         tmp = tempfile.mkdtemp(prefix="ef-bench-")
         env = {"HOME": os.environ.get("HOME", "/"), "TMPDIR": tmp,
@@ -186,23 +191,37 @@ class Run:
             ok.touch()
         self.log(f"launch {name}: {'ok' if ok.exists() else f'FAILED (exit code {rc})'}, "
                  f"{timings} timings in {time.time() - start:.0f} s, load before {load}")
-
+        return ok.exists()
     def launch_all(self):
+        """Performs all launches.
+
+        Returns whether no launch failed; launches that were not performed
+        because of the STOP file are not failures."""
         a = self.args
         self.taskset = shutil.which("taskset")
         if not self.taskset:
             sys.exit("error: taskset not found")
+        failed = []
+
+        def status():
+            done = sum((self.out / "logs" / f"s{seed}-{launch}.ok").exists()
+                       for launch in range(1, a.launches + 1)
+                       for seed in range(1, a.builds + 1))
+            return (f"{done} of {a.builds * a.launches} launches"
+                    f"{'; failed: ' + ', '.join(failed) if failed else ''}")
+
         for launch in range(1, a.launches + 1):
             # Alternate the order, so that no build is always measured
             # after the same one.
             seeds = range(1, a.builds + 1) if launch % 2 else range(a.builds, 0, -1)
             for seed in seeds:
                 if (self.out / "STOP").exists():
-                    self.log("stopped by the STOP file")
-                    return
-                self.launch(seed, launch)
-        done = len(list((self.out / "logs").glob("s*-*.ok")))
-        self.log(f"end of the run: {done} of {a.builds * a.launches} launches")
+                    self.log(f"stopped by the STOP file: {status()}")
+                    return not failed
+                if not self.launch(seed, launch):
+                    failed.append(f"s{seed}-{launch}")
+        self.log(f"end of the run: {status()}")
+        return not failed
 
 
 def main():
@@ -245,7 +264,8 @@ def main():
     run = Run(args)
     run.header()
     run.build_all()
-    run.launch_all()
+    if not run.launch_all():
+        sys.exit(1)
 
 
 if __name__ == "__main__":
