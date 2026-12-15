@@ -686,6 +686,12 @@ pub trait Deserialize: DeserInner {
     /// For a version using a generic [`std::io::Read`], see
     /// [`read_mem_unchecked`].
     ///
+    /// Pipes and special files reporting a length of zero are read into memory
+    /// until the end of the file before deserialization: thus, if `path` is a
+    /// pipe, this method returns only after all its writers have closed it. If
+    /// the length of the content is known, [`read_mem_unchecked`] can be used
+    /// to read exactly the content.
+    ///
     /// # Safety
     ///
     /// See the [trait documentation].
@@ -758,6 +764,12 @@ pub trait Deserialize: DeserInner {
     /// [`read_mmap_unchecked`].
     ///
     /// Requires the `mmap` feature.
+    ///
+    /// Pipes and special files reporting a length of zero are read into memory
+    /// until the end of the file before deserialization: thus, if `path` is a
+    /// pipe, this method returns only after all its writers have closed it. If
+    /// the length of the content is known, [`read_mmap_unchecked`] can be used
+    /// to read exactly the content.
     ///
     /// # Safety
     ///
@@ -911,7 +923,14 @@ pub trait Deserialize: DeserInner {
     /// This is the checked version of [`load_mem_unchecked`]: see the
     /// [`checked`] module.
     ///
+    /// Pipes and special files reporting a length of zero are read into memory
+    /// until the end of the file before deserialization: thus, if `path` is a
+    /// pipe, this method returns only after all its writers have closed it. If
+    /// the length of the content is known, [`read_mem_checked`] can be used to
+    /// read exactly the content.
+    ///
     /// [`load_mem_unchecked`]: Self::load_mem_unchecked
+    /// [`read_mem_checked`]: Self::read_mem_checked
     /// [`checked`]: crate::checked
     #[cfg(all(feature = "checked", feature = "std"))]
     fn load_mem_checked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>>
@@ -952,7 +971,14 @@ pub trait Deserialize: DeserInner {
     /// This is the checked version of [`load_mmap_unchecked`]: see the
     /// [`checked`] module.
     ///
+    /// Pipes and special files reporting a length of zero are read into memory
+    /// until the end of the file before deserialization: thus, if `path` is a
+    /// pipe, this method returns only after all its writers have closed it. If
+    /// the length of the content is known, [`read_mmap_checked`] can be used to
+    /// read exactly the content.
+    ///
     /// [`load_mmap_unchecked`]: Self::load_mmap_unchecked
+    /// [`read_mmap_checked`]: Self::read_mmap_checked
     /// [`checked`]: crate::checked
     #[cfg(all(feature = "checked", feature = "mmap", feature = "std"))]
     fn load_mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>>

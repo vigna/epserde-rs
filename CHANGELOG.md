@@ -69,7 +69,8 @@
 
 - The methods loading a file into memory (`load_mem` and `load_mmap`, in their
   checked and unchecked variants) work also with pipes and special files
-  reporting a length of zero (e.g., `/dev/stdin` or files in `/proc`).
+  reporting a length of zero (e.g., `/dev/stdin` or files in `/proc`), whose
+  content is read into memory until the end of the file.
 
 - The methods loading or mapping a file obtain its length after opening it, so
   they work correctly also if the file is concurrently replaced by another one.
