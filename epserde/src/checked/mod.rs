@@ -70,7 +70,10 @@
 //! element type has invalid bit patterns (e.g., `Vec<bool>`, `Vec<char>`, or a
 //! vector of zero-copy structures with a [`bool`] field), and strings. Single
 //! values of zero-copy types are validated in time bounded by the size of their
-//! type.
+//! type. These bounds hold for the standard types and for the types deriving
+//! [`Epserde`]: if a zero-copy type has a hand-written implementation of
+//! [`CopyType::is_valid_bits`], validating its values, and those of the types
+//! containing it, takes the time required by the implementation.
 //!
 //! The constants [`Checkable::NO_BIT_SCAN`] and [`Checkable::NO_UTF8_SCAN`]
 //! state whether checked deserialization of a type performs no such
@@ -314,6 +317,7 @@
 //! [`MemCase`]: crate::deser::MemCase
 //! [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 //! [`PhantomDeserData`]: crate::PhantomDeserData
+//! [`CopyType::is_valid_bits`]: crate::traits::CopyType::is_valid_bits
 //! [`assert_no_padding!`]: crate::assert_no_padding
 //! [`assert_checkable!`]: crate::assert_checkable
 //! [`checkable_constants!`]: crate::checkable_constants
