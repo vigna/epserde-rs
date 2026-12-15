@@ -601,6 +601,42 @@ fn test_compatible_with_unchecked() -> Result<()> {
 }
 
 #[test]
+fn test_schema() -> Result<()> {
+    let shape = Shape {
+        points: vec![Point { x: 1, y: 2 }, Point { x: 3, y: 4 }],
+        origin: Point { x: 5, y: 6 },
+        name: "shape".to_string(),
+        closed: true,
+        tags: vec![Some('a'), None],
+    };
+    let mut cursor = <AlignedCursor>::new();
+    let schema = shape.serialize_with_schema_checked(&mut cursor)?;
+    // Generating the schema does not change the data
+    assert_eq!(cursor.as_bytes(), ser(&shape)?.as_bytes());
+
+    // The schema is the same returned by the unchecked method
+    let mut unchecked_cursor = <AlignedCursor>::new();
+    // SAFETY: the type has no padding
+    let unchecked = unsafe { shape.serialize_with_schema_unchecked(&mut unchecked_cursor)? };
+    assert_eq!(schema.to_csv(), unchecked.to_csv());
+
+    // The rows locate the data
+    let row = |field: &str| {
+        let row = schema.0.iter().find(|row| row.field == field);
+        row.map(|row| &cursor.as_bytes()[row.offset..row.offset + row.size])
+    };
+    let mut points = Vec::new();
+    for value in 1_u32..=4 {
+        points.extend_from_slice(&value.to_ne_bytes());
+    }
+    assert_eq!(row("ROOT.points.zero"), Some(&points[..]));
+    assert_eq!(row("ROOT.name.zero"), Some(&b"shape"[..]));
+    assert_eq!(row("ROOT.closed"), Some(&[1][..]));
+    assert_eq!(row("ROOT.missing"), None);
+    Ok(())
+}
+
+#[test]
 fn test_invalid_bool() -> Result<()> {
     let cursor = corrupt_tail(&ser(&true)?, &[2]);
     assert!(matches!(

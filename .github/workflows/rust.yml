@@ -82,6 +82,10 @@ jobs:
       - name: Run examples
         working-directory: ./epserde
         run: for example in examples/*.rs ; do cargo run --example "$(basename "${example%.rs}")" ; done
+      - name: Run examples with the schema output
+        if: matrix.rust == 'stable' && matrix.features == ''
+        working-directory: ./epserde
+        run: for example in examples/*.rs ; do cargo run --features schema --example "$(basename "${example%.rs}")" ; done
 
   miri:
     runs-on: ubuntu-latest
