@@ -97,14 +97,10 @@ PARAM_RE = re.compile(r"^(\d+[KMG]?)_l=(\d+)(?:_t=(\d+))?$")
 
 # ---------------------------------------------------------------- input
 def load(source):
-    """Per-benchmark times from a `samples.json` of raw timings.
+    """Per-launch times of each benchmark from a `samples.json` of raw timings.
 
     The time of a benchmark in a launch is the mean of its per-iteration
-    times, which is criterion's mean point estimate. The time of a benchmark
-    is the median over its launches: a launch fixes the placement of code,
-    stack and memory, and the median is taken over those placements.
-
-    Returns the rows and the number of launches.
+    times, which is criterion's mean point estimate.
     """
     path = Path(source)
     if not path.is_file():
@@ -115,7 +111,7 @@ def load(source):
         sys.exit(f"error: {path} is not a samples file (expected an object keyed "
                  f"`group/arm/param`).\n"
                  f"  Produce one with:  extract_samples.py target/criterion -o {path}")
-    rows, launches = [], set()
+    rows = []
     for key, v in obj.items():
         group, arm, param = key.split("/")
         m = PARAM_RE.match(param)
@@ -123,20 +119,19 @@ def load(source):
             continue
         # A file with a single launch has its timings directly under the key.
         runs = v["runs"] if "runs" in v else {"": v}
-        launches.update(runs)
         rows.append({
             "group": group, "arm": arm, "n": m.group(1), "l": int(m.group(2)),
             "t": int(m.group(3)) if m.group(3) else None,
-            "time": st.median(st.mean(t / i for t, i in zip(r["times"], r["iters"]))
-                              for r in runs.values()),
+            "times": {name: st.mean(t / i for t, i in zip(r["times"], r["iters"]))
+                      for name, r in runs.items()},
         })
     if not rows:
         sys.exit(f"error: {path} holds no recognisable benchmarks")
-    return rows, len(launches)
+    return rows
 
 
 def index_of(rows):
-    return {(r["group"], r["arm"], r["n"], r["l"]): r["time"]
+    return {(r["group"], r["arm"], r["n"], r["l"]): r["times"]
             for r in rows if r["t"] is None}
 
 
@@ -152,12 +147,25 @@ def scale_label(label):
 
 
 def overhead(index, op, n, l, subject, baseline):
-    """Percentage by which `subject` is slower than `baseline`."""
+    """Percentage by which `subject` is slower than `baseline`, and the number
+    of launches it has been computed on.
+
+    The time of a benchmark is the median over its launches: a launch fixes the
+    placement of code, stack and memory, and the median is taken over those
+    placements. Only the launches containing both benchmarks are considered, so
+    that the two medians are taken over the same placements.
+    """
     g = f"ef_{op}_unchecked"
     try:
-        return (index[(g, subject, n, l)] / index[(g, baseline, n, l)] - 1) * 100
+        s, b = index[(g, subject, n, l)], index[(g, baseline, n, l)]
     except KeyError as e:
         sys.exit(f"error: the dataset has no measurement for {e.args[0]}")
+    common = s.keys() & b.keys()
+    if not common:
+        sys.exit(f"error: no launch contains both {subject} and {baseline} "
+                 f"for {g}, n = {n}, l = {l}")
+    return ((st.median(s[r] for r in common) / st.median(b[r] for r in common) - 1) * 100,
+            len(common))
 
 
 # ---------------------------------------------------------------- style
@@ -267,7 +275,7 @@ def main():
                              sharey=True, squeeze=False)
     tops, report = [], []
     for ax, source, title in zip(axes[0], args.source, titles):
-        rows, launches = load(source)
+        rows = load(source)
         index = index_of(rows)
         query = [r for r in rows if not r["group"].startswith("ef_build")]
         ops = args.ops or [o for o in OPS
@@ -284,12 +292,14 @@ def main():
         x = np.arange(len(ops))
         bw = args.bar_width / len(scales)
         top = 0.0
-        table = []
+        table, launches = [], set()
 
         for k, n in enumerate(scales):
             means, lo, hi = [], [], []
             for op in ops:
-                vs = [overhead(index, op, n, l, args.subject, args.ref) for l in ls]
+                vs, counts = zip(*(overhead(index, op, n, l, args.subject, args.ref)
+                                   for l in ls))
+                launches.update(counts)
                 m = st.mean(vs)
                 means.append(m)
                 lo.append(m - min(vs))
@@ -338,8 +348,9 @@ def main():
     fig.savefig(png, dpi=400)
 
     for source, n_rows, launches, ops, scales, ls, table in report:
+        count = "-".join(str(c) for c in sorted({min(launches), max(launches)}))
         print(f"read   {source} ({n_rows} measurements, "
-              f"median of {launches} launch{'es' if launches != 1 else ''})")
+              f"median of {count} launch{'es' if count != '1' else ''})")
         print(f"plot   {args.subject} against {args.ref}; "
               f"{len(ops)} ops x {len(scales)} sizes, averaged over l in {ls}")
         print("\n".join(table))
