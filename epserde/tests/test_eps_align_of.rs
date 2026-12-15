@@ -227,11 +227,14 @@ fn test_default() {
 // Alignments larger than that of the blocks allocated by the methods loading
 // data into memory (64 bytes), and than the size of a page
 
+#[cfg(feature = "std")]
 #[derive(Epserde, Clone, Copy, Debug, PartialEq)]
 #[epserde(zero_copy)]
 #[repr(C, align(256))]
 struct Large([u8; 256]);
 
+// Miri takes a long time on this amount of data
+#[cfg(all(feature = "std", not(miri)))]
 #[derive(Epserde, Clone, Copy, Debug, PartialEq)]
 #[epserde(zero_copy)]
 #[repr(C, align(131072))]
@@ -285,7 +288,6 @@ fn test_load() -> Result<()> {
     check_load("large", &vec![Large([1; 256]); 3])
 }
 
-// Miri takes a long time on this amount of data
 #[cfg(all(feature = "std", not(miri)))]
 #[test]
 fn test_load_huge() -> Result<()> {
