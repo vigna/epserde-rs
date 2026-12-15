@@ -692,9 +692,11 @@ yields a compilation error naming the structure. However, padding bytes accept
 every value, so the structure can be deserialized with the checked methods:
 data containing such structures must be serialized with `unsafe` code, but it
 can be loaded safely. To serialize the structure safely, replace its padding
-with explicit fields. The attribute `#[epserde(no_padding)]` asserts at the
-definition of a type that it has no padding (and neither have the types of its
-fields).
+with explicit fields. Note that this changes the type hash, even if the memory
+layout is the same: to convert existing data, deserialize it with the original
+definition, copy the values into the new structure, and serialize the result.
+The attribute `#[epserde(no_padding)]` asserts at the definition of a type that
+it has no padding (and neither have the types of its fields).
 
 ```rust
 # use epserde::prelude::*;

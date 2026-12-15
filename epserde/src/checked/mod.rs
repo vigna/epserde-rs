@@ -136,6 +136,11 @@
 //! unsafe code, but they can be loaded safely: in particular, existing data
 //! serialized by the unchecked methods can be loaded by the checked methods.
 //! To serialize such a type safely, replace its padding with explicit fields.
+//! Note that this changes the [type hash], even if the memory layout is the
+//! same, so data serialized with the original definition cannot be deserialized
+//! with the new one: to convert existing data, deserialize it with the original
+//! definition (the checked methods can be used), copy the values into the new
+//! structure, and serialize the result.
 //!
 //! For a zero-copy enum with fields, the bytes following the fields of a
 //! variant that is shorter than the enum are padding, too: such an enum can be
@@ -307,6 +312,7 @@
 //! [below]: #linear-time-validation
 //! [assertions]: #assertions
 //! [padding]: #structures-with-padding
+//! [type hash]: crate::traits::TypeHash
 
 mod impls;
 
