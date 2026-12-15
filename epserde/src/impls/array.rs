@@ -90,7 +90,7 @@ where
 
     #[inline(always)]
     fn eps_align_of() -> usize {
-        T::eps_align_of()
+        <[T; N] as DeserHelper<<T as CopyType>::Copy>>::_eps_align_of_impl()
     }
 
     #[inline(always)]
@@ -109,6 +109,11 @@ where
 impl<T: ZeroCopy, const N: usize> DeserHelper<Zero> for [T; N] {
     type FullType = Self;
     type DeserType<'a> = &'a [T; N];
+
+    #[inline(always)]
+    fn _eps_align_of_impl() -> usize {
+        align_of::<T>().max(T::pad_to())
+    }
 
     unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         // In checked mode read_exact must not see uninitialized memory
@@ -197,6 +202,11 @@ fn try_init_array<T, const N: usize>(
 impl<T: DeepCopy + DeserInner, const N: usize> DeserHelper<Deep> for [T; N] {
     type FullType = Self;
     type DeserType<'a> = [DeserType<'a, T>; N];
+
+    #[inline(always)]
+    fn _eps_align_of_impl() -> usize {
+        T::eps_align_of()
+    }
 
     unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         try_init_array(|| unsafe { T::_deser_full_inner(backend) })

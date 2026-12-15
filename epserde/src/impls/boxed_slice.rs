@@ -71,7 +71,7 @@ where
     crate::unsafe_assume_covariance!(T);
     #[inline(always)]
     fn eps_align_of() -> usize {
-        T::eps_align_of()
+        <Box<[T]> as DeserHelper<<T as CopyType>::Copy>>::_eps_align_of_impl()
     }
 
     #[inline(always)]
@@ -91,6 +91,10 @@ impl<T: ZeroCopy> DeserHelper<Zero> for Box<[T]> {
     type FullType = Self;
     type DeserType<'a> = &'a [T];
     #[inline(always)]
+    fn _eps_align_of_impl() -> usize {
+        align_of::<T>().max(T::pad_to())
+    }
+    #[inline(always)]
     unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(unsafe { deser_full_vec_zero::<T>(backend) }?.into_boxed_slice())
     }
@@ -105,6 +109,10 @@ impl<T: ZeroCopy> DeserHelper<Zero> for Box<[T]> {
 impl<T: DeepCopy + DeserInner> DeserHelper<Deep> for Box<[T]> {
     type FullType = Self;
     type DeserType<'a> = Box<[DeserType<'a, T>]>;
+    #[inline(always)]
+    fn _eps_align_of_impl() -> usize {
+        T::eps_align_of()
+    }
     #[inline(always)]
     unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(unsafe { deser_full_vec_deep(backend) }?.into_boxed_slice())

@@ -539,11 +539,13 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 ///
 /// ε-copy deserialization requires the byte slice to start at an address
 /// aligned to the maximum of [`PadTo::pad_to`] over the zero-copy types stored
-/// in the serialized data, including those in full-copy fields. Padding is
-/// computed from the start of the serialized data, so this alignment places
-/// every zero-copy value at an address that is a multiple of its
-/// [`PadTo::pad_to`], and thus of its [`align_of`]. Insufficient alignment is
-/// detected and reported as [`Error::AlignmentError`].
+/// in the serialized data, including those in full-copy fields, but excluding
+/// primitive types that are not part of other zero-copy data or of a sequence,
+/// as they are copied. Padding is computed from the start of the serialized
+/// data, so this alignment places every referenced zero-copy value at an address
+/// that is a multiple of its [`PadTo::pad_to`], and thus of its [`align_of`].
+/// Insufficient alignment is detected and reported as
+/// [`Error::AlignmentError`].
 ///
 /// The method [`DeserInner::eps_align_of`] returns a sufficient alignment for a
 /// type: if you pass a byte slice to [`deserialize_eps_checked`] or
@@ -1448,16 +1450,27 @@ pub trait DeserInner: Sized {
     /// will not return an [alignment error] (see the documentation of
     /// [`deserialize_eps_unchecked`]). The returned value is a power of two, so
     /// it can be used to allocate memory. It might be larger than necessary, as it
-    /// does not depend on the instance (e.g., on the variant of an enum), and as
-    /// primitive types need an alignment only when they are part of zero-copy
-    /// data.
+    /// does not depend on the instance (e.g., on the variant of an enum).
     ///
-    /// For zero-copy types, the returned value is the maximum between
-    /// [`align_of`] and [`PadTo::pad_to`]. For deep-copy types, it is the
-    /// maximum of the values returned by this method on the types of the fields
-    /// (or one, if there are no fields): the alignment of the type itself is not
-    /// relevant, as the serialized data contains just its fields. Smart pointers
-    /// return the value of the type they point to.
+    /// An alignment is necessary only for the data referenced by the
+    /// deserialized instance:
+    ///
+    /// - primitive types are copied, so the returned value is one;
+    ///
+    /// - other zero-copy types are referenced, so the returned value is the
+    ///   maximum between [`align_of`] and [`PadTo::pad_to`];
+    ///
+    /// - vectors, boxed slices, and arrays of zero-copy elements are referenced,
+    ///   too, so the returned value is the maximum between [`align_of`] and
+    ///   [`PadTo::pad_to`] on the type of the elements, also when it is a
+    ///   primitive type;
+    ///
+    /// - for all other deep-copy types, the returned value is the maximum of the
+    ///   values returned by this method on the types of the fields or of the
+    ///   elements (or one, if there are none): the alignment of the type itself
+    ///   is not relevant, as it does not concern the serialized data;
+    ///
+    /// - smart pointers return the value of the type they point to.
     ///
     /// All standard types and all types deriving `Epserde` implement this
     /// method. The default implementation returns [`align_of`], which might be
@@ -1467,6 +1480,12 @@ pub trait DeserInner: Sized {
     /// it, might be insufficient. The default implementation will be removed in
     /// the next breaking release.
     ///
+    /// In a manual implementation, use the value returned by this method on the
+    /// types on which you call the deserialization methods of this trait. If the
+    /// deserialized instance contains a reference to a slice of elements of type
+    /// `T`, use `<Vec<T>>::eps_align_of()`: the value for `T` might be
+    /// insufficient, as it concerns the deserialization of a single value.
+    ///
     /// # Examples
     ///
     /// ```rust
@@ -1475,6 +1494,9 @@ pub trait DeserInner: Sized {
     /// assert_eq!(<Vec<u8>>::eps_align_of(), 1);
     /// assert_eq!(<Vec<u128>>::eps_align_of(), 16);
     /// assert_eq!(<Option<Vec<u128>>>::eps_align_of(), 16);
+    /// // Primitive types are copied
+    /// assert_eq!(u128::eps_align_of(), 1);
+    /// assert_eq!(<Option<u128>>::eps_align_of(), 1);
     /// ```
     ///
     /// [alignment error]: Error::AlignmentError
@@ -1730,6 +1752,16 @@ pub trait DeserHelper<T: CopySelector> {
     type FullType;
     /// The type returned by ε-copy deserialization for lifetime `'a`.
     type DeserType<'a>;
+
+    /// Returns the value of [`DeserInner::eps_align_of`].
+    ///
+    /// The default implementation returns [`align_of`], which might be
+    /// insufficient, and will be removed in the next breaking release.
+    ///
+    /// [`align_of`]: core::mem::align_of
+    fn _eps_align_of_impl() -> usize {
+        align_of::<Self::FullType>()
+    }
 
     /// # Safety
     ///

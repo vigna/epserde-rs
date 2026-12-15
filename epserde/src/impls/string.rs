@@ -55,7 +55,8 @@ impl DeserInner for String {
     check_covariance!();
     #[inline(always)]
     fn eps_align_of() -> usize {
-        u8::eps_align_of()
+        // Strings are serialized as sequences of bytes
+        align_of::<u8>()
     }
 
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
@@ -117,7 +118,8 @@ impl DeserInner for Box<str> {
     check_covariance!();
     #[inline(always)]
     fn eps_align_of() -> usize {
-        u8::eps_align_of()
+        // Strings are serialized as sequences of bytes
+        align_of::<u8>()
     }
 
     #[inline(always)]

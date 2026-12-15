@@ -75,7 +75,8 @@ macro_rules! impl_prim_ser_des {
             check_covariance!();
             #[inline(always)]
             fn eps_align_of() -> usize {
-                align_of::<Self>().max(Self::pad_to())
+                // The value is copied
+                1
             }
 
             #[inline(always)]
@@ -127,7 +128,8 @@ macro_rules! impl_nonzero_ser_des {
             check_covariance!();
             #[inline(always)]
             fn eps_align_of() -> usize {
-                align_of::<Self>().max(Self::pad_to())
+                // The value is copied
+                1
             }
 
             #[inline(always)]
@@ -251,7 +253,8 @@ impl DeserInner for bool {
     check_covariance!();
     #[inline(always)]
     fn eps_align_of() -> usize {
-        align_of::<Self>().max(Self::pad_to())
+        // The value is copied
+        1
     }
 
     #[inline(always)]
@@ -303,7 +306,8 @@ impl DeserInner for char {
     check_covariance!();
     #[inline(always)]
     fn eps_align_of() -> usize {
-        align_of::<Self>().max(Self::pad_to())
+        // The value is copied
+        1
     }
 
     #[inline(always)]
@@ -347,7 +351,8 @@ impl DeserInner for () {
     check_covariance!();
     #[inline(always)]
     fn eps_align_of() -> usize {
-        align_of::<Self>().max(Self::pad_to())
+        // Nothing is serialized
+        1
     }
 
     #[inline(always)]
@@ -406,7 +411,8 @@ impl<T: ?Sized> DeserInner for PhantomData<T> {
     check_covariance!();
     #[inline(always)]
     fn eps_align_of() -> usize {
-        align_of::<Self>().max(Self::pad_to())
+        // Nothing is serialized
+        1
     }
 
     #[inline(always)]

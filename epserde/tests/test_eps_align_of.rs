@@ -58,14 +58,16 @@ fn check<T: Serialize + Deserialize>(value: T, expected: usize, tight: bool) -> 
 #[test]
 fn test_zero_copy() -> Result<()> {
     check(1_u8, 1, false)?;
-    check(1_u64, 8, false)?;
-    check(1_u128, 16, false)?;
+    check(1_u64, 1, false)?;
+    check(1_u128, 1, false)?;
     check(true, 1, false)?;
-    check('a', 4, false)?;
-    check(core::num::NonZeroU64::MIN, 8, false)?;
+    check('a', 1, false)?;
+    check(core::num::NonZeroU64::MIN, 1, false)?;
     check([1_u16; 4], 2, true)?;
     check([[1_u128; 2]; 2], 16, true)?;
     check((1_u32, 2_u32), 4, true)?;
+    check([core::num::NonZeroU64::MIN; 2], 8, true)?;
+    check(['a'; 2], 4, true)?;
     // Types with PadTo::pad_to() == 0
     check((), 1, false)?;
     check(RangeFull, 1, false)?;
@@ -81,6 +83,11 @@ fn test_standard() -> Result<()> {
     check(vec![vec![1_u128]], 16, true)?;
     check([vec![1_u128], vec![]], 16, true)?;
     check(Some(vec![1_u128]), 16, true)?;
+    check(Some(1_u128), 1, false)?;
+    check(vec![Some(1_u128)], 1, false)?;
+    check([Some(1_u128), None], 1, false)?;
+    check(vec![Some(1_u128)].into_boxed_slice(), 1, false)?;
+    check(Box::new(1_u128), 1, false)?;
     check("a".to_string(), 1, false)?;
     check("a".to_string().into_boxed_str(), 1, false)?;
     check(Box::new(vec![1_u128]), 16, true)?;
@@ -90,7 +97,7 @@ fn test_standard() -> Result<()> {
             start: 0_u128,
             end: 1,
         },
-        16,
+        1,
         false,
     )?;
     check(
@@ -100,7 +107,7 @@ fn test_standard() -> Result<()> {
         16,
         true,
     )?;
-    check(RangeInclusive::new(0_u128, 1), 16, false)?;
+    check(RangeInclusive::new(0_u128, 1), 1, false)?;
     check(Bound::Included(vec![1_u128]), 16, true)?;
     check(ControlFlow::<u8, _>::Continue(vec![1_u128]), 16, true)?;
     check(ControlFlow::<_, u8>::Break(vec![1_u128]), 16, true)?;
@@ -130,6 +137,14 @@ struct Deep<A, const N: usize> {
     a: A,
     s: String,
     n: [u16; N],
+}
+
+#[derive(Epserde, Debug, PartialEq)]
+struct Prims {
+    a: u64,
+    b: u128,
+    c: char,
+    s: String,
 }
 
 #[derive(Epserde, Debug, PartialEq)]
@@ -171,6 +186,34 @@ fn test_derived() -> Result<()> {
         },
         32,
         true,
+    )?;
+    // Primitive types in deep-copy types are copied
+    check(
+        Deep {
+            a: 1_u128,
+            s: s(),
+            n: [1; 3],
+        },
+        2,
+        true,
+    )?;
+    check(
+        Prims {
+            a: 1,
+            b: 2,
+            c: 'a',
+            s: s(),
+        },
+        1,
+        false,
+    )?;
+    check(
+        FullCopy {
+            small: s(),
+            large: 1_u128,
+        },
+        1,
+        false,
     )?;
     let inner = Deep {
         a: vec![aligned],
