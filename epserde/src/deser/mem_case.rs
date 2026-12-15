@@ -98,24 +98,28 @@ pub enum MemBackend {
     /// [`MemCase::encase`].
     None,
     /// The backend is heap-allocated in a memory region aligned to 64 bytes.
-    /// This variant is returned by [`load_mem_unchecked`].
+    /// This variant is returned by [`load_mem_checked`], [`read_mem_checked`],
+    /// and their unchecked versions.
     ///
     /// If the deserialized type needs a larger alignment, the serialized data
     /// is stored at the first suitable address of the region.
     ///
     /// The allocation is held in an [`AliasableBox`] rather than a plain `Box`
-    /// because a [`MemCase`] also stores references pointing inside this region:
-    /// a plain `Box` asserts unique access to its contents, which conflicts with
-    /// those aliasing references under the stricter aliasing models checked by
-    /// Miri.
+    /// because a [`MemCase`] also stores references pointing inside this
+    /// region: a plain `Box` asserts unique access to its contents, which
+    /// conflicts with those aliasing references under the stricter aliasing
+    /// models checked by Miri.
     ///
-    /// [`load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_unchecked
+    /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
+    /// [`read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_checked
     Memory(AliasableBox<[MemoryAlignment]>),
-    /// The backend is the result to a call to `mmap()`. This variant is
-    /// returned by [`load_mmap_unchecked`] and [`mmap_unchecked`].
+    /// The backend is the result of a call to `mmap()`. This variant is
+    /// returned by [`load_mmap_checked`], [`read_mmap_checked`],
+    /// [`mmap_checked`], and their unchecked versions.
     ///
-    /// [`load_mmap_unchecked`]: crate::deser::Deserialize::load_mmap_unchecked
-    /// [`mmap_unchecked`]: crate::deser::Deserialize::mmap_unchecked
+    /// [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
+    /// [`mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
+    /// [`read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_checked
     #[cfg(feature = "mmap")]
     Mmap(mmap_rs::Mmap),
 }

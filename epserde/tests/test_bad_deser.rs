@@ -30,7 +30,7 @@ fn test_wrong_endianness() -> anyhow::Result<()> {
     let err = unsafe { <usize>::deserialize_eps_unchecked(cursor.as_bytes()) };
     assert!(matches!(err, Err(deser::Error::EndiannessMismatch)));
 
-    // set a wrong magic cookie
+    // Set a wrong magic cookie
     let bad_magic: u64 = 0x8989898989898989;
     cursor.as_bytes_mut()[0..8].copy_from_slice(&bad_magic.to_ne_bytes());
 
@@ -51,7 +51,7 @@ fn test_wrong_endianness() -> anyhow::Result<()> {
         }
         err => anyhow::bail!("wrong error type: {:?}", err),
     }
-    // reset the magic, but set a wrong version
+    // Reset the magic, but set a wrong version
     cursor.as_bytes_mut()[0..8].copy_from_slice(&MAGIC.to_ne_bytes());
     let bad_version: u16 = 0xffff;
     cursor.as_bytes_mut()[8..10].copy_from_slice(&bad_version.to_ne_bytes());
@@ -74,7 +74,7 @@ fn test_wrong_endianness() -> anyhow::Result<()> {
         err => anyhow::bail!("wrong error type: {:?}", err),
     }
 
-    // reset the Major version, but set a wrong minor version
+    // Reset the major version, but set a wrong minor version
     cursor.as_bytes_mut()[8..10].copy_from_slice(&VERSION.0.to_ne_bytes());
     let bad_version: u16 = 0xffff;
     cursor.as_bytes_mut()[10..12].copy_from_slice(&bad_version.to_ne_bytes());
@@ -97,7 +97,7 @@ fn test_wrong_endianness() -> anyhow::Result<()> {
         err => anyhow::bail!("wrong error type: {:?}", err),
     }
 
-    // reset the minor version, but deserialize with the wrong type
+    // Reset the minor version, but deserialize with the wrong type
     cursor.as_bytes_mut()[10..12].copy_from_slice(&VERSION.1.to_ne_bytes());
 
     let mut type_hasher = CryptoHasher::new();

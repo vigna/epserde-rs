@@ -20,7 +20,7 @@ struct Block([u8; 64]);
 /// aligned to a given power of two, but not to the next one.
 fn deser_at<T: Serialize + Deserialize>(value: &T, align: usize) -> Result<bool> {
     let mut cursor = <AlignedCursor>::new();
-    // SAFETY: the types of the tests have no uninitialized bytes
+    // SAFETY: the types of the tests have standard or derived implementations
     unsafe { value.serialize_unchecked(&mut cursor)? };
     let data = cursor.as_bytes();
 
@@ -291,7 +291,7 @@ where
     for<'a> DeserType<'a, T>: PartialEq<T> + core::fmt::Debug,
 {
     let file = std::env::temp_dir().join(format!("epserde_align_{name}_{}", std::process::id()));
-    // SAFETY: the types of the tests have no uninitialized bytes
+    // SAFETY: the types of the tests have standard or derived implementations
     unsafe { value.store_unchecked(&file)? };
     let data = std::fs::read(&file)?;
 

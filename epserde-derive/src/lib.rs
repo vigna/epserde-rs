@@ -62,23 +62,31 @@ mod utils;
 /// validation of bit patterns used by checked deserialization (the items
 /// `ANY_BITS` and `is_valid_bits` of `CopyType`): the fields of
 /// structures are validated, and the tags of enums, followed by the fields of
-/// the corresponding variant.
+/// the corresponding variant. Analogously, the macro implements the
+/// replacement of padding bytes with zeros used by serialization (the items
+/// `NO_PADDING` and `clear_padding` of `CopyType`).
 ///
-/// The attribute `#[epserde(checkable)]` asserts that the type implements
-/// `Checkable`, so that it can be used with the checked methods. The attributes
-/// `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
-/// `#[epserde(no_utf8_scan)]` assert that the type has no padding, so that it
-/// can be used with the checked serialization methods, that checked
-/// deserialization of the type does not validate, in time linear in their
-/// length, the elements of vectors, boxed slices, or slices of zero-copy
-/// values, and that it does not validate strings, respectively. The attributes
-/// are checked at the definition of the type on the types of the fields not
-/// involving type or const parameters, with an error pointing at the field
-/// (also if its type does not implement `Checkable`, or if it is an
-/// instantiation of a generic type violating its attributes), and on the
-/// instantiations of generic types used with the checked methods. See the
-/// [assertions section] of the documentation of the module `checked` for the
-/// details, including the meaning of the attributes on zero-copy types.
+/// Four attributes assert properties of the type at compile time:
+///
+/// - `#[epserde(checkable)]`: the type implements `Checkable`, so it can be
+///   used with the checked methods;
+///
+/// - `#[epserde(no_padding)]`: the type has no padding, and neither have the
+///   zero-copy types it contains, so serialization does not need to copy their
+///   values;
+///
+/// - `#[epserde(no_bit_scan)]`: checked deserialization of the type does not
+///   validate, in time linear in their length, the elements of vectors, boxed
+///   slices, or slices of zero-copy values;
+///
+/// - `#[epserde(no_utf8_scan)]`: checked deserialization of the type does not
+///   validate strings.
+///
+/// The last three attributes assert also what the first one does. If an
+/// assertion does not hold, the compiler reports an error pointing at the
+/// offending field. See the [assertions section] of the documentation of the
+/// module `checked` for the details, including the meaning of the attributes on
+/// zero-copy types and on generic types.
 ///
 /// # The `force_full_copy` field attribute
 ///
@@ -96,7 +104,8 @@ mod utils;
 ///
 /// - the field is deserialized full-copy, rather than ε-copy;
 /// - its type is preserved verbatim in `Self::DeserType<'a>`;
-/// - its occurrences of type parameters do not contribute to the ε-copy parameters.
+/// - its occurrences of type parameters do not contribute to the ε-copy
+///   parameters.
 ///
 /// The name carries intent: the field *could* be ε-copy under the default, and
 /// you are deliberately *forcing* it full-copy instead.

@@ -21,8 +21,8 @@ pub(crate) fn empty_where_clause() -> WhereClause {
 
 /// Returns a field name as a token stream.
 ///
-/// This method takes care transparently of unnamed fields (i.e., fields tuple
-/// structs), and for this reason it can only return a
+/// This method takes care transparently of unnamed fields (i.e., fields of
+/// tuple structs), and for this reason it can only return a
 /// [`proc_macro2::TokenStream`] instead of a more specific type such as
 /// [`struct@syn::Ident`].
 pub(crate) fn get_field_name(field: &syn::Field, field_idx: usize) -> proc_macro2::TokenStream {
@@ -113,6 +113,12 @@ pub(crate) fn mentions_any(tokens: proc_macro2::TokenStream, names: &[String]) -
         proc_macro2::TokenTree::Group(group) => mentions_any(group.stream(), names),
         _ => false,
     })
+}
+
+/// Returns whether the given tokens contain `Self` at any depth (see
+/// [`mentions_any`]).
+pub(crate) fn mentions_self(tokens: proc_macro2::TokenStream) -> bool {
+    mentions_any(tokens, &[])
 }
 
 /// Returns a compact rendering of a type for diagnostics (token streams

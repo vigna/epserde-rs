@@ -104,7 +104,7 @@ fn test_mem_case() -> anyhow::Result<()> {
         Ok(())
     })();
 
-    // cleanup the file, even if a check failed
+    // Clean up the file, even if a check failed
     let removed = std::fs::remove_file(&path);
     result?;
     removed?;

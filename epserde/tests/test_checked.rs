@@ -22,7 +22,7 @@ struct Point {
 }
 
 // Generic zero-copy structures: the absence of padding is checked on each
-// instantiation used with a checked serialization method.
+// instantiation used with a checked method.
 
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
@@ -117,7 +117,7 @@ impl SelfDiscriminants {
 }
 
 // The tag is followed by padding (the payload has alignment four), and C is
-// shorter than the enum: it can be serialized only by the unchecked methods
+// shorter than the enum
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
 #[epserde(zero_copy)]
@@ -310,8 +310,7 @@ const _: () = assert!(!<[Vec<bool>; 1] as Checkable>::NO_BIT_SCAN);
 const _: () = assert!(!<[String; 1] as Checkable>::NO_UTF8_SCAN);
 
 // A hand-written implementation defining its constants with the macro
-// chains the scan constants of types with linear-time validation, and it
-// compiles also when a field type has padding (HandPadded below)
+// chains the constants of the given types
 #[allow(dead_code)]
 struct HandWritten(String, Vec<bool>);
 
@@ -326,6 +325,8 @@ unsafe impl Checkable for HandWritten {
     epserde::checkable_constants!(String, Vec<bool>);
 }
 
+const _: () = assert!(!<HandPadded as Checkable>::NO_PADDING);
+const _: () = assert!(<HandWritten as Checkable>::NO_PADDING);
 const _: () = assert!(!<HandWritten as Checkable>::NO_BIT_SCAN);
 const _: () = assert!(!<HandWritten as Checkable>::NO_UTF8_SCAN);
 
@@ -360,16 +361,28 @@ unsafe impl Checkable for HandBoth {
     epserde::checkable_constants!(; no_bit_scan = false, no_utf8_scan = false);
 }
 
+// The options can be in any order
+#[allow(dead_code)]
+struct HandAll;
+
+unsafe impl Checkable for HandAll {
+    epserde::checkable_constants!(; no_utf8_scan = false, no_padding = false, no_bit_scan = false);
+}
+
+const _: () = assert!(!<HandAll as Checkable>::NO_PADDING);
+const _: () = assert!(!<HandAll as Checkable>::NO_BIT_SCAN);
+const _: () = assert!(!<HandAll as Checkable>::NO_UTF8_SCAN);
+
 const _: () = assert!(!<HandBits as Checkable>::NO_BIT_SCAN);
 const _: () = assert!(<HandBits as Checkable>::NO_UTF8_SCAN);
 const _: () = assert!(<HandUtf8 as Checkable>::NO_BIT_SCAN);
 const _: () = assert!(!<HandUtf8 as Checkable>::NO_UTF8_SCAN);
 const _: () = assert!(!<HandBoth as Checkable>::NO_BIT_SCAN);
 const _: () = assert!(!<HandBoth as Checkable>::NO_UTF8_SCAN);
-const _: () = <HandBoth as Checkable>::NO_PADDING;
+const _: () = assert!(<HandBoth as Checkable>::NO_PADDING);
 const _: () = <HandBoth as Checkable>::ASSERTIONS;
 
-const _: () = <HandLeaf as Checkable>::NO_PADDING;
+const _: () = assert!(<HandLeaf as Checkable>::NO_PADDING);
 const _: () = <HandLeaf as Checkable>::ASSERTIONS;
 const _: () = assert!(<HandLeaf as Checkable>::NO_BIT_SCAN);
 const _: () = assert!(<HandLeaf as Checkable>::NO_UTF8_SCAN);
@@ -377,9 +390,8 @@ const _: () = assert!(<Vec<Option<bool>> as Checkable>::NO_BIT_SCAN);
 const _: () = assert!(!<Vec<WithBool> as Checkable>::NO_BIT_SCAN);
 const _: () = assert!(<Vec<Point> as Checkable>::NO_BIT_SCAN);
 
-// A structure with padding implements the trait, but the padding is detected
-// at compile time when it is used with a checked serialization method (see the
-// compile_fail doctests in the checked module), or by assert_no_padding!.
+// A structure with padding can be used with all checked methods, but the
+// constant NO_PADDING of the types containing it is false
 
 #[derive(Epserde, Clone, Copy)]
 #[repr(C)]
@@ -391,6 +403,12 @@ struct Padding {
 }
 
 assert_impl!(Checkable: Padding);
+
+const _: () = assert!(!<Padding as Checkable>::NO_PADDING);
+const _: () = assert!(!<Vec<Option<Padding>> as Checkable>::NO_PADDING);
+const _: () = assert!(!<Pair<u32, Pair<u8, u32>> as Checkable>::NO_PADDING);
+const _: () = assert!(!<PaddedEnum<u16> as Checkable>::NO_PADDING);
+const _: () = assert!(<[Padding; 0] as Checkable>::NO_PADDING);
 
 epserde::assert_no_padding!(
     Point,
@@ -616,7 +634,7 @@ fn test_schema() -> Result<()> {
 
     // The schema is the same returned by the unchecked method
     let mut unchecked_cursor = <AlignedCursor>::new();
-    // SAFETY: the type has no padding
+    // SAFETY: the type has a derived implementation
     let unchecked = unsafe { shape.serialize_with_schema_unchecked(&mut unchecked_cursor)? };
     assert_eq!(schema.to_csv(), unchecked.to_csv());
 
@@ -797,9 +815,8 @@ fn test_files() -> Result<()> {
     Ok(())
 }
 
-// Types containing a structure with padding must compile (their Checkable
-// implementations must not evaluate the padding assertion eagerly), work with
-// the unchecked methods, and be deserialized by the checked methods
+// Types containing a structure with padding can be used with all methods (see
+// also test_padding.rs)
 
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
@@ -858,8 +875,7 @@ fn test_padded_fields() -> Result<()> {
     let f = <[ZeroCopyWithPadded; 1]>::deserialize_full_checked(&mut cursor.as_bytes())?;
     assert_eq!(f, z);
 
-    let mut cursor = <AlignedCursor>::new();
-    unsafe { d.serialize_unchecked(&mut cursor)? };
+    let cursor = ser(&d)?;
     let e = <DeepWithPadded>::deserialize_eps_checked(cursor.as_bytes())?;
     assert_eq!(e.v, d.v.as_slice());
     let f = <DeepWithPadded>::deserialize_full_checked(&mut cursor.as_bytes())?;
@@ -870,8 +886,7 @@ fn test_padded_fields() -> Result<()> {
 #[test]
 fn test_padded_arbitrary_padding() -> Result<()> {
     let v = vec![Padded { a: 1, b: 2 }, Padded { a: 3, b: 4 }];
-    let mut cursor = <AlignedCursor>::new();
-    unsafe { v.serialize_unchecked(&mut cursor)? };
+    let cursor = ser(&v)?;
     // The two elements are the last 16 bytes: fill them, padding included,
     // with arbitrary values
     let mut bytes = cursor.as_bytes().to_vec();
@@ -1182,9 +1197,7 @@ fn test_validated_padded_enum() -> Result<()> {
         2 * size_of::<u32>().max(size_of::<ZeroCopyEnum>())
     );
     let v = vec![PaddedEnum::A(1), PaddedEnum::B(true, 2, 3), PaddedEnum::C];
-    let mut cursor = <AlignedCursor>::new();
-    // SAFETY: the padding bytes of the output are never accessed
-    unsafe { v.serialize_unchecked(&mut cursor)? };
+    let cursor = ser(&v)?;
     let f = <Vec<PaddedEnum<u16>>>::deserialize_full_checked(&mut cursor.as_bytes())?;
     assert_eq!(f, v);
     let e = <Vec<PaddedEnum<u16>>>::deserialize_eps_checked(cursor.as_bytes())?;
@@ -1291,7 +1304,7 @@ type BoolIter = SerIter<bool, core::slice::Iter<'static, bool>>;
 type U32Iter = SerIter<u32, core::slice::Iter<'static, u32>>;
 type StringIter = SerIter<String, core::slice::Iter<'static, String>>;
 
-const _: () = <BoolIter as Checkable>::NO_PADDING;
+const _: () = assert!(<BoolIter as Checkable>::NO_PADDING);
 const _: () = <BoolIter as Checkable>::ASSERTIONS;
 const _: () = assert!(!<BoolIter as Checkable>::NO_BIT_SCAN);
 const _: () = assert!(<U32Iter as Checkable>::NO_BIT_SCAN);
@@ -1670,9 +1683,7 @@ fn test_packed_and_aligned() -> Result<()> {
     ];
     let aligned = vec![Aligned8 { a: 9, c: true }; 2];
     for padding in [0, 0xFF] {
-        let mut cursor = <AlignedCursor>::new();
-        // SAFETY: the padding bytes are overwritten below
-        unsafe { packed.serialize_unchecked(&mut cursor)? };
+        let mut cursor = ser(&packed)?;
         let len = cursor.as_bytes().len();
         for i in [len - 16 + 1, len - 16 + 7, len - 8 + 1, len - 8 + 7] {
             cursor.as_bytes_mut()[i] = padding;
@@ -1683,9 +1694,7 @@ fn test_packed_and_aligned() -> Result<()> {
             packed.as_slice()
         );
 
-        let mut cursor = <AlignedCursor>::new();
-        // SAFETY: the padding bytes are overwritten below
-        unsafe { aligned.serialize_unchecked(&mut cursor)? };
+        let mut cursor = ser(&aligned)?;
         let len = cursor.as_bytes().len();
         for elem in [len - 16, len - 8] {
             cursor.as_bytes_mut()[elem + 5..elem + 8].fill(padding);

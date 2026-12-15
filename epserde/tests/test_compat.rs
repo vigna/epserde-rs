@@ -23,8 +23,7 @@
 use anyhow::Result;
 use epserde::prelude::*;
 
-/// A zero-copy structure with padding, which checked methods can deserialize,
-/// but not serialize.
+/// A zero-copy structure with padding.
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
 #[epserde(zero_copy)]
@@ -117,6 +116,21 @@ fn test_read_padded() -> Result<()> {
         padded()
     );
     assert_eq!(<Vec<Padded>>::deserialize_eps_checked(bytes)?, padded());
+    Ok(())
+}
+
+// The bytes written differ from those written by ε-serde 0.13.2 at most in the
+// padding, which is now always zero
+#[test]
+fn test_write_padded() -> Result<()> {
+    let mut cursor = <AlignedCursor>::new();
+    padded().serialize_checked(&mut cursor)?;
+    let mut expected = PADDED.to_vec();
+    let start = expected.len() - size_of::<[Padded; 2]>();
+    for element in expected[start..].chunks_mut(size_of::<Padded>()) {
+        element[1..4].fill(0);
+    }
+    assert_eq!(cursor.as_bytes(), expected);
     Ok(())
 }
 

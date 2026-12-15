@@ -46,15 +46,15 @@ pub(crate) fn gen_zero_copy_exprs(
 /// `impl<T> EitherFullOrEpsCopy<T> for T` makes the bound trivially hold when
 /// `DeserType<'a> = T` (the fixed-point condition the user can supply through
 /// `bound(deser = ...)`); otherwise the impl does not apply and the
-/// `#[diagnostic::on_unimplemented]` message on `EitherFullOrEpsCopy` show a hint
-/// alongside rustc's slot-mismatch error.
+/// `#[diagnostic::on_unimplemented]` message on `EitherFullOrEpsCopy` shows a
+/// hint alongside rustc's slot-mismatch error.
 ///
 /// Each ident in `conflict_params` is expected to be re-spanned to the ε-copy
 /// field that forces the constraint (see [`push_conflict_idents`]), so that the
 /// diagnostic points at that field rather than at the derive invocation. The
-/// ε-copy field is chosen over the `#[epserde(force_full_copy)]` one because the
-/// hint recommends adding `force_full_copy`, so underlining a field that already
-/// has it would be contradictory.
+/// ε-copy field is chosen over the `#[epserde(force_full_copy)]` one because
+/// the hint recommends adding `force_full_copy`, so underlining a field that
+/// already has it would be contradictory.
 ///
 /// Returns an empty token stream when there are no conflicts.
 ///
@@ -64,11 +64,11 @@ pub(crate) fn gen_fixed_point_check(conflict_params: &[syn::Ident]) -> proc_macr
     if conflict_params.is_empty() {
         return quote!();
     }
-    // The failing bound is on __Epserde__Slot (the deserialization type), not on
-    // the bare parameter, so re-spanning the parameter alone leaves the error on
-    // the derive invocation. Emitting each call with quote_spanned! at the field
-    // span makes the whole call expression carry that span, so the diagnostic
-    // points at the ε-copy field.
+    // The failing bound is on __Epserde__Slot (the deserialization type), not
+    // on the bare parameter, so re-spanning the parameter alone leaves the
+    // error on the derive invocation. Emitting each call with quote_spanned! at
+    // the field span makes the whole call expression carry that span, so the
+    // diagnostic points at the ε-copy field.
     let checks = conflict_params.iter().map(|param| {
         quote::quote_spanned! {param.span()=>
             __epserde__fixed__point__check::<
@@ -141,9 +141,9 @@ impl syn::fold::Fold for EpsParamSubst<'_> {
     }
 }
 
-/// Generates the consistency assertion injected into `_deser_eps_inner` for each
-/// ε-copy field that carries a `#[epserde(full_copy(...))]`-pinned parameter
-/// (collected in `check_fields`).
+/// Generates the consistency assertion injected into `_deser_eps_inner` for
+/// each ε-copy field that carries a `#[epserde(full_copy(...))]`-pinned
+/// parameter (collected in `check_fields`).
 ///
 /// For each such field the assertion requires `<Field as
 /// DeserInner>::DeserType<'_>: FullCopyConsistent<Slot>`, where `Slot` is the

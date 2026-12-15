@@ -83,8 +83,8 @@ pub(crate) fn collect_repl_param_occs<'a>(
 }
 
 /// Returns true if `ty` contains a [replaceable] parameter from `type_params`.
-/// Used to decide whether an unmarked field is ε-copy (a [replaceable] parameter
-/// present) or full-copy (none: nothing to substitute).
+/// Used to decide whether an unmarked field is ε-copy (a [replaceable]
+/// parameter present) or full-copy (none: nothing to substitute).
 ///
 /// [replaceable]: crate::epserde::classify::collect_repl_param_occs
 pub(crate) fn has_repl_param(ty: &syn::Type, type_params: &HashSet<&syn::Ident>) -> bool {
@@ -100,24 +100,26 @@ pub(crate) fn has_repl_param(ty: &syn::Type, type_params: &HashSet<&syn::Ident>)
 /// [`gen_epserde_parts`]: crate::epserde::helpers::gen_epserde_parts
 #[derive(Default)]
 pub(crate) struct FieldClassification<'a> {
-    /// The ε-copy parameters: the non-force-full [replaceable] parameters of an
-    /// ε-copy field. This is the `DeserType` substitution set, used directly.
+    /// The ε-copy parameters: the [replaceable] parameters of an ε-copy field
+    /// that are not listed in `#[epserde(full_copy(...))]`. This is the
+    /// `DeserType` substitution set, used directly.
     ///
     /// [replaceable]: collect_repl_param_occs
     pub(crate) eps_params: HashSet<&'a syn::Ident>,
-    /// The full-copy parameters: the [replaceable] parameters of a force-full
-    /// field, plus the `full_copy(...)`-listed ones. Used for the ε/full
-    /// conflict diagnostic; its union with [`eps_params`](Self::eps_params) is
-    /// the `SerType` substitution set (all [replaceable] parameters).
+    /// The full-copy parameters: the [replaceable] parameters of a field marked
+    /// with `#[epserde(force_full_copy)]`, plus those listed in
+    /// `#[epserde(full_copy(...))]`. Used for the ε/full conflict diagnostic;
+    /// its union with [`eps_params`](Self::eps_params) is the `SerType`
+    /// substitution set (all [replaceable] parameters).
     ///
     /// [replaceable]: collect_repl_param_occs
     pub(crate) full_params: HashSet<&'a syn::Ident>,
-    /// The [replaceable] parameters (force-full or not) of an ε-copy field. For
-    /// ε-copy fields the field-type bound is suppressed (it would [shadow the
-    /// `DeserType<'_>` projection]), so the caller emits an explicit `T:
-    /// DeserInner` bound for each of these. Parameters of full-copy fields
-    /// instead obtain `DeserInner` from their field-type bound, so they are
-    /// not collected here.
+    /// All the [replaceable] parameters of an ε-copy field, including those
+    /// listed in `#[epserde(full_copy(...))]`. For ε-copy fields the field-type
+    /// bound is suppressed (it would [shadow the `DeserType<'_>` projection]),
+    /// so the caller emits an explicit `T: DeserInner` bound for each of these.
+    /// Parameters of full-copy fields instead obtain `DeserInner` from their
+    /// field-type bound, so they are not collected here.
     ///
     /// [shadow the `DeserType<'_>` projection]: https://github.com/rust-lang/rust/issues/152409
     /// [replaceable]: collect_repl_param_occs
@@ -184,14 +186,15 @@ impl<'a> FieldClassification<'a> {
         collect_repl_param_occs(field_type, &ctx.repl_params, &mut field_occ, false);
 
         if force_full_copy_field {
-            // Every parameter of a force-full field is a full-copy parameter.
+            // The field is marked with force_full_copy, so all its parameters
+            // are full-copy parameters.
             self.full_params.extend(&field_occ);
             return true;
         }
 
-        // Unmarked field: a force-full parameter is full-copy, otherwise it is
-        // an ε-copy parameter. The field is full-copy iff it has no ε-copy
-        // parameter.
+        // Unmarked field: a parameter listed in full_copy(...) is full-copy,
+        // and any other parameter is ε-copy. The field is full-copy if and only
+        // if it has no ε-copy parameter.
         let mut has_eps = false;
         let mut has_forced = false;
         for p in &field_occ {
@@ -209,7 +212,7 @@ impl<'a> FieldClassification<'a> {
 
         if has_eps {
             // The field-type DeserInner bound is suppressed for ε-copy fields,
-            // so each of this field parameters (force-full ones included)
+            // so each parameter of this field, listed in full_copy(...) or not,
             // needs an explicit DeserInner bound emitted by the caller.
             self.deser_inner_params.extend(&field_occ);
             let mut field_seq_deep = HashSet::new();
@@ -239,10 +242,11 @@ impl<'a> FieldClassification<'a> {
 }
 
 /// Records into `out` every type parameter that occurs as the direct element of
-/// a literal `Vec<…>`, boxed/bare slice `[…]`, or array `[…; N]` anywhere within
-/// `ty`. Such a parameter is forced to be deep-copy for ε-copy stability: were
-/// it zero-copy, the containing sequence would ε-copy deserialize to a slice
-/// reference, a type not expressible as the original sequence.
+/// a literal `Vec<…>`, boxed/bare slice `[…]`, or array `[…; N]` anywhere
+/// within `ty`. Such a parameter is forced to be deep-copy for ε-copy
+/// stability: were it zero-copy, the containing sequence would ε-copy
+/// deserialize to a slice reference, a type not expressible as the original
+/// sequence.
 ///
 /// An occurrence nested inside `PhantomData<…>` is ignored: a phantom slot is
 /// zero-sized and never serialized, so it imposes no ε-copy-stability
@@ -343,14 +347,14 @@ fn push_seq_deep_idents(
 }
 
 /// Computes the conflict parameters, that is, the intersection of `eps_params`
-/// (the ε-copy parameters) with `full_params` (the full-copy parameters), and pushes
-/// each into `out`, re-spanned to the ε-copy
-/// field that uses it (recorded in `eps_field_spans`), so the fixed-point
-/// diagnostic points at that field.
+/// (the ε-copy parameters) with `full_params` (the full-copy parameters), and
+/// pushes each into `out`, re-spanned to the ε-copy field that uses it
+/// (recorded in `eps_field_spans`), so the fixed-point diagnostic points at
+/// that field.
 ///
-/// The `full_copy(...)`-listed members of `full_params` never cause an output:
-/// being force-full, they are absent from `eps_params`, so the intersection
-/// keeps only ε-copy parameters that also occur in a full-copy field.
+/// The members of `full_params` listed in `#[epserde(full_copy(...))]` never
+/// cause an output, as they are not in `eps_params`: the intersection contains
+/// only ε-copy parameters that also occur in a full-copy field.
 pub(crate) fn push_conflict_idents(
     eps_params: &HashSet<&syn::Ident>,
     full_params: &HashSet<&syn::Ident>,

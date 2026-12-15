@@ -22,7 +22,7 @@
 use super::EpserdeContext;
 use crate::attrs::repr_hints;
 use crate::type_info::enums::{gen_tag_mirror, int_repr};
-use crate::utils::mentions_any;
+use crate::utils::mentions_self;
 use quote::{format_ident, quote};
 use syn::{Data, DataEnum};
 
@@ -39,9 +39,9 @@ pub(crate) fn tag_name() -> syn::Ident {
 ///
 /// The discriminant expressions mentioning `Self`, which in the definition of
 /// the tag would denote the tag itself, are evaluated in the implementation for
-/// the enum of a local trait, where `Self` has its original meaning also when it
-/// is in the input of a macro or in a nested item. An enum with such expressions
-/// has no parameters, so it is denoted by its name.
+/// the enum of a local trait, where `Self` has its original meaning also when
+/// it is in the input of a macro or in a nested item. An enum with such
+/// expressions has no parameters, so it is denoted by its name.
 pub(crate) fn gen_tag_def(ctx: &EpserdeContext, e: &DataEnum) -> proc_macro2::TokenStream {
     let tag = tag_name();
     // Zero-copy types are checked to be repr(C) before we get here, so the
@@ -49,9 +49,8 @@ pub(crate) fn gen_tag_def(ctx: &EpserdeContext, e: &DataEnum) -> proc_macro2::To
     let hints = repr_hints(&ctx.derive_input.attrs).unwrap_or_default();
     let name = &ctx.derive_input.ident;
     let discr_name = |i: usize| format_ident!("__EPSERDE__DISCR__{i}");
-    let mentions_self = |expr: &syn::Expr| mentions_any(quote!(#expr), &[]);
     let mirror = gen_tag_mirror(&hints, e, &tag, |i, expr| {
-        if mentions_self(expr) {
+        if mentions_self(quote!(#expr)) {
             let discr = discr_name(i);
             quote!(<#name as __Epserde__Discr>::#discr)
         } else {
@@ -65,7 +64,7 @@ pub(crate) fn gen_tag_def(ctx: &EpserdeContext, e: &DataEnum) -> proc_macro2::To
         .iter()
         .enumerate()
         .filter_map(|(i, v)| v.discriminant.as_ref().map(|(_, expr)| (i, expr)))
-        .filter(|(_, expr)| mentions_self(expr))
+        .filter(|(_, expr)| mentions_self(quote!(#expr)))
         .map(|(i, expr)| (discr_name(i), expr))
         .unzip();
     let discr_def = (!discrs.is_empty()).then(|| {
@@ -112,6 +111,22 @@ pub(crate) fn gen_union_align(e: &DataEnum) -> proc_macro2::TokenStream {
     }
 }
 
+/// Returns the names of the given fields, which are the indices for unnamed
+/// fields.
+pub(crate) fn field_names(fields: &syn::Fields) -> Vec<proc_macro2::TokenStream> {
+    fields
+        .iter()
+        .enumerate()
+        .map(|(i, f)| match &f.ident {
+            Some(ident) => quote!(#ident),
+            None => {
+                let index = syn::Index::from(i);
+                quote!(#index)
+            }
+        })
+        .collect()
+}
+
 /// Generates the items `ANY_BITS` and `is_valid_bits` of `CopyType`
 /// for a zero-copy type.
 ///
@@ -123,18 +138,7 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
     match &ctx.derive_input.data {
         Data::Struct(s) => {
             let tys: Vec<&syn::Type> = s.fields.iter().map(|f| &f.ty).collect();
-            let names: Vec<proc_macro2::TokenStream> = s
-                .fields
-                .iter()
-                .enumerate()
-                .map(|(i, f)| match &f.ident {
-                    Some(ident) => quote!(#ident),
-                    None => {
-                        let index = syn::Index::from(i);
-                        quote!(#index)
-                    }
-                })
-                .collect();
+            let names = field_names(&s.fields);
             quote! {
                 const ANY_BITS: bool =
                     true #(&& <#tys as ::epserde::traits::CopyType>::ANY_BITS)*;

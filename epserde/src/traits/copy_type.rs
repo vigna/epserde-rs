@@ -13,6 +13,7 @@ use crate::{
     ser::SerInner,
     traits::{AlignHash, TypeHash},
 };
+use core::mem::MaybeUninit;
 use sealed::sealed;
 
 /// Internal trait used to select whether a type is zero-copy
@@ -44,11 +45,13 @@ impl CopySelector for Deep {
     const IS_ZERO_COPY: bool = false;
 }
 
-/// Marker trait specifying whether a type it is zero-copy or deep-copy.
+/// Trait specifying whether a type is zero-copy or deep-copy.
 ///
 /// The trait comes in two flavors: `CopyType<Copy=Zero>` and
-/// `CopyType<Copy=Deep>`. To each of these flavors corresponds two dependent
+/// `CopyType<Copy=Deep>`. To these flavors correspond two dependent marker
 /// traits, [`ZeroCopy`] and [`DeepCopy`], which are automatically implemented.
+/// For zero-copy types, the trait also specifies which bit patterns are valid
+/// (see [`ANY_BITS`]) and where padding bytes are (see [`NO_PADDING`]).
 ///
 /// You should not implement this trait manually, but rather use the provided
 /// [derive macro].
@@ -61,7 +64,7 @@ impl CopySelector for Deep {
 ///
 /// For an array of elements of type `T` to be zero-copy serializable and
 /// deserializable, `T` must implement `CopyType<Copy=Zero>`. The conditions for
-/// this marker trait are that `T` is a [copy type], that it has a fixed memory
+/// this flavor are that `T` is a [copy type], that it has a fixed memory
 /// layout, and that it does not contain any reference (in particular, that it
 /// has `'static` lifetime). If this happens vectors of `T` or boxed slices of
 /// `T` can be ε-copy deserialized using a reference to a slice of `T`.
@@ -80,14 +83,20 @@ impl CopySelector for Deep {
 /// slices.
 ///
 /// If you use the provided derive macros all this logic will be hidden from
-/// you. You'll just have to add `#[epserde(zero_copy)]` to your structures (if you want
-/// them to be zero-copy) and ε-serde will do the rest.
+/// you. You'll just have to add `#[epserde(zero_copy)]` to your structures (if
+/// you want them to be zero-copy) and ε-serde will do the rest.
 ///
 /// # Safety
 ///
 /// The trait is unsafe because the user must guarantee that zero-copy types do
 /// not contain references, and this cannot be checked by the compiler.
+/// Moreover, if a zero-copy type has padding, the constant [`NO_PADDING`] must
+/// be `false`, and [`clear_padding`] must write a zero at the position of each
+/// padding byte, as otherwise serialization would read uninitialized bytes.
 ///
+/// [`ANY_BITS`]: CopyType::ANY_BITS
+/// [`NO_PADDING`]: CopyType::NO_PADDING
+/// [`clear_padding`]: CopyType::clear_padding
 /// [derive macro]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [working around the bug that prevents the compiler from understanding that implementations for the two flavors of `CopySelector` are mutually exclusive]: https://github.com/rust-lang/rfcs/pull/1672#issuecomment-1405377983
 /// [copy type]: Copy
@@ -143,6 +152,85 @@ pub unsafe trait CopyType: Sized {
         let _ = bytes;
         true
     }
+
+    /// Whether the memory representation of the values of this type contains no
+    /// padding bytes, also inside their fields.
+    ///
+    /// Padding bytes are uninitialized, so they cannot be written by
+    /// serialization: if this constant is `true`, values are serialized by
+    /// writing directly their memory representation; if it is `false`, they are
+    /// first copied to a buffer, where padding bytes are replaced with zeros by
+    /// [`clear_padding`].
+    ///
+    /// The default value is correct only for types without padding: the
+    /// [`Epserde`] derive macro overrides this constant and [`clear_padding`],
+    /// and manual implementations for zero-copy types with padding must do the
+    /// same.
+    ///
+    /// This constant is meaningful only for zero-copy types, and concerns only
+    /// the bytes of the type itself: the constant with the same name of
+    /// [`Checkable`] is meaningful for all types, and concerns also the
+    /// zero-copy values that a deep-copy type contains (e.g., the elements of a
+    /// vector). For zero-copy types, the two constants have the same value.
+    ///
+    /// [`clear_padding`]: CopyType::clear_padding
+    /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
+    /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
+    const NO_PADDING: bool = true;
+
+    /// The number of padding kinds of this type, or zero if it is unknown.
+    ///
+    /// Two values have the same padding kind only if their padding bytes are at
+    /// the same positions: for example, all values of a structure without enums
+    /// have the same kind, and the kind of an enum depends on the variant. Kinds
+    /// are used to clear padding faster.
+    #[doc(hidden)]
+    const __PADDING_KINDS: usize = 0;
+
+    /// Returns the padding kind of this value, which must be smaller than
+    /// `__PADDING_KINDS`, unless the latter is zero.
+    #[doc(hidden)]
+    #[inline(always)]
+    fn __padding_kind(&self) -> usize {
+        0
+    }
+
+    /// Replaces with zeros the padding bytes of a value of given padding kind,
+    /// as [`clear_padding`]. It is called only if [`NO_PADDING`] is `false` and
+    /// `__PADDING_KINDS` is not zero.
+    ///
+    /// [`clear_padding`]: CopyType::clear_padding
+    /// [`NO_PADDING`]: CopyType::NO_PADDING
+    #[doc(hidden)]
+    fn __clear_padding_of_kind(kind: usize, bytes: &mut [MaybeUninit<u8>]) {
+        let _ = (kind, bytes);
+        unreachable!("the number of padding kinds is unknown");
+    }
+
+    /// Replaces with zeros the padding bytes in a copy of the memory
+    /// representation of this value.
+    ///
+    /// The method must write a zero at the position of each padding byte of
+    /// this value, including the padding bytes of its fields, and leave the
+    /// other bytes unchanged. It is called only if [`NO_PADDING`] is `false`,
+    /// and in that case it must be implemented.
+    ///
+    /// # Panics
+    ///
+    /// The method might panic if `bytes` is shorter than
+    /// [`size_of::<Self>()`]. The default implementation panics if
+    /// [`NO_PADDING`] is `false`.
+    ///
+    /// [`size_of::<Self>()`]: core::mem::size_of
+    /// [`NO_PADDING`]: CopyType::NO_PADDING
+    fn clear_padding(&self, bytes: &mut [MaybeUninit<u8>]) {
+        let _ = bytes;
+        assert!(
+            Self::NO_PADDING,
+            "CopyType::clear_padding is not implemented for type {}, which has padding",
+            core::any::type_name::<Self>()
+        );
+    }
 }
 
 /// Marker trait for zero-copy types. You cannot implement this trait directly:
@@ -180,8 +268,8 @@ impl<
 }
 
 /// Marker trait for deep-copy types. You cannot implement this trait directly:
-/// you rather implement the traits on which it depends, and then it is automatically
-/// implemented by a blanket implementation.
+/// you rather implement the traits on which it depends, and then it is
+/// automatically implemented by a blanket implementation.
 ///
 /// Note that we require `SerInner` but not `DeserInner` to make the
 /// serialization of undeserializable types possible (for example, types

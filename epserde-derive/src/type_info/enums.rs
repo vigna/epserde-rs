@@ -247,21 +247,12 @@ pub(crate) fn gen_enum_type_info_impl(
     // A zero-copy enum is (de)serialized as raw memory, so its discriminant
     // values are part of the encoding and re-numbering variants must change the
     // type hash. We therefore hash the resolved discriminant of every variant,
-    // symmetric across implicit and explicit discriminants (so that
-    // layout-identical enums such as { A, B } and { A = 0, B = 1 } hash equal).
+    // so that layout-identical enums such as { A, B } and { A = 0, B = 1 } have
+    // the same hash, and a named constant contributes its value, not its name.
     //
-    // A fieldless enum could be cast to an integer directly, but a data-carrying
-    // enum cannot (one variant with a field makes the whole enum non-castable),
-    // so we cannot write Self::Variant as i128 in general. Instead we emit a
-    // fieldless mirror enum carrying the same repr and the same explicit
-    // discriminant expressions: the compiler assigns it the identical
-    // discriminants (fields never affect discriminant values, only layout), and
-    // that fieldless mirror is castable. This lets the compiler compute every
-    // discriminant, defaulted ones included, rather than reconstructing the
-    // +1-per-variant rule by hand, and it evaluates each expression at the
-    // declared discriminant type so overflow and integer inference behave as in
-    // the original. A named constant in an expression contributes its value,
-    // not its name, so changing that value is detected as a type-hash mismatch.
+    // As an enum with fields cannot be cast to an integer, we cast the variants
+    // of a fieldless mirror enum with the same discriminants (see
+    // gen_tag_mirror), which are thus all computed by the compiler.
     //
     // Deep-copy enums write a positional tag rather than the discriminant, so
     // their discriminant values are irrelevant and are not hashed.

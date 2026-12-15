@@ -173,9 +173,8 @@ pub enum Loose {
     Wide(u32, char),
 }
 
-/// A structure containing types with padding, which cannot be serialized by
-/// the checked methods: its instances are obtained only by following a valid
-/// header with the input.
+/// A structure containing types with padding: its instances are obtained by
+/// following a valid header with the input.
 #[derive(Epserde, Debug, Clone, PartialEq)]
 pub struct Padding<L, P, Q, G> {
     pub loose: L,
@@ -360,11 +359,36 @@ pub fn check(bytes: &[u8]) -> Result<bool> {
 }
 
 /// Checks the deserialization of `bytes` as an instance of [`PaddedOwned`]
-/// with [`compare`].
+/// with [`compare`]; if it succeeds, checks that serializing the deserialized
+/// value, whose padding bytes come from `bytes`, yields data that does not
+/// depend on the padding bytes, and that deserializes to the same value.
 ///
 /// Returns whether the deserialization was successful.
 pub fn check_padded(bytes: &[u8]) -> Result<bool> {
-    Ok(compare::<PaddedOwned>(bytes)?.is_some())
+    let Some(value) = compare::<PaddedOwned>(bytes)? else {
+        return Ok(false);
+    };
+    let cursor = serialize(&value)?;
+    let eps = PaddedOwned::deserialize_eps_checked(cursor.as_bytes())?;
+    ensure!(
+        eps.loose == value.loose.as_slice()
+            && eps.padded == value.padded.as_slice()
+            && eps.packed == value.packed.as_slice()
+            && eps.aligned == value.aligned.as_slice()
+            && eps.single == value.single
+            && eps.inner == value.inner,
+        "the deserialization of the serialization of {value:?} returned {eps:?}"
+    );
+    // The same bytes must be obtained from the original data, whose padding is
+    // arbitrary, and from the new data, whose padding is zero
+    let original = <AlignedCursor>::from_slice(bytes);
+    let original = PaddedOwned::deserialize_eps_checked(original.as_bytes())?;
+    ensure!(
+        serialize(&original)?.as_bytes() == cursor.as_bytes()
+            && serialize(&eps)?.as_bytes() == cursor.as_bytes(),
+        "the serializations of {value:?} and of its ε-copy deserializations differ"
+    );
+    Ok(true)
 }
 
 /// Deserializes `bytes` by full-copy and ε-copy checked deserialization, and

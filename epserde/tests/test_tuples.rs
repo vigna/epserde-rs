@@ -52,9 +52,9 @@ test_tuple!(
     (1_i32, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)
 );
 
-/// IS_ZERO_COPY must be forwarded from the element type, not hardcoded: a
-/// hand-written element whose constant is false must propagate to the tuple,
-/// so that the check_zero_copy runtime net still trips.
+/// IS_ZERO_COPY must be forwarded from the element type, not hardcoded: if the
+/// constant is false for an element type with a hand-written implementation,
+/// serialization of the tuple must panic, too.
 #[test]
 fn test_tuple_is_zero_copy_forwarded() {
     use core::hash::Hash;

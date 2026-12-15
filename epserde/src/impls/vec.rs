@@ -58,7 +58,8 @@ impl<T: DeepCopy> SerHelper<Deep> for Vec<T> {
     }
 }
 
-// This delegates to a private helper trait which we can specialize on in stable rust
+// This delegates to a private helper trait which we can specialize on in stable
+// Rust
 impl<T: CopyType + DeserInner> DeserInner for Vec<T>
 where
     Vec<T>: DeserHelper<<T as CopyType>::Copy, FullType = Vec<T>>,

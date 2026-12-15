@@ -5,8 +5,8 @@
  */
 
 // Option<T>'s DeserType<'a> is Option<T::DeserType<'a>> (structural
-// substitution). Under the default classification rule, T is a variable
-// position inside Option<T>, so the derive automatically substitutes it.
+// substitution). As T is a replaceable parameter in Option<T>, the derive
+// automatically substitutes it.
 
 use epserde::prelude::*;
 

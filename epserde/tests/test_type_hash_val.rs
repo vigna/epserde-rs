@@ -261,13 +261,15 @@ fn test_zero_copy_enum_align_hash_advances_offset() {
 }
 
 #[test]
-/// The struct counterpart of [`test_zero_copy_enum_align_hash_advances_offset`]:
-/// a zero-copy struct's `align_hash` must advance `offset_of` by the whole size
-/// of the struct. The field walk stops at the end of the last field, so without
-/// a final advance the trailing padding is not accounted for and a following
-/// field in a parent zero-copy type would hash its padding at a stale offset.
+/// The struct counterpart of
+/// [`test_zero_copy_enum_align_hash_advances_offset`]: a zero-copy struct's
+/// `align_hash` must advance `offset_of` by the whole size of the struct. The
+/// field walk stops at the end of the last field, so without a final advance
+/// the trailing padding is not accounted for and a following field in a parent
+/// zero-copy type would hash its padding at a stale offset.
 fn test_zero_copy_struct_align_hash_advances_offset() {
-    // `b` leaves 7 bytes of trailing padding (size is 16, last field ends at 9).
+    // `b` leaves 7 bytes of trailing padding (size is 16, last field ends at
+    // 9).
     #[allow(dead_code)]
     #[derive(epserde::Epserde, Clone, Copy)]
     #[repr(C)]

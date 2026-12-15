@@ -57,8 +57,9 @@ pub trait WriteWithNames: WriteWithPos + Sized {
     /// Writes a value with an associated name.
     ///
     /// The default implementation simply delegates to [`SerInner::_ser_inner`].
-    /// Other implementations might use the name information (e.g., [`SchemaWriter`]),
-    /// but they must in the end delegate to [`SerInner::_ser_inner`].
+    /// Other implementations might use the name information (e.g.,
+    /// [`SchemaWriter`]), but they must in the end delegate to
+    /// [`SerInner::_ser_inner`].
     ///
     /// # Safety
     ///
@@ -69,13 +70,47 @@ pub trait WriteWithNames: WriteWithPos + Sized {
         unsafe { value._ser_inner(self) }
     }
 
-    /// Write the memory representation of a (slice of a) zero-copy type.
+    /// Writes the memory representation of a (slice of a) zero-copy type.
     ///
-    /// The default implementation simply delegates to [`WriteNoStd::write_all`].
-    /// Other implementations might use the type information in `V` (e.g., [`SchemaWriter`]),
-    /// but they must in the end delegate to [`WriteNoStd::write_all`].
+    /// This method is used by [`write_values`], which takes care of padding
+    /// bytes: hand-written serialization code should call [`write_values`], as
+    /// a slice of bytes cannot contain padding bytes, which are uninitialized.
+    ///
+    /// The default implementation simply delegates to
+    /// [`WriteNoStd::write_all`]. Other implementations might use the type
+    /// information in `V` (e.g., [`SchemaWriter`]), but they must in the end
+    /// delegate to [`WriteNoStd::write_all`].
+    ///
+    /// [`write_values`]: WriteWithNames::write_values
     fn write_bytes<V: ZeroCopy>(&mut self, value: &[u8]) -> Result<()> {
         self.write_all(value)
+    }
+
+    /// Writes the memory representation of a slice of values of a zero-copy
+    /// type, replacing padding bytes with zeros.
+    ///
+    /// The default implementation calls [`write_bytes`] once, if the type has no
+    /// padding (see [`CopyType::NO_PADDING`]); otherwise, it copies the values
+    /// to a buffer, and calls [`write_bytes`] on consecutive pieces of their
+    /// memory representation, which might end inside a value.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the type is declared as zero-copy, but it is not (see
+    /// [`check_zero_copy`]).
+    ///
+    /// [`write_bytes`]: WriteWithNames::write_bytes
+    /// [`CopyType::NO_PADDING`]: crate::traits::CopyType::NO_PADDING
+    /// [`check_zero_copy`]: helpers::check_zero_copy
+    fn write_values<V: ZeroCopy>(&mut self, values: &[V]) -> Result<()> {
+        helpers::check_zero_copy::<V>();
+        if V::NO_PADDING {
+            self.write_bytes::<V>(helpers::bytes_of(values))
+        } else {
+            helpers::write_clearing_padding(values, self.pos(), |bytes| {
+                self.write_bytes::<V>(bytes)
+            })
+        }
     }
 }
 
@@ -123,7 +158,7 @@ impl Schema {
         let mut result = "field,offset,align,size,ty,bytes\n".to_string();
         for i in 0..self.0.len().saturating_sub(1) {
             let row = &self.0[i];
-            // if it's a composed type, don't print the bytes
+            // The bytes of a composed type are not printed
             if row.offset == self.0[i + 1].offset {
                 result.push_str(&format!(
                     "{},{},{},{},{},\n",
@@ -149,7 +184,8 @@ impl Schema {
             }
         }
 
-        // the last field can't be a composed type by definition
+        // The last row cannot be that of a composed type, as it would be
+        // followed by those of its components
         if let Some(row) = self.0.last() {
             result.push_str(&format!(
                 "{},{},{},{},{},{}\n",
@@ -217,7 +253,24 @@ impl<'a, W: WriteWithPos> SchemaWriter<'a, W> {
             path: Vec::new(),
         }
     }
+
+    /// Adds to the schema a row for the memory representation, of the given
+    /// size in bytes, of a (slice of a) zero-copy type.
+    fn push_zero<V: ZeroCopy>(&mut self, size: usize) {
+        self.path.push("zero".to_string());
+        // Note that we are writing the schema row of the field before
+        // having written its content.
+        self.schema.0.push(SchemaRow {
+            field: self.path.join("."),
+            ty: core::any::type_name::<V>().to_string(),
+            offset: self.pos(),
+            size,
+            align: V::pad_to(),
+        });
+        self.path.pop();
+    }
 }
+
 impl<W: WriteNoStd> WriteNoStd for SchemaWriter<'_, W> {
     fn write_all(&mut self, buf: &[u8]) -> ser::Result<()> {
         self.writer.write_all(buf)
@@ -260,7 +313,7 @@ impl<W: WriteWithPos> WriteWithNames for SchemaWriter<'_, W> {
     }
 
     unsafe fn write<V: SerInner>(&mut self, field_name: &str, value: &V) -> Result<()> {
-        // prepare a row with the field name and the type
+        // Prepare a row with the field name and the type
         self.path.push(field_name.into());
         let pos = self.pos();
 
@@ -285,18 +338,18 @@ impl<W: WriteWithPos> WriteWithNames for SchemaWriter<'_, W> {
     }
 
     fn write_bytes<V: ZeroCopy>(&mut self, value: &[u8]) -> Result<()> {
-        self.path.push("zero".to_string());
-        // Note that we are writing the schema row of the field before
-        // having written its content.
-        self.schema.0.push(SchemaRow {
-            field: self.path.join("."),
-            ty: core::any::type_name::<V>().to_string(),
-            offset: self.pos(),
-            size: value.len(),
-            align: V::pad_to(),
-        });
-        self.path.pop();
-
+        self.push_zero::<V>(value.len());
         self.write_all(value)
+    }
+
+    fn write_values<V: ZeroCopy>(&mut self, values: &[V]) -> Result<()> {
+        helpers::check_zero_copy::<V>();
+        // A single row, also if the values are written in pieces
+        self.push_zero::<V>(core::mem::size_of_val(values));
+        if V::NO_PADDING {
+            self.write_all(helpers::bytes_of(values))
+        } else {
+            helpers::write_clearing_padding(values, self.pos(), |bytes| self.write_all(bytes))
+        }
     }
 }

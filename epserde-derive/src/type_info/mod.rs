@@ -112,9 +112,9 @@ pub(crate) fn gen_type_hash_body(
 
 /// Generates the where clauses for `TypeHash`, `AlignHash`, and `PadTo`.
 ///
-/// The where clauses bound with the trait being implemented; the bound is
-/// applied to the field types for zero-copy types, and to the associated
-/// serialization types of field types for deep-copy types,
+/// The where clauses impose the trait being implemented as a bound on the types
+/// of the fields, for zero-copy types, or on their associated serialization
+/// types, for deep-copy types.
 pub(crate) fn gen_type_info_where_clauses(
     base_clause: &WhereClause,
     is_zero_copy: bool,
@@ -126,7 +126,7 @@ pub(crate) fn gen_type_info_where_clauses(
         let mut where_clause = base_clause.clone();
         for &field_type in field_types {
             if is_zero_copy {
-                // In zero-copy types bounds are propagated on the type
+                // In zero-copy types bounds are propagated on the types
                 // themselves, as the serialization types are always Self
                 where_clause
                     .predicates

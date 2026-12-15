@@ -20,6 +20,7 @@ use super::checks::{
     gen_fixed_point_check, gen_full_copy_consistency_check, gen_seq_deep_check, gen_zero_copy_exprs,
 };
 use super::classify::{FieldClassification, push_conflict_idents};
+use super::padding::gen_padding_items;
 use super::valid_bits::gen_valid_bits_items;
 
 /// The parts of the derived `SerInner` and `DeserInner` implementations that
@@ -65,8 +66,8 @@ pub(crate) fn gen_epserde_parts(
     field_types: &[&syn::Type],
     full_deser_fields: &[bool],
 ) -> EpserdeParts {
-    // SerType substitutes every replaceable parameter
-    // uniformly): the union of the ε-copy and full-copy parameters.
+    // SerType substitutes every replaceable parameter: the union of the ε-copy
+    // and full-copy parameters.
     let params: HashSet<&syn::Ident> = cls.eps_params.union(&cls.full_params).copied().collect();
     let generics_for_deser_type = gen_generics_for_deser_type(ctx, &cls.eps_params);
     let generics_for_ser_type = gen_generics_for_ser_type(ctx, &params);
@@ -111,13 +112,9 @@ pub(crate) fn gen_epserde_parts(
         .predicates
         .extend(ctx.deser_bounds.iter().cloned());
 
-    // Emit T: SerInner for every SerType-substituted parameter, and
-    // T: DeserInner for every parameter occurring in an ε-copy field.
-    // The field-type bound was skipped above for ε-copy fields;
-    // these per-parameter bounds let Rust resolve kind-uniform wrapper
-    // impls (Box, Rc, Arc, Option, Range, tuples). For wrappers whose
-    // resolution depends on T's kind (Vec, Box<[…]>, [T; N]),
-    // the user must additionally bound T: ZeroCopy or T: DeepCopy.
+    // Emit T: SerInner for every parameter substituted in SerType, and T:
+    // DeserInner for every parameter occurring in an ε-copy field, whose
+    // field-type bound has been skipped (see gen_ser_deser_where_clauses).
     if !ctx.is_zero_copy {
         for ident in &params {
             ser_where_clause.predicates.push(syn::parse_quote!(
@@ -130,9 +127,8 @@ pub(crate) fn gen_epserde_parts(
             ));
         }
 
-        // In zero-copy types we do not need to add bounds to
-        // the associated SerType/DeserType, as generics are not
-        // replaced with their SerType/DeserType.
+        // In zero-copy types, instead, parameters are not substituted with
+        // their SerType/DeserType, so the latter do not need bounds.
         bound_ser_deser_types(
             ctx.derive_input,
             &params,
@@ -193,6 +189,7 @@ pub(crate) fn gen_zero_copy_impl(
         }
     }
     let valid_bits_items = gen_valid_bits_items(ctx);
+    let padding_items = gen_padding_items(ctx);
 
     quote! {
         #[automatically_derived]
@@ -200,12 +197,14 @@ pub(crate) fn gen_zero_copy_impl(
             type Copy = ::epserde::traits::Zero;
 
             #valid_bits_items
+
+            #padding_items
         }
 
         #[automatically_derived]
         impl #generics_for_impl ::epserde::ser::SerInner for #name #generics_for_type #ser_where_clause {
             type SerType = Self;
-            // Whether the type could be zero-copy
+            // Whether the type is repr(C) and all its fields are zero-copy
             const IS_ZERO_COPY: bool = #is_zero_copy_expr;
 
             unsafe fn _ser_inner(&self, backend: &mut impl ::epserde::ser::WriteWithNames) -> ::epserde::ser::Result<()> {

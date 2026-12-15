@@ -198,8 +198,8 @@ fn test_deser_phantom_deep_copy() -> anyhow::Result<()> {
     // The data field should be transformed from Vec<i32> to &[i32]
     assert_eq!(eps.data, obj.data.as_slice());
 
-    // The phantom field should be PhantomData<&[i32]> (the DeserType of Vec<i32>)
-    // We can't directly compare PhantomData types, but we can verify the deserialization worked
+    // The type of the phantom field should be PhantomDeserData<&[i32]>, as
+    // &[i32] is the DeserType of Vec<i32>
     let _phantom_check: PhantomDeserData<&[i32]> = eps.phantom;
     Ok(())
 }
@@ -212,8 +212,8 @@ struct DataZeroWithPhantomDeserData<T: ZeroCopy> {
     phantom: PhantomDeserData<T>,
 }
 
-/// Test that PhantomDeserData works correctly with generic types that are
-/// transformed during deserialization in a zero-copy type.
+/// Test that PhantomDeserData works correctly in a zero-copy type, which is not
+/// transformed during deserialization.
 #[test]
 fn test_deser_phantom_zero_copy() -> anyhow::Result<()> {
     let obj = DataZeroWithPhantomDeserData {
@@ -238,11 +238,10 @@ fn test_deser_phantom_zero_copy() -> anyhow::Result<()> {
         <DataZeroWithPhantomDeserData<[i32; 4]>>::deserialize_eps_unchecked(cursor.as_bytes())?
     };
 
-    // The data field should be transformed from Vec<i32> to &[i32]
+    // The type of the data field should still be [i32; 4]
     assert_eq!(eps.data, obj.data.as_slice());
 
-    // The phantom field should be PhantomDeserData<&[i32]> (the DeserType of Vec<i32>)
-    // We can't directly compare PhantomData types, but we can verify the deserialization worked
+    // The type of the phantom field should still be PhantomDeserData<[i32; 4]>
     let _phantom_check: PhantomDeserData<[i32; 4]> = eps.phantom;
     Ok(())
 }
@@ -313,10 +312,9 @@ fn test_phantom_data_substitution() -> anyhow::Result<()> {
     Ok(())
 }
 
-// PhantomDeserData<T> is not a barrier in the classifier (only
-// PhantomData is), so an occurrence of T inside PhantomDeserData<T>
-// is a variable position and T becomes ε-copy by default, even
-// when no other field of the struct mentions T.
+// PhantomDeserData<T> is not a barrier in the classifier (only PhantomData is),
+// so in PhantomDeserData<T> the parameter T is replaceable, and it is ε-copy by
+// default, even when no other field of the struct mentions T.
 #[derive(Epserde, Debug, PartialEq, Eq, Clone, Default)]
 #[epserde(deep_copy)]
 struct OnlyPhantomDeserData<T> {

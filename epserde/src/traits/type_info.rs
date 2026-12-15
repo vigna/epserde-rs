@@ -75,11 +75,11 @@ impl core::hash::Hasher for CryptoHasher {
 ///
 /// Additionally, it is recommended that commonly used types implement this
 /// trait, even if their serialization type is different, because it makes it
-/// possible to use correctly [`PhantomData`], which implements its type hash using
-/// its argument type hash, and not the type hash of the serialization type of
-/// its argument, so the type hash of `PhantomData<Vec<usize>>` is different
-/// from that of `PhantomData<Box<[usize]>>` even if the type hash of the
-/// serialization type of `Vec<usize>` and `Box<[usize]>` is the same.
+/// possible to use correctly [`PhantomData`], which implements its type hash
+/// using its argument type hash, and not the type hash of the serialization
+/// type of its argument, so the type hash of `PhantomData<Vec<usize>>` is
+/// different from that of `PhantomData<Box<[usize]>>` even if the type hash of
+/// the serialization type of `Vec<usize>` and `Box<[usize]>` is the same.
 ///
 /// [`type_hash`]: TypeHash::type_hash
 /// [`SerType<T>`]: crate::ser::SerInner::SerType

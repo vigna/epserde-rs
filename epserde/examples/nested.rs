@@ -27,8 +27,8 @@ struct StructParam<A, B> {
 #[derive(Epserde, Debug, PartialEq, Eq, Default, Clone)]
 struct Data<A> {
     a: A,
-    /// This is a field whose type is not a parameter,
-    /// so it will not be ε-copied, but rather fully copied.
+    /// The type of this field does not contain type parameters, so the field
+    /// will be fully copied.
     b: Vec<i32>,
 }
 

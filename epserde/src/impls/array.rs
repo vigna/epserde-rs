@@ -24,6 +24,18 @@ unsafe impl<T: CopyType, const N: usize> CopyType for [T; N] {
     fn is_valid_bits(bytes: &[u8]) -> bool {
         T::is_valid_bits(bytes)
     }
+
+    const NO_PADDING: bool = N == 0 || T::NO_PADDING;
+    const __PADDING_KINDS: usize = ser::helpers::padding_kinds_of_elements::<T>();
+
+    #[inline]
+    fn clear_padding(&self, bytes: &mut [MaybeUninit<u8>]) {
+        ser::helpers::clear_elements(self, bytes);
+    }
+
+    fn __clear_padding_of_kind(_kind: usize, bytes: &mut [MaybeUninit<u8>]) {
+        ser::helpers::clear_elements_of_single_kind::<T>(bytes);
+    }
 }
 
 impl<T: TypeHash, const N: usize> TypeHash for [T; N] {

@@ -81,11 +81,11 @@ pub trait ReadWithPos: ReadNoStd + Sized {
 
     /// Returns whether the backend is in checked mode.
     ///
-    /// In checked mode, deserialization validates values whose type has a
-    /// validity invariant (e.g., [`bool`], [`char`], or [`str`]), also when
-    /// they are zero-copy data (see [`CopyType::is_valid_bits`]), and never
-    /// passes uninitialized memory to [`ReadNoStd::read_exact`]. The checked
-    /// methods of [`Deserialize`] use backends in checked mode.
+    /// In checked mode, deserialization validates strings and values whose type
+    /// has invalid bit patterns (e.g., [`bool`] or [`char`]), also when they
+    /// are zero-copy data (see [`CopyType::is_valid_bits`]), and never passes
+    /// uninitialized memory to [`ReadNoStd::read_exact`]. The checked methods of
+    /// [`Deserialize`] use backends in checked mode.
     ///
     /// The default implementation returns false: a backend wrapping another
     /// backend must forward this method, so that the code it is passed to

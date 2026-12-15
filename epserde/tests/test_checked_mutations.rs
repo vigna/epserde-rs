@@ -27,9 +27,9 @@ impl Rng {
     }
 }
 
-// The type hash and the type name in the header depend on the path of the types,
-// so the inputs of the corpus, which are mutations of the serialized data,
-// have the same meaning only if the path is that in the fuzz target
+// The type hash and the type name in the header depend on the path of the
+// types, so the inputs of the corpus, which are mutations of the serialized
+// data, have the same meaning only if the path is that in the fuzz target
 #[test]
 fn test_fuzz_path() {
     assert_eq!(module_path!(), "checked");
@@ -37,8 +37,8 @@ fn test_fuzz_path() {
 
 #[test]
 fn test_checked_mutations() -> Result<()> {
-    // The sample (that is, the sample with no edits) deserializes
-    // successfully, and it starts with the header
+    // The sample, that is, the input without edits, deserializes successfully,
+    // and it starts with the header
     assert!(fuzz::check_input(&[0])?);
     assert!(fuzz::sample_bytes().starts_with(fuzz::header()));
 

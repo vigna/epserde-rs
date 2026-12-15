@@ -75,7 +75,7 @@ macro_rules! impl_prim_ser_des {
             check_covariance!();
             #[inline(always)]
             fn eps_align_of() -> usize {
-                // The value is copied
+                // The value is copied, so no alignment is necessary
                 1
             }
 
@@ -128,7 +128,7 @@ macro_rules! impl_nonzero_ser_des {
             check_covariance!();
             #[inline(always)]
             fn eps_align_of() -> usize {
-                // The value is copied
+                // The value is copied, so no alignment is necessary
                 1
             }
 
@@ -253,7 +253,7 @@ impl DeserInner for bool {
     check_covariance!();
     #[inline(always)]
     fn eps_align_of() -> usize {
-        // The value is copied
+        // The value is copied, so no alignment is necessary
         1
     }
 
@@ -306,7 +306,7 @@ impl DeserInner for char {
     check_covariance!();
     #[inline(always)]
     fn eps_align_of() -> usize {
-        // The value is copied
+        // The value is copied, so no alignment is necessary
         1
     }
 
@@ -351,7 +351,7 @@ impl DeserInner for () {
     check_covariance!();
     #[inline(always)]
     fn eps_align_of() -> usize {
-        // Nothing is serialized
+        // Nothing is serialized, so no alignment is necessary
         1
     }
 
@@ -359,7 +359,8 @@ impl DeserInner for () {
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(())
     }
-    // Zero-copy zero-sized types from the standard library are ε-copy deserialized by value
+    // Zero-copy zero-sized types from the standard library are ε-copy
+    // deserialized by value
     type DeserType<'a> = Self;
     #[inline(always)]
     unsafe fn _deser_eps_inner<'a>(
@@ -411,7 +412,7 @@ impl<T: ?Sized> DeserInner for PhantomData<T> {
     check_covariance!();
     #[inline(always)]
     fn eps_align_of() -> usize {
-        // Nothing is serialized
+        // Nothing is serialized, so no alignment is necessary
         1
     }
 
@@ -419,7 +420,8 @@ impl<T: ?Sized> DeserInner for PhantomData<T> {
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(PhantomData)
     }
-    // Zero-copy zero-sized types from the standard library are ε-copy deserialized by value
+    // Zero-copy zero-sized types from the standard library are ε-copy
+    // deserialized by value
     type DeserType<'a> = Self;
     #[inline(always)]
     unsafe fn _deser_eps_inner<'a>(
@@ -462,7 +464,8 @@ macro_rules! impl_fn_type_hash_muncher {
 
 impl_fn_type_hash_muncher!(A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11);
 
-// Options are deep-copy types serialized as a one-byte tag (0 for None, 1 for Some) followed, in case, by the value.
+// Options are deep-copy types serialized as a one-byte tag (0 for None, 1 for
+// Some) followed, for Some, by the value.
 
 unsafe impl<T> CopyType for Option<T> {
     type Copy = Deep;

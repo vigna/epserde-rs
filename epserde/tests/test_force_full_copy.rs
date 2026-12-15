@@ -6,10 +6,10 @@
 
 //! Tests for the `#[epserde(force_full_copy)]` field marker.
 //!
-//! The marker pins a field to full-copy deserialization and keeps its
-//! type verbatim in the deserialization type. Unmarked fields are
-//! ε-copy deserialized and their type parameters at variable positions are
-//! substituted by the corresponding `DeserType<'_>`.
+//! The marker pins a field to full-copy deserialization and keeps its type
+//! verbatim in the deserialization type. Unmarked fields are ε-copy
+//! deserialized and their replaceable type parameters are substituted by the
+//! corresponding `DeserType<'_>`.
 
 use epserde::prelude::*;
 
@@ -18,9 +18,8 @@ use epserde::prelude::*;
 struct A<T>(T);
 
 // A user-defined wrapper whose only occurrence of T is inside force_full_copy.
-// T does not appear at any variable position outside the marked field,
-// so T is not in the ε-copy set, and inner keeps its verbatim
-// slot in DeserType<'_>.
+// T is not a replaceable parameter of an unmarked field, so T is not in the
+// ε-copy set, and inner keeps its verbatim slot in DeserType<'_>.
 #[derive(Epserde, Debug, PartialEq, Eq, Clone)]
 struct PinnedWrapper<T> {
     #[epserde(force_full_copy)]
@@ -47,10 +46,10 @@ fn test_force_full_copy_pins_wrapper() -> anyhow::Result<()> {
     Ok(())
 }
 
-// force_full_copy on a Vec<T> field at T zero-copy: Vec is not delta-stable at the
-// zero-copy kind, so without force_full_copy the derive would emit code that fails
-// to type-check (Vec<T> ε-copy deserialises to &[T], not to
-// Vec<T::DeserType<'_>>). The marker pins the field full-copy.
+// force_full_copy on a Vec<T> field with T zero-copy: in this case Vec is not
+// ε-copy stable, so without force_full_copy the derive would emit code that
+// fails to type-check (Vec<T> ε-copy deserializes to &[T], not to
+// Vec<T::DeserType<'_>>). The marker pins the field to full-copy.
 #[derive(Epserde, Debug, PartialEq, Eq, Clone)]
 struct InternalZeroCopy<T: ZeroCopy> {
     #[epserde(force_full_copy)]
@@ -109,9 +108,9 @@ fn test_force_full_copy_enum() -> anyhow::Result<()> {
     Ok(())
 }
 
-// Default behaviour with no marker: T as a variable position inside
-// A<T> is automatically replaced in DeserType<'_>, the field is
-// ε-dispatched, and the inner Vec<u32> becomes &[u32].
+// Default behavior with no marker: the replaceable parameter T of A<T> is
+// automatically replaced in DeserType<'_>, the field is ε-copy deserialized,
+// and the inner Vec<u32> becomes &[u32].
 #[derive(Epserde, Debug, PartialEq, Eq, Clone)]
 struct DefaultWrapper<T> {
     inner: A<T>,
@@ -136,11 +135,11 @@ fn test_default_substitution_through_wrapper() -> anyhow::Result<()> {
     Ok(())
 }
 
-// Two parameters: one (P) ε-copy via a variable position in an
-// unmarked field, the other (Q) pinned through force_full_copy. DeserType<'_>
-// substitutes P but keeps Q verbatim; the marked field's slot is
-// A<Q>, not A<Q::DeserType<'_>>, and the test would not compile if
-// Q ended up in the ε-copy set.
+// Two parameters: one (P) is ε-copy, as it is a replaceable parameter of an
+// unmarked field, and the other one (Q) is pinned by force_full_copy.
+// DeserType<'_> substitutes P but keeps Q verbatim; the marked field's slot is
+// A<Q>, not A<Q::DeserType<'_>>, and the test would not compile if Q ended up
+// in the ε-copy set.
 #[derive(Epserde, Debug, PartialEq, Eq, Clone)]
 struct Split<P, Q> {
     a: P,
@@ -170,9 +169,9 @@ fn test_force_full_copy_mixed_eps_copy_and_pinned() -> anyhow::Result<()> {
     Ok(())
 }
 
-// Default behaviour with T appearing both directly and inside a
-// wrapper. Both occurrences are variable positions, both are
-// substituted, both slots end up as <T as DeserInner>::DeserType<'_>.
+// Default behavior with T appearing both directly and inside a wrapper. In both
+// fields T is a replaceable parameter, so both occurrences are substituted, and
+// both slots end up as <T as DeserInner>::DeserType<'_>.
 #[derive(Epserde, Debug, PartialEq, Eq, Clone)]
 struct Mixed<T> {
     direct: T,

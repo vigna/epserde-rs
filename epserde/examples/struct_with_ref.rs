@@ -113,7 +113,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _bytes_written = v.serialize_checked(&mut cursor)?;
 
     // Do an ε-copy deserialization, which returns the structure with the field
-    // borrowing the serialized bytes. Full-copy deserialization is not possible.
+    // borrowing the serialized bytes. Full-copy deserialization is not
+    // possible.
     let eps = <S>::deserialize_eps_checked(cursor.as_bytes())?;
     println!(
         "ε-copy deserialization: returns the associated deserialization type {}",

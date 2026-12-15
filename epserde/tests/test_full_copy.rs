@@ -9,10 +9,11 @@
 // verbatim, while SerType keeps normalizing it.
 //
 // The motivating example is a parameter that the derive's syntactic walk would
-// classify as ε-copy (it occurs at a variable position in an unmarked field),
-// but that the enclosing field type actually holds full-copy. Here Inner holds
-// T in a field-level force_full_copy slot, so Inner<T>::DeserType<'a> = Inner<T>;
-// without the attribute, Outer would wrongly substitute T and fail to type-check.
+// classify as ε-copy (it is a replaceable parameter of an unmarked field), but
+// that the enclosing field type actually holds full-copy. Here Inner holds T in
+// a field-level force_full_copy slot, so Inner<T>::DeserType<'a> = Inner<T>;
+// without the attribute, Outer would wrongly substitute T and fail to
+// type-check.
 
 use epserde::prelude::*;
 
@@ -42,7 +43,8 @@ fn test_full_copy_param_round_trip() -> anyhow::Result<()> {
     let full = unsafe { <Outer<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(original, full);
 
-    // DeserType<'a> keeps T verbatim, so the ε-copy form is also Outer<Vec<i32>>.
+    // DeserType<'a> keeps T verbatim, so the ε-copy form is also
+    // Outer<Vec<i32>>.
     let eps: Outer<Vec<i32>> =
         unsafe { <Outer<Vec<i32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(original, eps);

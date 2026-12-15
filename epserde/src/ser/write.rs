@@ -14,11 +14,10 @@ use alloc::vec::Vec;
 /// [`std::io::Write`]-like trait for serialization that does not
 /// depend on [`std`].
 ///
-/// In an [`std`] context, the user does not need to use directly
-/// this trait as we provide a blanket
-/// implementation that implements [`WriteNoStd`] for all types that implement
-/// [`std::io::Write`]. In particular, in such a context you can use [`std::io::Cursor`]
-/// for in-memory serialization.
+/// In an [`std`] context, the user does not need to use directly this trait as
+/// we provide a blanket implementation that implements [`WriteNoStd`] for all
+/// types that implement [`std::io::Write`]. In particular, in such a context
+/// you can use [`std::io::Cursor`] for in-memory serialization.
 ///
 /// [`std::io::Write`]: https://doc.rust-lang.org/std/io/trait.Write.html
 /// [`std`]: https://doc.rust-lang.org/std/

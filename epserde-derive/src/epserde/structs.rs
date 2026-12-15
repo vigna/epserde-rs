@@ -89,7 +89,7 @@ pub(crate) fn gen_epserde_struct_impl(
             #[automatically_derived]
             impl #generics_for_impl ::epserde::ser::SerInner for #name #generics_for_type #ser_where_clause {
                 type SerType = #name<#(#generics_for_ser_type,)*>;
-                // Whether the type could be zero-copy
+                // Whether the type is repr(C) and all its fields are zero-copy
                 const IS_ZERO_COPY: bool = #is_zero_copy_expr;
 
                 unsafe fn _ser_inner(&self, backend: &mut impl ::epserde::ser::WriteWithNames) -> ::epserde::ser::Result<()> {

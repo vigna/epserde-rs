@@ -27,7 +27,7 @@ fn gen_struct_align_hash_body(
             use ::core::hash::Hash;
             use ::epserde::traits::AlignHash;
 
-            // Hash in size, as padding is given by PadTo.
+            // Hash in size, as padding is given by PadTo,
             // and it is independent of the architecture.
             Hash::hash(&::core::mem::size_of::<Self>(), hasher);
 

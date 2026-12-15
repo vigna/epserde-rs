@@ -18,7 +18,7 @@
 //!
 //! [`checkable_constants!`]: crate::checkable_constants
 
-use super::{__chain_assertions, __chain_no_padding, Checkable};
+use super::{__chain_assertions, Checkable};
 use crate::impls::iter::SerIter;
 use crate::traits::{CopySelector, CopyType};
 use core::hash::BuildHasherDefault;
@@ -42,7 +42,7 @@ macro_rules! impl_checkable_leaf {
     ($(#[$attr:meta])* [$($g:tt)*] $ty:ty, $no_utf8_scan:literal) => {
         $(#[$attr])*
         unsafe impl<$($g)*> Checkable for $ty {
-            const NO_PADDING: () = ();
+            const NO_PADDING: bool = true;
             const NO_BIT_SCAN: bool = true;
             const NO_UTF8_SCAN: bool = $no_utf8_scan;
             const ASSERTIONS: () = ();
@@ -108,7 +108,7 @@ impl_checkable_leaf!(['a] &'a str, false);
 // elements to validate
 
 unsafe impl<T: Checkable, const N: usize> Checkable for [T; N] {
-    const NO_PADDING: () = __chain_no_padding::<T>();
+    const NO_PADDING: bool = N == 0 || T::NO_PADDING;
     const ASSERTIONS: () = __chain_assertions::<T>();
     const NO_BIT_SCAN: bool = N == 0 || T::NO_BIT_SCAN;
     const NO_UTF8_SCAN: bool = N == 0 || T::NO_UTF8_SCAN;
@@ -132,7 +132,7 @@ const fn seq_no_bit_scan<T: CopyType + Checkable>() -> bool {
 macro_rules! impl_checkable_seq {
     ($([$($g:tt)*] $ty:ty);* $(;)?) => {$(
         unsafe impl<T: CopyType + Checkable, $($g)*> Checkable for $ty {
-            const NO_PADDING: () = __chain_no_padding::<T>();
+            const NO_PADDING: bool = <T as Checkable>::NO_PADDING;
             const ASSERTIONS: () = __chain_assertions::<T>();
             const NO_BIT_SCAN: bool = seq_no_bit_scan::<T>();
             const NO_UTF8_SCAN: bool = T::NO_UTF8_SCAN;
@@ -157,11 +157,11 @@ impl_checkable_seq!(
 macro_rules! impl_checkable_tuples {
     ($($t:ident),*) => {
         unsafe impl<T: Checkable> Checkable for ($($t,)*) {
-            crate::__checkable_constants!([T] {
+            crate::__checkable_constants!([T] { true } {
                 crate::impls::tuple::assert_homogeneous_layout::<Self, T>(
                     [$(core::stringify!($t)),*].len()
                 );
-            } {});
+            });
         }
     };
 }

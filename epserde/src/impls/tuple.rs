@@ -76,6 +76,25 @@ macro_rules! impl_tuples {
                 const { assert_homogeneous_layout::<Self, T>([$(::core::stringify!($t)),*].len()) };
                 T::is_valid_bits(bytes)
             }
+
+            const NO_PADDING: bool = T::NO_PADDING;
+            const __PADDING_KINDS: usize = ser::helpers::padding_kinds_of_elements::<T>();
+
+            #[inline]
+            fn clear_padding(&self, bytes: &mut [core::mem::MaybeUninit<u8>]) {
+                const LEN: usize = [$(::core::stringify!($t)),*].len();
+                const { assert_homogeneous_layout::<Self, T>(LEN) };
+                // SAFETY: the elements of the tuple tile it, as asserted above
+                let elements = unsafe {
+                    core::slice::from_raw_parts(self as *const Self as *const T, LEN)
+                };
+                ser::helpers::clear_elements(elements, bytes);
+            }
+
+            fn __clear_padding_of_kind(_kind: usize, bytes: &mut [core::mem::MaybeUninit<u8>]) {
+                const { assert_homogeneous_layout::<Self, T>([$(::core::stringify!($t)),*].len()) };
+                ser::helpers::clear_elements_of_single_kind::<T>(bytes);
+            }
         }
 
         impl<T: AlignHash> AlignHash for ($($t,)*)
@@ -103,8 +122,9 @@ macro_rules! impl_tuples {
 
         impl<T: ZeroCopy> SerInner for ($($t,)*) {
             type SerType = Self;
-            // Forwarded, not hardcoded, so that a hand-written incoherent
-            // element impl still trips the check_zero_copy runtime net.
+            // Forwarded, not hardcoded: if the constant is false for an element
+            // type with a hand-written implementation, serialization of the
+            // tuple panics, too (see check_zero_copy).
             const IS_ZERO_COPY: bool = T::IS_ZERO_COPY;
 
             #[inline(always)]

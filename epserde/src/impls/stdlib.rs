@@ -68,7 +68,7 @@ impl<H> DeserInner for BuildHasherDefault<H> {
     check_covariance!();
     #[inline(always)]
     fn eps_align_of() -> usize {
-        // Nothing is serialized
+        // Nothing is serialized, so no alignment is necessary
         1
     }
 
@@ -76,7 +76,8 @@ impl<H> DeserInner for BuildHasherDefault<H> {
         Ok(BuildHasherDefault::default())
     }
 
-    // Zero-copy zero-sized types from the standard library are ε-copy deserialized by value
+    // Zero-copy zero-sized types from the standard library are ε-copy
+    // deserialized by value
     type DeserType<'a> = BuildHasherDefault<H>;
 
     unsafe fn _deser_eps_inner<'a>(
@@ -371,7 +372,8 @@ impl DeserInner for RangeFull {
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(RangeFull)
     }
-    // Zero-copy zero-sized types from the standard library are ε-copy deserialized by value
+    // Zero-copy zero-sized types from the standard library are ε-copy
+    // deserialized by value
     type DeserType<'a> = RangeFull;
     #[inline(always)]
     unsafe fn _deser_eps_inner<'a>(

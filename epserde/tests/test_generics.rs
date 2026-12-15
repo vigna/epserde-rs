@@ -40,7 +40,7 @@ fn test_inner_param_full() -> anyhow::Result<()> {
 #[derive(Epserde, Debug, PartialEq, Eq, Clone)]
 struct Data2<P: TypeHash, B> {
     a: B,
-    // this should be ignored, but contains P in the type name so it might
+    // This should be ignored, but contains P in the type name so it might
     // be erroneously matched
     _marker2: PhantomData<()>,
     _marker: std::marker::PhantomData<P>,
@@ -85,7 +85,7 @@ fn test_consts() -> anyhow::Result<()> {
     let _bytes_written = unsafe { data.serialize_unchecked(&mut cursor)? };
     cursor.set_position(0);
 
-    // with a different const the deserialization should fail
+    // With a different const the deserialization should fail
     let eps = unsafe { <Data3<12>>::deserialize_full_unchecked(&mut cursor) };
     assert!(eps.is_err());
 
@@ -98,7 +98,7 @@ fn test_consts() -> anyhow::Result<()> {
     let eps = unsafe { <Data3<11>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps, &data);
 
-    // with a different const the deserialization should fail
+    // With a different const the deserialization should fail
     let eps = unsafe { <Data3<12>>::deserialize_eps_unchecked(cursor.as_bytes()) };
     assert!(eps.is_err());
     Ok(())

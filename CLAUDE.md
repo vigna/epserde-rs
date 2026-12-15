@@ -141,22 +141,14 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   `offset_of!`, and zero-copy enums, via a local field-less mirror of the tag
   with the same repr and discriminants, discriminants mentioning `Self` evaluated in a local trait implementation, and
   the `repr(C)` layout of each variant's fields after the union-aligned tag).
-  `Checkable` has three constants. `NO_PADDING: ()` is evaluated only by the
-  checked serialization methods and `assert_no_padding!` (padding bytes accept
-  every value, so checked deserialization of padded types is sound and must
-  stay available: data serialized unsafely can be loaded safely; for zero-copy
-  enums, bytes after a variant shorter than the enum are padding). rustc
-  evaluates eagerly (even in `cargo check`) any constant of a concrete type
-  named in a compiled body, so derived impls chain the fields' `NO_PADDING`
-  through the hidden generic const fn `checked::__chain_no_padding::<F>()`,
-  which defers evaluation (hand-written impls are told to use
-  `checkable_constants!`, which expands to it; the derive emits the hidden
-  `epserde::__checkable_constants!([F, ...] { own layout check } { instance
-  asserts })`, which `checkable_constants!` also expands to, so the chaining
-  of all four constants is defined in one place): types
-  containing a padded zero-copy struct must compile when they are not used
-  with the checked serialization methods. `NO_BIT_SCAN: bool`
-  (false if a vector, boxed slice, or slice has a zero-copy element type with
+  `Checkable` has four constants, none of which affects safety (hand-written
+  impls define them with `checkable_constants!`; the derive emits the hidden
+  `epserde::__checkable_constants!([F, ...] { no padding in the layout } {
+  instance asserts })`, which `checkable_constants!` also expands to, so the
+  chaining of all four constants is defined in one place). `NO_PADDING: bool`
+  (false if a zero-copy type involved has padding, so that serialization copies
+  its values), `NO_BIT_SCAN: bool` (false if a vector, boxed slice, or slice has
+  a zero-copy element type with
   `ANY_BITS == false`; single values are fine, as they are validated in time
   bounded by their size) and `NO_UTF8_SCAN: bool` (false on strings) are plain
   conjunctions of the fields' constants, so they can be chained directly. The
@@ -169,10 +161,10 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   field type evaluating `<F as Checkable>::ASSERTIONS` (all
   four, so a non-Checkable field type is an E0277 at the field, and a concrete
   instantiation of a generic type violating its attributes is an error at the
-  field, under `cargo check`), plus `<F as Checkable>::NO_PADDING` or an
-  assertion of `<F as Checkable>::NO_..._SCAN` for the other three. For a zero-copy type
+  field, under `cargo check`), plus an assertion of `<F as Checkable>::NO_PADDING` or
+  `<F as Checkable>::NO_..._SCAN` for the other three. For a zero-copy type
   without type/const parameters, `no_padding` also emits a free constant with
-  the type's own layout check (the `NO_PADDING` check with `Self` replaced by
+  the type's own layout check (with `Self` replaced by
   the type name). On zero-copy types `no_bit_scan` asserts the fields'
   `ANY_BITS` (so sequences of the type are not scanned); it is rejected on
   zero-copy enums, and `no_utf8_scan` is rejected on zero-copy types.
@@ -182,19 +174,20 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   instantiation), mirroring the attributes. `checkable_constants!(T, ...)`,
   invoked inside a hand-written `unsafe impl Checkable`, defines the four
   constants by chaining those of the given types (optional trailing
-  `; no_bit_scan = e, no_utf8_scan = e` are ANDed in, for code validating in
-  linear time itself; the chaining functions are hidden, so the macro is the
+  `; no_padding = e, no_bit_scan = e, no_utf8_scan = e`, in any order, are ANDed
+  in, for zero-copy types with padding and for code validating in linear time
+  itself; the chaining functions are hidden, so the macro is the
   only documented way). Without the feature, all
   five macros exist as hidden fallbacks expanding to `compile_error!`, like
   the attributes (tested by the doctests of `CompileChecksWithoutChecked` in
   `lib.rs`). A fourth constant, `ASSERTIONS: ()`,
   is evaluated by every checked method (serialization and deserialization):
   std generic impls and derived impls chain it through
-  `checked::__chain_assertions::<F>()`, and for derived types with type/const
+  `checked::__chain_assertions::<F>()` (rustc evaluates eagerly, even in `cargo
+  check`, any constant of a concrete type named in a compiled body, and the
+  generic const fn defers the evaluation), and for derived types with type/const
   parameters it also asserts the attributes on the instantiation
-  (`__chain_no_padding::<Self>()`, whose layout check then names the attribute,
-  so checked serialization reports a padded instantiation once;
-  `assert!(Self::NO_BIT_SCAN)`, ...), so
+  (`assert!(Self::NO_PADDING)`, `assert!(Self::NO_BIT_SCAN)`, ...), so
   instantiations violating an attribute fail at `cargo build`, also when
   nested. Non-generic types skip these asserts, as the definition-time free
   constants already cover all their fields (and would duplicate errors). The
@@ -210,5 +203,5 @@ Every feature must compile in isolation with `--no-default-features`.
 
 - Zero-copy types must be `#[repr(C)]` and contain no references
 - Type hashes include alignment/padding info — mismatches cause deserialization errors
-- Serialization writes uninitialized padding bytes (unsafe); `Serialize::serialize_checked` evaluates `Checkable::NO_PADDING`, which fails at compile time on padding, so it is safe
+- Serialization (checked and unchecked) never reads padding bytes, as they are uninitialized, and creating a `&[u8]` containing them is already undefined behavior: zero-copy values are written with `WriteWithNames::write_values`, which writes directly their memory representation if `CopyType::NO_PADDING` is true, and otherwise copies them to a buffer of about 128 KiB as `MaybeUninit<u8>` and replaces padding with zeros (`write_clearing_padding` in `ser/helpers.rs`; `clear_padding` is implemented by the derive in `epserde-derive/src/epserde/padding.rs`). `CopyType::NO_PADDING` concerns the bytes of a zero-copy type, `Checkable::NO_PADDING` is recursive through deep-copy types; they coincide on zero-copy types, and must be qualified in code seeing both traits (E0034). Padding is cleared using masks of bytes (`PaddingMasks`), one for each *padding kind* (hidden items `CopyType::__PADDING_KINDS`, `__padding_kind`, and `__clear_padding_of_kind`, which clears the padding of a kind without a value; kinds are unknown, i.e., 0, for arrays of enums and enums containing enums, and then `clear_padding` is called on each value): structures have one kind, whose mask is repeated to about 4 KiB and applied by a single loop; enums have a kind for each variant, whose masks are applied value by value in steps of 16 bytes, or, for values smaller than 12 bytes, copied to a block of 1 KiB applied by a single loop. Pieces are 128 KiB blocks of the output, aligned to their size, as files in the page cache are written faster (smaller blocks are slower on files, larger ones in memory); if the buffer cannot be allocated, the block size is halved, down to the buffer on the stack (`tests/test_padding_alloc.rs`); masks, which are at most a few KiB, are assumed to fit. The speed of this code is fragile: the loops must read the source unconditionally (or they are not vectorized on aarch64) and must be in functions marked `inline(never)` (or some sizes, such as enums of 40 bytes, are eight times slower). Finding the kinds that occur while copying, instead of computing all masks in advance, was slower. Any change must be benchmarked on x86-64 (native and generic) and aarch64, with structures and enums of several sizes (4 to 1000 bytes), random and regular variants, and some variants missing; report times relative to those of types without padding. `tests/test_padding.rs` serializes values whose padding is 0xFF
 - A *replaceable parameter* is a type parameter occurring in bare form (as `T` itself, not inside `PhantomData` and not as a projection like `T::Assoc`) in a field's type. Every replaceable parameter of an unmarked field is ε-copy; the derive substitutes it with `<T as DeserInner>::DeserType<'_>` in the deserialization type. Marking a field with `#[epserde(force_full_copy)]` pins it to full-copy deserialization, keeps its type verbatim in the deserialization type, and excludes its replaceable parameters from the ε-copy set. Fields with no replaceable parameter default to full-copy as well, since they have nothing to substitute. The type-level `#[epserde(full_copy(T, ...))]` instead removes listed parameters from the *deserialization* substitution set only (`SerType` keeps substituting them, since σ-normalization is orthogonal to the ε/full witness): a field whose only replaceable parameters are forced is then full-copy deserialized. It is the declarative alternative to the `DeserFixedPoint` bound for resolving an ε-copy/full-copy mismatch, and is rejected on zero-copy types, const parameters, and unknown idents. Pinning is sound only when the field type actually holds the parameter full-copy (so its own `DeserType` keeps it verbatim); when a pinned parameter shares a field with an ε-copy parameter *and* the field type deserializes the pinned one ε-copy (e.g. `ControlFlow<F, E>`), the derive emits a `FullCopyConsistent` assertion that surfaces an actionable diagnostic instead of a raw slot mismatch. Because the broken case is syntactically indistinguishable from the legitimate one (`Inner<F>` holding `F` in a `force_full_copy` slot alongside an ε-copy `G` in the same field), the check is type-level: it stays silent when the field's real `DeserType` matches the emitted slot. The type-level `#[epserde(phantom(T, ...))]` makes the stronger claim that the listed parameters are phantom throughout the type: they are removed from the replaceable-parameter walk altogether, so *both* substitution sets leave them verbatim and no `SerInner`/`DeserInner` bounds are emitted for them, allowing instantiation with non-serializable types (e.g., `str`). It shares the `full_copy` rejections and is additionally mutually exclusive with `full_copy` on the same parameter. When transplanting a parameter's bounds onto its substituted forms, relaxed bounds (`?Sized`) are filtered out, as Rust permits them only on the item's own type parameters.

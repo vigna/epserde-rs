@@ -4,25 +4,37 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-//! Reproduction harness for the Yoke-class self-referential soundness issues
-//! adapted to MemCase:
+//! Tests, to be run under Miri, checking that MemCase is not affected by two
+//! soundness issues of self-referential types, which were first reported for
+//! the type Yoke of the yoke crate:
 //!
-//! - unicode-org/icu4x#2095 (noalias on the owning Box)
-//! - unicode-org/icu4x#3696 (strong protection on by-value pass + drop)
+//! - unicode-org/icu4x#2095: a Box is assumed to be the only way to access its
+//!   content, so moving a value containing a Box invalidates the references to
+//!   the content of the Box stored in the value itself;
 //!
-//! Run with, e.g.:
-//!   cargo +nightly miri test --test test_miri_selfref                       # Stacked Borrows
-//!   MIRIFLAGS="-Zmiri-tree-borrows" cargo +nightly miri test --test test_miri_selfref
+//! - unicode-org/icu4x#3696: the references contained in an argument passed by
+//!   value are assumed to be valid until the function returns, but if the
+//!   function drops the argument, the memory they refer to is deallocated
+//!   before.
 //!
-//! A backend-backed MemCase is required (the Memory/Box variant), built via
-//! read_mem exactly as epserde's own tests do. A Vec<i32> eps-deserializes to a
-//! &[i32] pointing into that Box, making the MemCase self-referential like a Yoke.
+//! To run the tests using Stacked Borrows:
+//!
+//! ```bash
+//! cargo +nightly miri test --test test_miri_selfref
+//! ```
+//!
+//! Set MIRIFLAGS="-Zmiri-tree-borrows" to use Tree Borrows.
+//!
+//! The tests need a MemCase with a memory backend, which is built by
+//! read_mem_unchecked: as a Vec<i32> is ε-copy deserialized to a &[i32]
+//! pointing into the memory owned by the backend, the MemCase is
+//! self-referential.
 
 use epserde::prelude::*;
 
-/// Build a backend-backed MemCase<Vec<i32>> (Memory/Box variant) from real
-/// serialized bytes, so the inner &[i32] points into the owned Box. The MemCase
-/// is *returned*, i.e. moved out of this frame.
+/// Returns a MemCase<Vec<i32>> with a memory backend, so the &[i32] it contains
+/// points into the memory owned by the backend. Note that the MemCase is moved
+/// out of this function.
 fn make() -> anyhow::Result<MemCase<Vec<i32>>> {
     let v: Vec<i32> = vec![1, 2, 3, 4];
     let mut buffer = Vec::new();
@@ -32,9 +44,9 @@ fn make() -> anyhow::Result<MemCase<Vec<i32>>> {
     Ok(mc)
 }
 
-/// #2095 facet: move the MemCase out of make(), then read through the interior
-/// reference. Under Stacked Borrows the move retags the owning Box, which can
-/// pop the borrow-stack entry for the aliasing &[i32].
+/// Issue #2095: the MemCase is moved out of make(), and then it is read through
+/// the reference it contains. Under Stacked Borrows, if the memory is owned by
+/// a Box, the move invalidates the reference.
 #[test]
 fn test_move_then_read() -> anyhow::Result<()> {
     let mc = make()?;
@@ -45,13 +57,13 @@ fn test_move_then_read() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// #3696 facet: pass the MemCase BY VALUE into a function, use the inner
-/// reference, then let the MemCase drop inside the callee (deallocating the
-/// Box). Same shape as the failing Yoke `example` in #3696.
+/// Issue #3696: the MemCase is passed by value to this function, which reads it
+/// through the reference it contains, and then drops it, deallocating the
+/// memory.
 fn consume_by_value(mc: MemCase<Vec<i32>>) -> i32 {
     let s: &[i32] = mc.uncase();
     s.iter().sum()
-    // mc (and its Box backend) is dropped here.
+    // mc, with its backend, is dropped here
 }
 
 #[test]
@@ -77,12 +89,12 @@ fn test_by_value_nested_frames() -> anyhow::Result<()> {
     Ok(())
 }
 
-// ---- Controls to isolate the cause ----
+// The following tests help in isolating the cause if one of the previous ones
+// fails.
 
-/// CONTROL A: the same Vec<i32> read via plain deserialize_eps into a local
-/// borrow (NOT wrapped in a MemCase). No self-reference inside an owning struct.
-/// If this is clean while the MemCase paths are not, the MemCase wrapper / the
-/// move is the cause, not the data or the (de)serialization itself.
+/// The same Vec<i32> is ε-copy deserialized without a MemCase, so there is no
+/// self-reference. If this test succeeds and the previous ones fail, the cause
+/// is the MemCase, or moving it, and not (de)serialization.
 #[test]
 fn test_control_eps_no_memcase() -> anyhow::Result<()> {
     let v: Vec<i32> = vec![1, 2, 3, 4];
@@ -96,8 +108,7 @@ fn test_control_eps_no_memcase() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// CONTROL B: build a backend-backed MemCase and read it strictly IN PLACE,
-/// never moving it after construction.
+/// The MemCase is read without moving it after its construction.
 #[test]
 fn test_control_memcase_in_place() -> anyhow::Result<()> {
     let v: Vec<i32> = vec![1, 2, 3, 4];

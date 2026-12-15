@@ -4,37 +4,40 @@
 
 ### New
 
-- The unsafe methods of `Serialize` and `Deserialize` have new names ending
-  with `_unchecked` (e.g., `deserialize_eps_unchecked`), symmetrically to the
-  safe methods ending with `_checked`; the names without suffix are deprecated.
+- Safe serialization and deserialization: new methods of `Serialize` and
+  `Deserialize`, whose names end with `_checked`, are available for types
+  implementing the unsafe trait `Checkable`, which all standard types and all
+  types deriving `Epserde` implement (provided that the types of their fields
+  do). Values of types with invalid bit patterns (`bool`, `char`, nonzero
+  integers, and enums) are validated, also when they are zero-copy data
+  referenced in place by ε-copy deserialization, and strings are validated as
+  UTF-8. Memory usage is proportional to the length of the input, also when the
+  input contains corrupted lengths. Memory mapping a file remains unsafe, but
+  its only safety requirement is that the file is not modified while it is
+  mapped. The methods require the new feature `checked`, which is enabled by
+  default.
 
-- A new `checked` feature provides safe serialization and deserialization
-  through new methods of `Serialize` and `Deserialize` whose names end with
-  `_checked`, available for types implementing the unsafe trait `Checkable`,
-  which all standard types and all types deriving `Epserde` implement (provided
-  that the types of their fields do). Values with a validity invariant (`bool`,
-  `char`, nonzero integers, and enum tags) are validated, also when they are
-  zero-copy data referenced in place by ε-copy deserialization, and strings are
-  validated as UTF-8. Memory usage is proportional to the length of the input,
-  also when the input contains corrupted lengths. To be serialized, zero-copy
-  types must have no padding, which is checked at compile time: types with
-  padding can be serialized only with the unchecked methods, but they can be
-  deserialized with the checked ones. The attributes `#[epserde(checkable)]`,
-  `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
-  `#[epserde(no_utf8_scan)]` (and the macros `assert_checkable!`,
-  `assert_no_padding!`, `assert_no_bit_scan!`, and `assert_no_utf8_scan!`)
-  assert at compile time that a type implements `Checkable`, that it has no
-  padding, or that checked deserialization performs no validation in linear time
-  of the elements of sequences of zero-copy values, or of strings, respectively;
-  the attributes are checked at the definition of the type and on the
-  instantiations of generic types used with the checked methods. Hand-written
-  implementations of `Checkable` define its constants with the macro
-  `checkable_constants!`, given the types they rely upon. Memory mapping a file
-  remains unsafe, but its only safety requirement is that the file is not
-  modified. The feature is enabled by default, and the examples (in the README
-  and in the examples directory, which now require the features `derive` and
-  `checked`) use the checked methods, except for those illustrating the
-  unchecked ones.
+- The unsafe methods of `Serialize` and `Deserialize` have new names ending with
+  `_unchecked` (e.g., `deserialize_eps_unchecked`); the names without suffix are
+  deprecated. To fix the deprecation warnings, add `_unchecked` to the names to
+  keep the current behavior, or `_checked` to use the safe methods.
+
+- New attributes assert properties of a type at compile time:
+  `#[epserde(checkable)]` asserts that the type implements `Checkable`;
+  `#[epserde(no_padding)]` that it has no padding, so its values are serialized
+  without copying them; `#[epserde(no_bit_scan)]` and `#[epserde(no_utf8_scan)]`
+  that checked deserialization does not validate in linear time sequences of
+  zero-copy values, or strings, respectively. The macros `assert_checkable!`,
+  `assert_no_padding!`, `assert_no_bit_scan!`, and `assert_no_utf8_scan!` make
+  the same assertions on given types.
+
+- Types with hand-written (de)serialization code can implement `Checkable`,
+  defining its constants with the macro `checkable_constants!`, given the types
+  they rely upon.
+
+- The examples (in the README and in the examples directory, which now require
+  the features `derive` and `checked`) use the checked methods, except for those
+  illustrating the unchecked ones.
 
 - `DeserInner` has a new method `eps_align_of`, which returns a sufficient
   alignment for the ε-copy deserialization of a type. The default
@@ -53,6 +56,12 @@
   integers have no branches, so the compiler can vectorize them, depending on
   the type, on the target, and on the optimization level.
 
+- `CopyType` has a new constant `NO_PADDING` and a new method `clear_padding`,
+  and `WriteWithNames` has a new method `write_values`, all with default
+  implementations, which serialization uses to replace padding bytes with zeros
+  (see below). Manual implementations of `CopyType` for zero-copy types with
+  padding should define `NO_PADDING` and `clear_padding`.
+
 - `ReadWithPos` has a new provided method `is_checked`, and `deser::Error` has
   new variants `InvalidValue` and `InvalidUtf8`, reported by checked
   deserialization, and `FullCopyUnsupported`, which hand-written code can return
@@ -67,6 +76,12 @@
   it, as the generated code might need items of `epserde` introduced by the same
   version. If you update `epserde-derive` to 0.13.3, update `epserde`, too.
 
+- The padding bytes of zero-copy types are now written as zeros, so serializing
+  the same value always yields the same bytes. The format is unchanged, but the
+  serialization of zero-copy types with padding can be up to twice as slow, as
+  their values are copied; types without padding are not affected. The attribute
+  `#[epserde(no_padding)]` asserts that a type has no padding.
+
 ### Improved
 
 - The traits `CopyType`, `SerInner`, and `DeserInner`, and the helper traits
@@ -74,6 +89,10 @@
   by ε-serde, also as the element type of a sequence, yields readable errors.
 
 ### Fixed
+
+- Serializing zero-copy types with padding no longer reads the padding bytes,
+  which are uninitialized: this was undefined behavior, and the previous content
+  of the memory holding the values could be written to the serialized data.
 
 - Deriving `Epserde` on an enum without variants no longer fails to compile.
 

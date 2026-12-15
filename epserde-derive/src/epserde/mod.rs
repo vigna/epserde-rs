@@ -15,6 +15,7 @@ pub(crate) mod checks;
 pub(crate) mod classify;
 pub(crate) mod enums;
 pub(crate) mod helpers;
+pub(crate) mod padding;
 pub(crate) mod structs;
 pub(crate) mod valid_bits;
 
@@ -131,7 +132,7 @@ fn resolve_param_list<'a, 'b>(
 ///
 /// [`Epserde`]: derive@crate::Epserde
 pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
-    // This part is in common with type_info_derive
+    // This part is in common with type_info::derive
     let mut derive_input = parse_macro_input!(input as DeriveInput);
 
     if let Some(where_clause) = &derive_input.generics.where_clause {

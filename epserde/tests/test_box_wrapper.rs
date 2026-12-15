@@ -4,9 +4,9 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-// Box<T>'s DeserType<'a> is Box<T::DeserType<'a>> (structural substitution).
-// Under the default classification rule, T is a variable position inside
-// Box<T>, so the derive automatically substitutes it.
+// Box<T>'s DeserType<'a> is Box<T::DeserType<'a>> (structural substitution). As
+// T is a replaceable parameter in Box<T>, the derive automatically substitutes
+// it.
 
 use epserde::prelude::*;
 
