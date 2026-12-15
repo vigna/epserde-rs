@@ -54,9 +54,12 @@ impl Graph for ArchivedVec<ArchivedVec<u64>> {
     }
 }
 
-/// Random `degree`-regular digraph whose successor lists are the images of
-/// the node under `degree` independent random cyclic permutations (Sattolo's
-/// algorithm). Following the `i % degree`-th successor at step `i` applies the
+/// Random `degree`-regular digraph whose successor lists are the images of the
+/// node under `degree` random permutations. The first one is a random cyclic
+/// permutation (Sattolo's algorithm), and each other permutation is the
+/// composition of the previous one with an independent random cyclic
+/// permutation (so in general it is not cyclic, and it is not independent of the
+/// previous one). Following the `i % degree`-th successor at step `i` applies the
 /// composition of the permutations every `degree` steps, so the chase does not
 /// fall into a short cycle: with degree 1 it visits all nodes, and in general
 /// the cycle through node 0 has expected length about `n / 2`. Independent

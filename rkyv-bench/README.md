@@ -65,9 +65,11 @@ time to be built.
 ## Pointer chase
 
 The structure is a `Vec<Vec<u64>>` of 1 000 vectors of 20 elements, which fits
-the cache. The vector of index `u` contains the images of `u` under 20
-independent random cyclic permutations of the indices (generated with Sattolo's
-algorithm), so that the chase does not fall into a short cycle.
+the cache. The vector of index `u` contains the images of `u` under 20 random
+permutations of the indices, so that the chase does not fall into a short cycle:
+the first one is a random cyclic permutation (generated with Sattolo's
+algorithm), and each other permutation is the composition of the previous one
+with an independent random cyclic permutation.
 
 The chase starts from index 0, and at step `i` reads the element of index
 `i % 20` of the current vector, which becomes the index of the next vector:
