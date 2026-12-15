@@ -48,6 +48,16 @@ jobs:
           - ""
           - "--no-default-features --features 'derive'"
           - "--all-features"
+        # Interactions between features not covered by the combinations above:
+        # the checked methods without std, and the unchecked ones without the
+        # checked ones
+        include:
+          - rust: 1.85.0
+            features: "--no-default-features --features 'checked,derive'"
+          - rust: stable
+            features: "--no-default-features --features 'checked,derive'"
+          - rust: stable
+            features: "--no-default-features --features 'std,mmap,derive'"
 
     steps:
       - name: Install rust (${{ matrix.rust }})
