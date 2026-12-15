@@ -1148,18 +1148,17 @@ pub trait Deserialize: DeserInner {
 
 /// Opens a file, returning it with its length, and checking that the length
 /// fits the current architecture.
+///
+/// The length is that of the open file, so it is correct also if the path is
+/// concurrently associated with another file.
 #[cfg(feature = "std")]
 fn open_with_len(path: impl AsRef<Path>) -> anyhow::Result<(std::fs::File, usize)> {
-    let file_len = path
-        .as_ref()
-        .metadata()
-        .map_err(Error::FileOpenError)?
-        .len();
+    let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+    let file_len = file.metadata().map_err(Error::FileOpenError)?.len();
     anyhow::ensure!(
         file_len <= isize::MAX as u64,
         "File too large for the current architecture (longer than isize::MAX)"
     );
-    let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
     Ok((file, file_len as usize))
 }
 

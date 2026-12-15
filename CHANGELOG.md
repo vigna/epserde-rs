@@ -71,6 +71,9 @@
   checked and unchecked variants) work also with pipes and special files
   reporting a length of zero (e.g., `/dev/stdin` or files in `/proc`).
 
+- The methods loading or mapping a file obtain its length after opening it, so
+  they work correctly also if the file is concurrently replaced by another one.
+
 - Deriving `Epserde` on an enum with named fields no longer causes
   `uncommon_codepoints` warnings with recent compilers.
 
