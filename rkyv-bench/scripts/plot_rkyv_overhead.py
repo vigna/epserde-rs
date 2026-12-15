@@ -270,7 +270,7 @@ def main():
 
     fig, axes = plt.subplots(1, len(args.source), figsize=(width, args.height),
                              sharey=True, squeeze=False)
-    tops, report = [], []
+    tops, bottoms, report = [], [], []
     sources = [load(source) for source in args.source]
     # A size has the same fill in all panels, also if some panel lacks it
     sizes = sorted({n for rows in sources for _, arm, n, _ in index_of(rows)
@@ -304,7 +304,7 @@ def main():
 
         x = np.arange(len(ops))
         bw = args.bar_width / len(scales)
-        top = 0.0
+        top = bottom = 0.0
         table, launches = [], set()
 
         for k, n in enumerate(scales):
@@ -329,14 +329,20 @@ def main():
                                 zorder=3)
             ax.errorbar(pos, means, yerr=[lo, hi], fmt="none", ecolor="black",
                         elinewidth=0.5, capsize=1.5, capthick=0.5, zorder=4)
-            for p, m, h in zip(pos, means, hi):
+            for p, m, l, h in zip(pos, means, lo, hi):
                 # In a narrow panel the labels of two bars of similar height
-                # would overlap, so there they are written vertically.
-                ax.annotate(f"{m:.1f}", (p, m + h), textcoords="offset points",
-                            xytext=(0, 2), ha="center",
-                            **({"rotation": 90, "va": "bottom"} if several else {}),
+                # would overlap, so there they are written vertically. The
+                # labels of negative bars are below them.
+                up = m >= 0
+                ax.annotate(f"{m:.1f}", (p, m + h if up else m - l),
+                            textcoords="offset points",
+                            xytext=(0, 2 if up else -2), ha="center",
+                            **({"rotation": 90} if several else {}),
+                            **({"va": "bottom" if up else "top"}
+                               if several or not up else {}),
                             fontsize=args.font_size - 1.5, zorder=5)
             top = max(top, max(m + h for m, h in zip(means, hi)))
+            bottom = min(bottom, min(m - l for m, l in zip(means, lo)))
 
         ax.set_xticks(x)
         ax.set_xticklabels(ops, **({"fontfamily": mono} if mono else {}))
@@ -349,12 +355,19 @@ def main():
         if title:
             ax.set_title(title, fontsize=args.font_size, pad=3)
         tops.append(top)
+        bottoms.append(bottom)
         report.append((source, len(rows), launches, ops, scales, table))
 
     first = axes[0][0]
     first.set_ylabel(f"{ARM_PROSE[args.subject]} overhead\nover {ARM_PROSE[args.ref]} (%)")
-    # The vertical labels of several panels need more room above the bars.
-    first.set_ylim(0, max(tops) * (1.30 if several else 1.20))
+    # The vertical labels of several panels need more room beyond the bars.
+    top, bottom = max(tops), min(bottoms)
+    margin = (top - bottom) * (0.30 if several else 0.20)
+    if bottom < 0:
+        for ax in axes[0]:
+            ax.axhline(0, color="black", linewidth=0.5, zorder=3)
+    # The margin above is always present, as the legend is there
+    first.set_ylim(bottom - margin if bottom < 0 else 0, top + margin or 1)
     # With several panels the legend goes where the bars are lowest.
     legend = axes[0][tops.index(min(tops))] if several else first
     legend.legend(handles=[handles[n] for n in sorted(handles, key=n_value)],
