@@ -24,13 +24,16 @@ The output directory receives
     criterion/          the criterion tree with all the baselines
     logs/               the output of each build and of each launch
     run.log             machine, toolchain, commit and the progress of the run
+    identity.json       machine, toolchain, source and options of the run
 
 and, during the builds, a temporary cargo target directory `target-*`.
 Launches already in the output directory are skipped, so an interrupted run
 is resumed by the same command; creating the file `STOP` there ends the run
 after the current launch. If some launch fails the others are performed
 anyway, but the exit status is nonzero; the same command will repeat the
-failed launches.
+failed launches. A run cannot be resumed if the machine, the toolchain, the
+crate, or the options have changed (except for the number of builds, launches
+and jobs), as its timings would not be comparable.
 
 It needs Linux, `taskset`, and lld as the linker (the default of the Rust
 toolchain on x86-64 Linux), on a machine that is doing nothing else. The
@@ -47,6 +50,7 @@ import argparse
 import concurrent.futures
 import datetime
 import hashlib
+import json
 import os
 import platform
 import re
@@ -112,6 +116,49 @@ class Run:
                  f"{a.launches} launches; core {a.core}; filter {a.filter}; "
                  f"environment {' '.join(a.env)}; warm-up {a.warm_up_time} s, "
                  f"measurement {a.measurement_time} s; temporary files in {tempfile.gettempdir()}")
+
+    def identity(self):
+        """What all the timings in an output directory must have in common."""
+        a = self.args
+        lock = self.root / "Cargo.lock"
+        return {
+            "host": platform.node(),
+            "rustc": self.output("rustc", "-V"),
+            # The content of the crate, rather than the commit, so that
+            # unrelated changes do not matter
+            "source": self.output("git", "rev-parse", "HEAD:./"),
+            "local changes": hashlib.sha256(
+                self.output("git", "diff", "HEAD", "--", ".").encode()).hexdigest()[:16],
+            "Cargo.lock": (hashlib.sha256(lock.read_bytes()).hexdigest()[:16]
+                           if lock.exists() else "absent"),
+            "root": str(self.root),
+            "bench": a.bench,
+            "features": a.features,
+            "core": a.core,
+            "filter": a.filter,
+            "environment": sorted(a.env),
+            "warm-up time": a.warm_up_time,
+            "measurement time": a.measurement_time,
+        }
+
+    def check_identity(self):
+        """Checks that the output directory is empty, or that it contains the
+        results of a run with the same identity."""
+        path = self.out / "identity.json"
+        identity = self.identity()
+        if path.exists():
+            previous = json.loads(path.read_text())
+            changed = [f"  {k}: {previous.get(k)!r} -> {v!r}"
+                       for k, v in identity.items() if previous.get(k) != v]
+            if changed:
+                sys.exit(f"error: {self.out} contains a different run, which cannot "
+                         "be resumed:\n" + "\n".join(changed)
+                         + "\n  Use another output directory")
+        elif any((self.out / "bin").iterdir()) or any((self.out / "logs").iterdir()):
+            sys.exit(f"error: {self.out} contains a run without {path.name}, which "
+                     "cannot be resumed\n  Use another output directory")
+        else:
+            path.write_text(json.dumps(identity, indent=2) + "\n")
 
     # ------------------------------------------------------------ builds
     def build(self, seed):
@@ -267,6 +314,7 @@ def main():
         ap.error("--env needs NAME=VALUE")
 
     run = Run(args)
+    run.check_identity()
     run.header()
     run.build_all()
     if not run.launch_all():

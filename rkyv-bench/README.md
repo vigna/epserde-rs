@@ -126,9 +126,10 @@ scripts/measure.py --root . --bench kth --features "" \
     --warm-up-time 3 --measurement-time 5 runs/chase
 ```
 
-An interrupted run is resumed by the same command. The timings of all
-launches are then extracted from the criterion tree into a single file, in
-the format of the files in `data`:
+An interrupted run is resumed by the same command, provided that the machine,
+the toolchain, and the crate have not changed. The timings of all launches are
+then extracted from the criterion tree into a single file, in the format of the
+files in `data`:
 
 ```sh
 scripts/extract_samples.py runs/ef/criterion -o ef.json
