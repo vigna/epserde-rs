@@ -63,10 +63,9 @@
 
 ### Changed
 
-- `epserde-derive` has now version 0.14.0, as the code it generates needs
-  `epserde` 0.13.3: in this way, previous versions of `epserde` cannot be built
-  with it, and `epserde` 0.13.3 cannot be built with previous versions of
-  `epserde-derive`.
+- `epserde` now requires exactly the version of `epserde-derive` released with
+  it, as the generated code might need items of `epserde` introduced by the same
+  version. If you update `epserde-derive` to 0.13.3, update `epserde`, too.
 
 ### Improved
 

@@ -129,7 +129,7 @@ dependencies = [
 
 [[package]]
 name = "epserde-derive"
-version = "0.14.0"
+version = "0.13.3"
 dependencies = [
  "proc-macro2",
  "quote",
