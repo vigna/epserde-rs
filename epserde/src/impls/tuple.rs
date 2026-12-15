@@ -117,6 +117,11 @@ macro_rules! impl_tuples {
         impl<T: ZeroCopy> DeserInner for ($($t,)*) {
             check_covariance!();
             type DeserType<'a> = &'a ($($t,)*);
+            #[inline(always)]
+            fn eps_align_of() -> usize {
+                align_of::<Self>().max(Self::pad_to())
+            }
+
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
                 const { assert_homogeneous_layout::<Self, T>([$(::core::stringify!($t)),*].len()) };
                 unsafe { deser_full_zero::<($($t,)*)>(backend) }

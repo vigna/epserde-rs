@@ -36,6 +36,12 @@
   `checked`) use the checked methods, except for those illustrating the
   unchecked ones.
 
+- `DeserInner` has a new method `eps_align_of`, which returns a sufficient
+  alignment for the ε-copy deserialization of a type. The default
+  implementation returns the value of `align_of`, which might be insufficient,
+  so manual implementations of `DeserInner` should implement the method, too;
+  the default implementation will be removed in the next breaking release.
+
 - `CopyType` has a new constant `ANY_BITS` and a new method
   `is_valid_bits`, with default implementations, which checked deserialization
   uses to validate zero-copy values; `is_valid_bits` validates a sequence of

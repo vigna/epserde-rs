@@ -143,6 +143,11 @@ macro_rules! impl_all {
             crate::unsafe_assume_covariance!(T);
 
             #[inline(always)]
+            fn eps_align_of() -> usize {
+                T::eps_align_of()
+            }
+
+            #[inline(always)]
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
                 unsafe { <T as DeserInner>::_deser_full_inner(backend).map($type::new) }
             }

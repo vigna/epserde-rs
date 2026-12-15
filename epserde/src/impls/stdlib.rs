@@ -66,6 +66,12 @@ impl<H> SerInner for BuildHasherDefault<H> {
 
 impl<H> DeserInner for BuildHasherDefault<H> {
     check_covariance!();
+    #[inline(always)]
+    fn eps_align_of() -> usize {
+        // Nothing is serialized
+        1
+    }
+
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(BuildHasherDefault::default())
     }
@@ -175,6 +181,11 @@ impl<Idx: DeserInner> DeserInner for Range<Idx> {
     // (enforced by Idx's own __check_covariance).
     crate::unsafe_assume_covariance!(Idx);
     #[inline(always)]
+    fn eps_align_of() -> usize {
+        Idx::eps_align_of()
+    }
+
+    #[inline(always)]
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         let start = unsafe { Idx::_deser_full_inner(backend) }?;
         let end = unsafe { Idx::_deser_full_inner(backend) }?;
@@ -206,6 +217,11 @@ impl<Idx: DeserInner> DeserInner for RangeFrom<Idx> {
     // SAFETY: RangeFrom is covariant in Idx, and Idx::DeserType is covariant
     // (enforced by Idx's own __check_covariance).
     crate::unsafe_assume_covariance!(Idx);
+    #[inline(always)]
+    fn eps_align_of() -> usize {
+        Idx::eps_align_of()
+    }
+
     #[inline(always)]
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         let start = unsafe { Idx::_deser_full_inner(backend) }?;
@@ -243,6 +259,11 @@ impl<Idx: DeserInner> DeserInner for RangeInclusive<Idx> {
     // covariant (enforced by Idx's own __check_covariance).
     crate::unsafe_assume_covariance!(Idx);
     #[inline(always)]
+    fn eps_align_of() -> usize {
+        Idx::eps_align_of()
+    }
+
+    #[inline(always)]
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         let start = unsafe { Idx::_deser_full_inner(backend) }?;
         let end = unsafe { Idx::_deser_full_inner(backend) }?;
@@ -275,6 +296,11 @@ impl<Idx: DeserInner> DeserInner for RangeTo<Idx> {
     // (enforced by Idx's own __check_covariance).
     crate::unsafe_assume_covariance!(Idx);
     #[inline(always)]
+    fn eps_align_of() -> usize {
+        Idx::eps_align_of()
+    }
+
+    #[inline(always)]
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         let end = unsafe { Idx::_deser_full_inner(backend) }?;
         Ok(..end)
@@ -305,6 +331,11 @@ impl<Idx: DeserInner> DeserInner for RangeToInclusive<Idx> {
     // covariant (enforced by Idx's own __check_covariance).
     crate::unsafe_assume_covariance!(Idx);
     #[inline(always)]
+    fn eps_align_of() -> usize {
+        Idx::eps_align_of()
+    }
+
+    #[inline(always)]
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         let end = unsafe { Idx::_deser_full_inner(backend) }?;
         Ok(..=end)
@@ -331,6 +362,11 @@ impl SerInner for RangeFull {
 
 impl DeserInner for RangeFull {
     check_covariance!();
+    #[inline(always)]
+    fn eps_align_of() -> usize {
+        align_of::<Self>().max(Self::pad_to())
+    }
+
     #[inline(always)]
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(RangeFull)
@@ -385,6 +421,11 @@ impl<T: DeserInner> DeserInner for Bound<T> {
     // SAFETY: Bound is covariant in T, and T::DeserType is covariant
     // (enforced by T's own __check_covariance).
     crate::unsafe_assume_covariance!(T);
+    #[inline(always)]
+    fn eps_align_of() -> usize {
+        T::eps_align_of()
+    }
+
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         let tag = unsafe { u8::_deser_full_inner(backend) }?;
         match tag {
@@ -451,6 +492,11 @@ impl<B: DeserInner, C: DeserInner> DeserInner for ControlFlow<B, C> {
     // SAFETY: ControlFlow is covariant in B and C, and both B::DeserType
     // and C::DeserType are covariant (enforced by their own __check_covariance).
     crate::unsafe_assume_covariance!(B, C);
+    #[inline(always)]
+    fn eps_align_of() -> usize {
+        B::eps_align_of().max(C::eps_align_of())
+    }
+
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         let tag = unsafe { u8::_deser_full_inner(backend) }?;
         match tag {
@@ -521,6 +567,11 @@ impl<T: DeserInner, E: DeserInner> DeserInner for Result<T, E> {
     // SAFETY: Result is covariant in T and E, and both T::DeserType and
     // E::DeserType are covariant (enforced by their own __check_covariance).
     crate::unsafe_assume_covariance!(T, E);
+    #[inline(always)]
+    fn eps_align_of() -> usize {
+        T::eps_align_of().max(E::eps_align_of())
+    }
+
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         let tag = unsafe { u8::_deser_full_inner(backend) }?;
         match tag {

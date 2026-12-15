@@ -1,0 +1,225 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Sebastiano Vigna
+ *
+ * SPDX-License-Identifier: Apache-2.0 OR MIT
+ */
+
+#![cfg(feature = "derive")]
+
+use anyhow::Result;
+use core::marker::PhantomData;
+use core::ops::{Bound, ControlFlow, Range, RangeFrom, RangeFull, RangeInclusive};
+use epserde::prelude::*;
+use std::rc::Rc;
+
+#[repr(C, align(64))]
+#[derive(Clone, Copy)]
+struct Block([u8; 64]);
+
+/// Returns whether a value can be ε-copy deserialized from memory that is
+/// aligned to a given power of two, but not to the next one.
+fn deser_at<T: Serialize + Deserialize>(value: &T, align: usize) -> Result<bool> {
+    let mut cursor = <AlignedCursor>::new();
+    // SAFETY: the types of the tests have no uninitialized bytes
+    unsafe { value.serialize_unchecked(&mut cursor)? };
+    let data = cursor.as_bytes();
+
+    let mut mem = vec![Block([0; 64]); data.len().div_ceil(64) + 8];
+    // SAFETY: a Block is an array of bytes
+    let mem: &mut [u8] =
+        unsafe { core::slice::from_raw_parts_mut(mem.as_mut_ptr().cast(), mem.len() * 64) };
+    let start = mem.as_ptr().align_offset(2 * align) + align;
+    mem[start..start + data.len()].copy_from_slice(data);
+    let data = &mem[start..start + data.len()];
+    assert_eq!(data.as_ptr() as usize % (2 * align), align);
+
+    // SAFETY: the data has been just serialized
+    match unsafe { T::deserialize_eps_unchecked(data) } {
+        Ok(_) => Ok(true),
+        Err(deser::Error::AlignmentError) => Ok(false),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Checks that the alignment of a type is the expected one, that it is
+/// sufficient, and, if `tight` is true, that it is necessary.
+fn check<T: Serialize + Deserialize>(value: T, expected: usize, tight: bool) -> Result<()> {
+    let name = core::any::type_name::<T>();
+    let align = T::eps_align_of();
+    assert_eq!(align, expected, "{name}");
+    assert!(align.is_power_of_two(), "{name}");
+    assert!(deser_at(&value, align)?, "{name}");
+    if tight {
+        assert!(!deser_at(&value, align / 2)?, "{name}");
+    }
+    Ok(())
+}
+
+#[test]
+fn test_zero_copy() -> Result<()> {
+    check(1_u8, 1, false)?;
+    check(1_u64, 8, false)?;
+    check(1_u128, 16, false)?;
+    check(true, 1, false)?;
+    check('a', 4, false)?;
+    check(core::num::NonZeroU64::MIN, 8, false)?;
+    check([1_u16; 4], 2, true)?;
+    check([[1_u128; 2]; 2], 16, true)?;
+    check((1_u32, 2_u32), 4, true)?;
+    // Types with PadTo::pad_to() == 0
+    check((), 1, false)?;
+    check(RangeFull, 1, false)?;
+    check(PhantomData::<u64>, 1, false)
+}
+
+#[test]
+fn test_standard() -> Result<()> {
+    check(vec![1_u8], 1, false)?;
+    check(vec![1_u16], 2, true)?;
+    check(vec![1_u128], 16, true)?;
+    check(vec![1_u128].into_boxed_slice(), 16, true)?;
+    check(vec![vec![1_u128]], 16, true)?;
+    check([vec![1_u128], vec![]], 16, true)?;
+    check(Some(vec![1_u128]), 16, true)?;
+    check("a".to_string(), 1, false)?;
+    check("a".to_string().into_boxed_str(), 1, false)?;
+    check(Box::new(vec![1_u128]), 16, true)?;
+    check(Rc::new(1_u8), 1, false)?;
+    check(
+        Range {
+            start: 0_u128,
+            end: 1,
+        },
+        16,
+        false,
+    )?;
+    check(
+        RangeFrom {
+            start: vec![1_u128],
+        },
+        16,
+        true,
+    )?;
+    check(RangeInclusive::new(0_u128, 1), 16, false)?;
+    check(Bound::Included(vec![1_u128]), 16, true)?;
+    check(ControlFlow::<u8, _>::Continue(vec![1_u128]), 16, true)?;
+    check(ControlFlow::<_, u8>::Break(vec![1_u128]), 16, true)?;
+    check(Ok::<_, u8>(vec![1_u128]), 16, true)?;
+    check(Err::<u8, _>(vec![1_u128]), 16, true)
+}
+
+#[derive(Epserde, Clone, Copy, Debug, PartialEq)]
+#[epserde(zero_copy)]
+#[repr(C, align(32))]
+struct Aligned([u8; 32]);
+
+#[derive(Epserde, Clone, Copy, Debug, PartialEq)]
+#[epserde(zero_copy)]
+#[repr(C, u8)]
+enum ZeroEnum {
+    A(u64),
+    B([u8; 8]),
+}
+
+#[derive(Epserde, Debug, PartialEq)]
+#[epserde(deep_copy)]
+struct Unit;
+
+#[derive(Epserde, Debug, PartialEq)]
+struct Deep<A, const N: usize> {
+    a: A,
+    s: String,
+    n: [u16; N],
+}
+
+#[derive(Epserde, Debug, PartialEq)]
+struct FullCopy<A, B> {
+    small: A,
+    #[epserde(force_full_copy)]
+    large: B,
+}
+
+#[derive(Epserde, Debug, PartialEq)]
+enum DeepEnum<A> {
+    Empty,
+    Tuple(u8, A),
+    Named { aligned: Vec<Aligned> },
+}
+
+#[test]
+fn test_derived() -> Result<()> {
+    let aligned = Aligned([1; 32]);
+    check(aligned, 32, true)?;
+    check(vec![aligned], 32, true)?;
+    check(vec![ZeroEnum::A(1), ZeroEnum::B([1; 8])], 8, true)?;
+    check(Unit, 1, false)?;
+    let s = || "a".to_string();
+    check(
+        Deep {
+            a: vec![1_u8],
+            s: s(),
+            n: [1; 3],
+        },
+        2,
+        true,
+    )?;
+    check(
+        Deep {
+            a: vec![aligned],
+            s: s(),
+            n: [1; 3],
+        },
+        32,
+        true,
+    )?;
+    let inner = Deep {
+        a: vec![aligned],
+        s: s(),
+        n: [1; 3],
+    };
+    check(
+        Deep {
+            a: vec![inner],
+            s: s(),
+            n: [1; 3],
+        },
+        32,
+        true,
+    )?;
+    check(
+        FullCopy {
+            small: vec![1_u8],
+            large: vec![aligned],
+        },
+        32,
+        true,
+    )?;
+    // The alignment does not depend on the variant
+    check(DeepEnum::<u8>::Empty, 32, false)?;
+    check(DeepEnum::Tuple(1, vec![1_u8]), 32, false)?;
+    check(
+        DeepEnum::<u8>::Named {
+            aligned: vec![aligned],
+        },
+        32,
+        true,
+    )
+}
+
+struct HandWritten(#[allow(dead_code)] Vec<u128>);
+
+impl DeserInner for HandWritten {
+    type DeserType<'a> = Self;
+    epserde::check_covariance!();
+    unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+        Err(deser::Error::ReadError)
+    }
+    unsafe fn _deser_eps_inner<'a>(_backend: &mut SliceWithPos<'a>) -> deser::Result<Self> {
+        Err(deser::Error::ReadError)
+    }
+}
+
+#[test]
+fn test_default() {
+    assert_eq!(HandWritten::eps_align_of(), align_of::<HandWritten>());
+}

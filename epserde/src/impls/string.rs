@@ -53,6 +53,11 @@ impl SerInner for String {
 
 impl DeserInner for String {
     check_covariance!();
+    #[inline(always)]
+    fn eps_align_of() -> usize {
+        u8::eps_align_of()
+    }
+
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         let slice = unsafe { deser_full_vec_zero(backend) }?;
         if backend.is_checked() {
@@ -110,6 +115,11 @@ impl SerInner for Box<str> {
 
 impl DeserInner for Box<str> {
     check_covariance!();
+    #[inline(always)]
+    fn eps_align_of() -> usize {
+        u8::eps_align_of()
+    }
+
     #[inline(always)]
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(unsafe { String::_deser_full_inner(backend) }?.into_boxed_str())

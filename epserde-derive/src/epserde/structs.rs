@@ -123,6 +123,18 @@ pub(crate) fn gen_epserde_struct_impl(
                     unsafe { ::core::mem::transmute(proof) }
                 }
 
+                fn eps_align_of() -> usize {
+                    #[allow(unused_mut)]
+                    let mut eps_align_of = 1;
+                    #(
+                        eps_align_of = ::core::cmp::max(
+                            eps_align_of,
+                            <#field_types as ::epserde::deser::DeserInner>::eps_align_of(),
+                        );
+                    )*
+                    eps_align_of
+                }
+
                 unsafe fn _deser_full_inner(
                     backend: &mut impl ::epserde::deser::ReadWithPos,
                 ) -> ::core::result::Result<Self, ::epserde::deser::Error> {

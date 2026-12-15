@@ -223,6 +223,13 @@ pub(crate) fn gen_zero_copy_impl(
                 proof
             }
 
+            fn eps_align_of() -> usize {
+                ::core::cmp::max(
+                    ::core::mem::align_of::<Self>(),
+                    <Self as ::epserde::traits::PadTo>::pad_to(),
+                )
+            }
+
             unsafe fn _deser_full_inner(
                 backend: &mut impl ::epserde::deser::ReadWithPos,
             ) -> ::core::result::Result<Self, ::epserde::deser::Error> {

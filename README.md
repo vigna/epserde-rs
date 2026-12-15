@@ -215,7 +215,8 @@ examples we use instead [`load_mmap_checked`], which loads the file into
 The memory passed to [`deserialize_eps_checked`] must be [suitably aligned], as
 otherwise an error is returned. The vector returned by `std::fs::read` usually
 is, but there is no guarantee: if you need it, use [`load_mem_checked`], or copy
-the data into an [`AlignedCursor`].
+the data into an [`AlignedCursor`]. The method [`eps_align_of`] returns a
+sufficient alignment for a type (e.g., `<Vec<u128>>::eps_align_of()` is 16).
 
 The type alias [`DeserType`] can be used to derive the deserialization type
 associated with a type. It contains a lifetime, which is the lifetime of the
@@ -1076,6 +1077,9 @@ impl<'a> DeserInner for S<'a> {
         proof
     }
 
+    fn eps_align_of() -> usize {
+        <Box<[u8]>>::eps_align_of()
+    }
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         // There is no type with an owned inner field to return
         let name = core::any::type_name::<Self>();
@@ -1865,5 +1869,6 @@ European Union nor the Italian MUR can be held responsible for them.
 [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
 [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
 [`AlignedCursor`]: https://docs.rs/epserde/latest/epserde/utils/aligned_cursor/struct.AlignedCursor.html
+[`eps_align_of`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html#method.eps_align_of
 [suitably aligned]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#alignment
 [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked

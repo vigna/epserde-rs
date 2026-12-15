@@ -523,6 +523,10 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// [`PadTo::pad_to`], and thus of its [`align_of`]. Insufficient alignment is
 /// detected and reported as [`Error::AlignmentError`].
 ///
+/// The method [`DeserInner::eps_align_of`] returns a sufficient alignment for a
+/// type, which you can use, for example, to allocate memory for its serialized
+/// form.
+///
 /// The memory of [`Deserialize::read_mem_unchecked`] and
 /// [`Deserialize::load_mem_unchecked`] is aligned to [`MemoryAlignment`] (64
 /// bytes); memory-mapped regions ([`Deserialize::read_mmap_unchecked`],
@@ -575,6 +579,7 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// The last two issues are more an issue of security than undefined behavior,
 /// but that is in the eye of the beholder.
 ///
+/// [`DeserInner::eps_align_of`]: crate::deser::DeserInner::eps_align_of
 /// [`NonZeroUsize`]: core::num::NonZeroUsize
 /// [`align_of`]: core::mem::align_of
 /// [`AlignedCursor`]: crate::utils::AlignedCursor
@@ -1337,6 +1342,49 @@ pub trait DeserInner: Sized {
     fn __check_covariance<'__long: '__short, '__short>(
         proof: CovariantProof<Self::DeserType<'__long>>,
     ) -> CovariantProof<Self::DeserType<'__short>>;
+
+    /// Returns an alignment (in bytes) sufficient for the ε-copy
+    /// deserialization of this type.
+    ///
+    /// If the serialized form of an instance of this type is stored at an
+    /// address that is a multiple of the returned value, ε-copy deserialization
+    /// will not return an [alignment error]. The returned value is a power of
+    /// two, so it can be used to allocate memory. It might be larger than
+    /// necessary, as it does not depend on the instance (e.g., on the variant of
+    /// an enum), and as primitive types need an alignment only when they are part
+    /// of zero-copy data.
+    ///
+    /// For zero-copy types, the returned value is the maximum between
+    /// [`align_of`] and [`PadTo::pad_to`]. For deep-copy types, it is the
+    /// maximum of the values returned by this method on the types of the fields
+    /// (or one, if there are no fields): the alignment of the type itself is not
+    /// relevant, as the serialized data contains just its fields. Smart pointers
+    /// return the value of the type they point to.
+    ///
+    /// All standard types and all types deriving `Epserde` implement this
+    /// method. The default implementation returns [`align_of`], which might be
+    /// *insufficient*, as it does not consider the types of the fields: if you
+    /// implement this trait manually you should implement this method, too, as
+    /// otherwise the value returned for your type, and for the types containing
+    /// it, might be insufficient. The default implementation will be removed in
+    /// the next breaking release.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// # use epserde::prelude::*;
+    /// // The serialized data contains just the elements of a vector
+    /// assert_eq!(<Vec<u8>>::eps_align_of(), 1);
+    /// assert_eq!(<Vec<u128>>::eps_align_of(), 16);
+    /// assert_eq!(<Option<Vec<u128>>>::eps_align_of(), 16);
+    /// ```
+    ///
+    /// [alignment error]: Error::AlignmentError
+    /// [`align_of`]: core::mem::align_of
+    /// [`PadTo::pad_to`]: crate::traits::PadTo::pad_to
+    fn eps_align_of() -> usize {
+        align_of::<Self>()
+    }
 
     /// # Safety
     ///

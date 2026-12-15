@@ -74,6 +74,11 @@ macro_rules! impl_prim_ser_des {
             type DeserType<'a> = Self;
             check_covariance!();
             #[inline(always)]
+            fn eps_align_of() -> usize {
+                align_of::<Self>().max(Self::pad_to())
+            }
+
+            #[inline(always)]
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<$ty> {
                 let mut buf = [0; size_of::<$ty>()];
                 backend.read_exact(&mut buf)?;
@@ -120,6 +125,11 @@ macro_rules! impl_nonzero_ser_des {
         impl DeserInner for $ty {
             type DeserType<'a> = Self;
             check_covariance!();
+            #[inline(always)]
+            fn eps_align_of() -> usize {
+                align_of::<Self>().max(Self::pad_to())
+            }
+
             #[inline(always)]
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<$ty> {
                 let mut buf = [0; size_of::<$ty>()];
@@ -240,6 +250,11 @@ impl SerInner for bool {
 impl DeserInner for bool {
     check_covariance!();
     #[inline(always)]
+    fn eps_align_of() -> usize {
+        align_of::<Self>().max(Self::pad_to())
+    }
+
+    #[inline(always)]
     // The transmute, unlike the coercion suggested by clippy, makes the
     // unchecked-conversion contract explicit: no validation happens here.
     #[allow(clippy::transmute_int_to_bool)]
@@ -287,6 +302,11 @@ impl SerInner for char {
 impl DeserInner for char {
     check_covariance!();
     #[inline(always)]
+    fn eps_align_of() -> usize {
+        align_of::<Self>().max(Self::pad_to())
+    }
+
+    #[inline(always)]
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         let value = unsafe { u32::_deser_full_inner(backend)? };
         if backend.is_checked() {
@@ -325,6 +345,11 @@ impl SerInner for () {
 
 impl DeserInner for () {
     check_covariance!();
+    #[inline(always)]
+    fn eps_align_of() -> usize {
+        align_of::<Self>().max(Self::pad_to())
+    }
+
     #[inline(always)]
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(())
@@ -379,6 +404,11 @@ impl<T: ?Sized> SerInner for PhantomData<T> {
 
 impl<T: ?Sized> DeserInner for PhantomData<T> {
     check_covariance!();
+    #[inline(always)]
+    fn eps_align_of() -> usize {
+        align_of::<Self>().max(Self::pad_to())
+    }
+
     #[inline(always)]
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(PhantomData)
@@ -466,6 +496,11 @@ impl<T: DeserInner> DeserInner for Option<T> {
     // SAFETY: Option is covariant in T, and T::DeserType is covariant
     // in its lifetime (enforced by T's own __check_covariance).
     crate::unsafe_assume_covariance!(T);
+    #[inline(always)]
+    fn eps_align_of() -> usize {
+        T::eps_align_of()
+    }
+
     #[inline(always)]
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         let tag = unsafe { u8::_deser_full_inner(backend) }?;

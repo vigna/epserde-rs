@@ -362,6 +362,11 @@ impl<T: DeserInner> DeserInner for PhantomDeserData<T> {
     // SAFETY: it is a zero-sized type
     unsafe_assume_covariance!();
     #[inline(always)]
+    fn eps_align_of() -> usize {
+        align_of::<Self>()
+    }
+
+    #[inline(always)]
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(PhantomDeserData(PhantomData))
     }

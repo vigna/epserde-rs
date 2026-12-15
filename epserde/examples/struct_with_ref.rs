@@ -65,6 +65,9 @@ impl DeserInner for S<'_> {
         proof
     }
 
+    fn eps_align_of() -> usize {
+        <Box<[u8]>>::eps_align_of()
+    }
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         // There is no type with an owned inner field to return
         let name = core::any::type_name::<Self>();

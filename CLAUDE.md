@@ -71,7 +71,7 @@ This distinction drives specialization throughout the crate via `SerHelper<Zero>
 
 **Deserialization** (`deser/`):
 - `Deserialize` — user-facing (provides `deserialize_full_unchecked()`, `deserialize_eps_unchecked()`, `load_full_unchecked()`, `mmap_unchecked()`)
-- `DeserInner` — derived/implemented (has `DeserType<'a>` associated type for lifetime-dependent deserialized form, `_deser_full_inner()`, `_deser_eps_inner()`)
+- `DeserInner` — derived/implemented (has `DeserType<'a>` associated type for lifetime-dependent deserialized form, `_deser_full_inner()`, `_deser_eps_inner()`, and `eps_align_of()`, a power of two sufficient as alignment for ε-copy deserialization: the maximum between `align_of` and `PadTo::pad_to` for zero-copy types, the maximum of the values of the fields for deep-copy types (whose own `align_of` is irrelevant, as it does not concern the serialized data); wrappers forward to the content. The default implementation returns `align_of`, which might be insufficient, and exists only for semver compatibility: every implementation in the crate must define the method explicitly)
 
 Each user-facing method comes in an unsafe `*_unchecked` form and a safe `*_checked` form (see the `checked` feature). The unsuffixed names (`serialize()`, `deserialize_eps()`, `load_full()`, `mmap()`, ...) are deprecated aliases of the `*_unchecked` methods, which in turn have default implementations delegating to them (so `deserialize_full`/`deserialize_eps` stay the required methods implemented by the blanket impl, and adding the aliases is not semver-breaking); internal code must call the `*_unchecked` names. The plan for the next breaking release is to make the unsuffixed names the checked methods and deprecate the `*_checked` names.
 
