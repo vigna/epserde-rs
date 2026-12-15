@@ -1035,7 +1035,7 @@ pub trait Deserialize: DeserInner {
     /// [`deserialize_full_unchecked`]: Self::deserialize_full_unchecked
     #[deprecated(
         since = "0.13.3",
-        note = "use `deserialize_full_uncheck` or `deserialize_full_unchecked` instead"
+        note = "use `deserialize_full_checked` or `deserialize_full_unchecked` instead"
     )]
     unsafe fn deserialize_full(backend: &mut impl ReadNoStd) -> Result<Self>;
 
