@@ -58,7 +58,9 @@
 //! references, slices, and string slices introduced by ε-copy deserialization
 //! are [`Checkable`] whenever the types they replace are. Thus, a value ε-copy
 //! deserialized from the output of a checked serialization can be serialized
-//! again with the checked methods, yielding the same bytes.
+//! again with the checked methods, yielding the same bytes (except for types
+//! containing the deprecated [`PhantomDeserData`], as replacing its type
+//! parameter changes the serialization type).
 //!
 //! # Linear-time validation
 //!
@@ -310,6 +312,7 @@
 //! [`Deserialize::deserialize_full_checked`]: crate::deser::Deserialize::deserialize_full_checked
 //! [`MemCase`]: crate::deser::MemCase
 //! [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
+//! [`PhantomDeserData`]: crate::PhantomDeserData
 //! [`assert_no_padding!`]: crate::assert_no_padding
 //! [`assert_checkable!`]: crate::assert_checkable
 //! [`checkable_constants!`]: crate::checkable_constants

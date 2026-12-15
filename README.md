@@ -1704,8 +1704,8 @@ linear time. Deep-copy types, as usual, are deserialized field by field, and the
 tags of their enums are checked.
 
 A value ε-copy deserialized from the output of a checked serialization can be
-serialized again with the checked methods, yielding the same bytes (see the
-[`checked`] module).
+serialized again with the checked methods, yielding the same bytes, except for
+types containing the deprecated `PhantomDeserData` (see the [`checked`] module).
 
 Checked deserialization never passes uninitialized memory to [`read_exact`]. It
 does not depend on the absence of padding, as padding bytes accept every value:
