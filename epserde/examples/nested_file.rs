@@ -124,8 +124,9 @@ fn run(file_name: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
     println!();
 
     // Do an ε-copy deserialization
-    let file = std::fs::read(file_name)?;
-    let eps = Type::deserialize_eps_checked(&file)?;
+    // The data must be aligned, which std::fs::read does not guarantee
+    let cursor = <AlignedCursor>::from_slice(&std::fs::read(file_name)?);
+    let eps = Type::deserialize_eps_checked(cursor.as_bytes())?;
     println!(
         "ε-copy deserialization: returns the associated deserialization type {}",
         core::any::type_name::<DeserType<'_, Type>>(),

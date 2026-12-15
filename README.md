@@ -212,6 +212,11 @@ operation, as the file must not be modified while it is mapped: in the next
 examples we use instead [`load_mmap_checked`], which loads the file into
 `mmap()`-allocated memory.
 
+The memory passed to [`deserialize_eps_checked`] must be [suitably aligned], as
+otherwise an error is returned. The vector returned by `std::fs::read` usually
+is, but there is no guarantee: if you need it, use [`load_mem_checked`], or copy
+the data into an [`AlignedCursor`].
+
 The type alias [`DeserType`] can be used to derive the deserialization type
 associated with a type. It contains a lifetime, which is the lifetime of the
 memory region containing the serialized data. When deserializing into a
@@ -1857,4 +1862,8 @@ European Union nor the Italian MUR can be held responsible for them.
 [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_full_checked
 [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
+[`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
 [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
+[`AlignedCursor`]: https://docs.rs/epserde/latest/epserde/utils/aligned_cursor/struct.AlignedCursor.html
+[suitably aligned]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#alignment
+[`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked
