@@ -39,8 +39,9 @@
 - `CopyType` has a new constant `ANY_BITS` and a new method
   `is_valid_bits`, with default implementations, which checked deserialization
   uses to validate zero-copy values; `is_valid_bits` validates a sequence of
-  values at once, so the implementations for `bool`, `char`, and nonzero
-  integers are vectorized by the compiler.
+  values at once, and the implementations for `bool`, `char`, and nonzero
+  integers have no branches, so the compiler can vectorize them, depending on
+  the type, on the target, and on the optimization level.
 
 - `ReadWithPos` has a new provided method `is_checked`, and `deser::Error` has
   new variants `InvalidValue` and `InvalidUtf8`, reported by checked
