@@ -18,9 +18,13 @@ use core::fmt;
 use maybe_dangling::MaybeDangling;
 
 bitflags! {
-    /// Flags for [`mmap_unchecked`], [`load_mmap_unchecked`], and
+    /// Flags for [`mmap_checked`], [`load_mmap_checked`],
+    /// [`read_mmap_checked`], [`mmap_unchecked`], [`load_mmap_unchecked`], and
     /// [`read_mmap_unchecked`].
     ///
+    /// [`mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
+    /// [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
+    /// [`read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_checked
     /// [`mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_unchecked
     /// [`load_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_unchecked
     /// [`read_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_unchecked
