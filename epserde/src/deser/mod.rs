@@ -876,11 +876,17 @@ pub trait Deserialize: DeserInner {
         Self: Checkable,
     {
         const { <Self as Checkable>::ASSERTIONS };
-        let (file, file_len) = open_with_len(path)?;
-        let mut buf_reader = BufReader::new(file);
+        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
         // The length of the file is a hint bounding the memory allocated at
-        // once (pipes and some special files report a length of zero)
-        let mut backend = ReaderWithPos::new_checked_with_hint(&mut buf_reader, Some(file_len));
+        // once (pipes and some special files report a length of zero), so it
+        // is never a reason to reject the file, even if it is unavailable or
+        // it does not fit the current architecture
+        let hint = file
+            .metadata()
+            .ok()
+            .and_then(|metadata| usize::try_from(metadata.len()).ok());
+        let mut buf_reader = BufReader::new(file);
+        let mut backend = ReaderWithPos::new_checked_with_hint(&mut buf_reader, hint);
         Self::__check_header(&mut backend)?;
         // SAFETY: Self is Checkable and the backend is in checked mode
         Ok(unsafe { Self::_deser_full_inner(&mut backend) }?)

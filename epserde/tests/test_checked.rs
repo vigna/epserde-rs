@@ -1311,6 +1311,28 @@ fn test_known_length() -> Result<()> {
     Ok(())
 }
 
+// The length of a file is just a hint for load_full_checked, so a file whose
+// length does not fit a 32-bit isize can be loaded on all architectures (the
+// file is sparse, and only its first bytes are read)
+#[cfg(all(unix, not(miri)))]
+#[test]
+fn test_long_file() -> Result<()> {
+    let dir = std::env::temp_dir().join(format!("epserde_test_long_{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("data");
+    let v: Vec<u64> = (0..1000).collect();
+    for len in [3 << 30, 5 << 30] {
+        v.store_checked(&path)?;
+        std::fs::OpenOptions::new()
+            .write(true)
+            .open(&path)?
+            .set_len(len)?;
+        assert_eq!(<Vec<u64>>::load_full_checked(&path)?, v);
+    }
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
 // A FIFO reports a length of zero, which is only a hint for load_full_checked,
 // and makes load_mem_checked and load_mmap_checked read the content first
 #[cfg(all(unix, not(miri)))]
