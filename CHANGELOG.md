@@ -50,6 +50,13 @@
   in checked mode, for hand-written deserialization code creating a backend
   (e.g., for part of its input).
 
+### Changed
+
+- `epserde-derive` has now version 0.14.0, as the code it generates needs
+  `epserde` 0.13.3: in this way, previous versions of `epserde` cannot be built
+  with it, and `epserde` 0.13.3 cannot be built with previous versions of
+  `epserde-derive`.
+
 ### Improved
 
 - The traits `CopyType`, `SerInner`, and `DeserInner`, and the helper traits
