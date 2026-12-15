@@ -721,11 +721,12 @@ assert_eq!(w, v);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-If you want to make sure that the checked methods take constant time on a type,
-apart from the validation of single values, you can mark it with
-`#[epserde(no_bit_scan)]`, which asserts that the elements of vectors, boxed
-slices, and slices of zero-copy values are not checked, and with
-`#[epserde(no_utf8_scan)]`, which asserts that strings are not checked. If an
+If you want to make sure that the checked methods do not validate data of a type
+in linear time, you can mark it with `#[epserde(no_bit_scan)]`, which asserts
+that the elements of vectors, boxed slices, and slices of zero-copy values are
+not checked, and with `#[epserde(no_utf8_scan)]`, which asserts that strings are
+not checked. Validation then takes constant time for each value deserialized,
+but, for example, full-copy deserialization still copies all the data. If an
 assertion does not hold, the compiler will report an error at the definition of
 the type, pointing at the offending field, so a modification of the type (or of
 the types it contains) cannot introduce linear-time validation by mistake. On a
