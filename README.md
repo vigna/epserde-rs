@@ -1113,12 +1113,12 @@ bytes, and returns an error when it cannot deserialize. The constants of the
 trait are defined by the macro [`checkable_constants!`], given the type the
 code relies upon.
 
-## More Examples
+## More examples
 
 The standard `examples` directory contains many worked-out examples. The
 [`sux-rs`] crate contains several data structures that use ε-serde.
 
-## References and Wrappers
+## References and wrappers
 
 You can serialize using just a (mutable) reference. Moreover, wrappers such as
 [`Box`], [`Rc`], and [`Arc`] are supported by _erasure_—they are dynamically
@@ -1126,7 +1126,7 @@ removed from the type and dynamically reinstated at deserialization if you
 require them. Please see the documentation of the [`wrapper`] module for more
 details.
 
-## Vectors and Boxed slices
+## Vectors and boxed slices
 
 Vectors and boxed slices are entirely interchangeable in ε-serde. In
 particular, you can serialize a vector and deserialize it as a boxed slice, or
