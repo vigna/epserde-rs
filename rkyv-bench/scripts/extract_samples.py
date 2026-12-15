@@ -12,6 +12,11 @@ Each launch is a saved baseline. `measure.py` names them `s<seed>-<launch>`,
 and those are the ones read by default; `--baseline` selects others with a
 shell-style pattern (e.g., `--baseline full` for a baseline saved by hand).
 
+In a run of `measure.py` (that is, if the parent directory contains
+`run.log`), only the launches that were completed successfully are read, as
+criterion saves the timings of each benchmark as soon as it ends, so there are
+timings also for failed or interrupted launches.
+
 The output maps `group/arm/param` to the `times` and `iters` criterion
 recorded in each launch, e.g.
 
@@ -43,10 +48,17 @@ def main():
     if not tree.is_dir():
         sys.exit(f"error: no such criterion directory: {tree}")
 
-    out = {}
+    # measure.py marks the launches completed successfully
+    run = tree.resolve().parent
+    managed = (run / "run.log").is_file()
+
+    out, incomplete = {}, set()
     for p in sorted(tree.glob("*/*/*/*/sample.json")):
         baseline = p.parent.name
         if not fnmatch.fnmatchcase(baseline, args.baseline):
+            continue
+        if managed and not (run / "logs" / f"{baseline}.ok").is_file():
+            incomplete.add(baseline)
             continue
         key = "/".join(p.parts[-5:-2])          # group/arm/param
         d = json.loads(p.read_text())
@@ -54,9 +66,13 @@ def main():
             "iters": d["iters"], "times": d["times"],
             "sampling_mode": d.get("sampling_mode")}
 
+    if incomplete:
+        print(f"warning: skipping launches not completed successfully: "
+              f"{', '.join(sorted(incomplete))}", file=sys.stderr)
     if not out:
         present = sorted({q.name for q in tree.glob("*/*/*/*") if q.is_dir()})
-        sys.exit(f"error: no baseline matching '{args.baseline}' under {tree}\n"
+        sys.exit(f"error: no {'completed ' if managed else ''}baseline matching "
+                 f"'{args.baseline}' under {tree}\n"
                  f"  baselines present: {', '.join(present) or 'none'}")
 
     dst = Path(args.out)
