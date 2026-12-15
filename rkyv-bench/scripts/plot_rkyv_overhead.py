@@ -229,16 +229,15 @@ def style(serif, font_size):
 
 # ---------------------------------------------------------------- main
 def main():
-    here = Path(__file__).resolve().parent
     ap = argparse.ArgumentParser(
         description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("source", nargs="*", default=[str(here / "samples.json")],
+    ap.add_argument("source", nargs="*", default=["samples.json"],
                     help="samples.json files of raw timings, one for each panel "
-                         "(default: samples.json here)")
+                         "(default: samples.json)")
     ap.add_argument("--title", action="append", dest="titles", metavar="TEXT",
                     help="the title of a panel; give one for each file")
-    ap.add_argument("-o", "--out", default=str(here / "rkyv_overhead"),
-                    help="output path without extension")
+    ap.add_argument("-o", "--out", default="rkyv_overhead",
+                    help="output path without extension (default: %(default)s)")
     ap.add_argument("--op", action="append", choices=OPS, dest="ops",
                     help="restrict to these operations (repeatable)")
     ap.add_argument("--subject", choices=ARMS, default="rkyv",
