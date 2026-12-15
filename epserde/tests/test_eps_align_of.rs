@@ -223,3 +223,71 @@ impl DeserInner for HandWritten {
 fn test_default() {
     assert_eq!(HandWritten::eps_align_of(), align_of::<HandWritten>());
 }
+
+// Alignments larger than that of the blocks allocated by the methods loading
+// data into memory (64 bytes), and than the size of a page
+
+#[derive(Epserde, Clone, Copy, Debug, PartialEq)]
+#[epserde(zero_copy)]
+#[repr(C, align(256))]
+struct Large([u8; 256]);
+
+#[derive(Epserde, Clone, Copy, Debug, PartialEq)]
+#[epserde(zero_copy)]
+#[repr(C, align(131072))]
+struct Huge([u8; 131072]);
+
+/// Loads a value several times with all methods allocating memory.
+#[cfg(feature = "std")]
+fn check_load<T>(name: &str, value: &T) -> Result<()>
+where
+    T: Serialize + Deserialize + PartialEq + core::fmt::Debug + 'static,
+    for<'a> DeserType<'a, T>: PartialEq<T> + core::fmt::Debug,
+{
+    let file = std::env::temp_dir().join(format!("epserde_align_{name}_{}", std::process::id()));
+    // SAFETY: the types of the tests have no uninitialized bytes
+    unsafe { value.store_unchecked(&file)? };
+    let data = std::fs::read(&file)?;
+
+    // Keeping the instances forces the allocator to return different addresses
+    let mut cases = vec![];
+    let mut spacers = vec![];
+    for i in 0..8 {
+        // SAFETY: the data has been just serialized
+        unsafe {
+            cases.push(T::load_mem_unchecked(&file)?);
+            spacers.push(vec![0_u8; 64 * i + 1]);
+            cases.push(T::read_mem_unchecked(data.as_slice(), data.len())?);
+            #[cfg(feature = "mmap")]
+            {
+                cases.push(T::load_mmap_unchecked(&file, Flags::empty())?);
+                let len = data.len();
+                cases.push(T::read_mmap_unchecked(
+                    data.as_slice(),
+                    len,
+                    Flags::empty(),
+                )?);
+            }
+        }
+    }
+    for case in &cases {
+        assert_eq!(case.uncase(), value);
+    }
+    std::fs::remove_file(&file)?;
+    Ok(())
+}
+
+#[cfg(feature = "std")]
+#[test]
+fn test_load() -> Result<()> {
+    check_load("u8", &vec![1_u8, 2, 3])?;
+    check_load("u128", &vec![1_u128, 2, 3])?;
+    check_load("large", &vec![Large([1; 256]); 3])
+}
+
+// Miri takes a long time on this amount of data
+#[cfg(all(feature = "std", not(miri)))]
+#[test]
+fn test_load_huge() -> Result<()> {
+    check_load("huge", &vec![Huge([1; 131072]), Huge([2; 131072])])
+}

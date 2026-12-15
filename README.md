@@ -212,11 +212,16 @@ operation, as the file must not be modified while it is mapped: in the next
 examples we use instead [`load_mmap_checked`], which loads the file into
 `mmap()`-allocated memory.
 
-The memory passed to [`deserialize_eps_checked`] must be [suitably aligned], as
-otherwise an error is returned. The vector returned by `std::fs::read` usually
-is, but there is no guarantee: if you need it, use [`load_mem_checked`], or copy
-the data into an [`AlignedCursor`]. The method [`eps_align_of`] returns a
-sufficient alignment for a type (e.g., `<Vec<u128>>::eps_align_of()` is 16).
+The memory passed to [`deserialize_eps_checked`] must be sufficiently aligned,
+as the deserialized structure contains references to it: in general, it is
+necessary that its address is a multiple of the value returned by the method
+[`eps_align_of`] on the type you are deserializing (here,
+`<[usize; 1000]>::eps_align_of()`), as otherwise you might get an error. The
+documentation of [`deserialize_eps_checked`] explains how to obtain such memory;
+the methods loading or mapping data into memory, such as [`load_mem_checked`]
+and [`load_mmap_checked`], take care of the alignment. For simplicity, in the
+examples we use the vector returned by `std::fs::read`, which in practice is
+sufficiently aligned for the types we use, but there is no guarantee that it is.
 
 The type alias [`DeserType`] can be used to derive the deserialization type
 associated with a type. It contains a lifetime, which is the lifetime of the
@@ -1868,7 +1873,5 @@ European Union nor the Italian MUR can be held responsible for them.
 [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
 [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
 [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
-[`AlignedCursor`]: https://docs.rs/epserde/latest/epserde/utils/aligned_cursor/struct.AlignedCursor.html
 [`eps_align_of`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html#method.eps_align_of
-[suitably aligned]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#alignment
 [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked

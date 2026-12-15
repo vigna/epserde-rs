@@ -76,7 +76,8 @@ impl core::default::Default for Flags {
     }
 }
 
-/// The alignment used by the [`Memory`] variant of [`MemBackend`].
+/// The alignment of the blocks used by the [`Memory`] variant of
+/// [`MemBackend`].
 ///
 /// [`Memory`]: MemBackend::Memory
 pub type MemoryAlignment = crate::Aligned64;
@@ -99,6 +100,9 @@ pub enum MemBackend {
     /// The backend is heap-allocated in a memory region aligned to 64 bytes.
     /// This variant is returned by [`load_mem_unchecked`].
     ///
+    /// If the deserialized type needs a larger alignment, the serialized data
+    /// is stored at the first suitable address of the region.
+    ///
     /// The allocation is held in an [`AliasableBox`] rather than a plain `Box`
     /// because a [`MemCase`] also stores references pointing inside this region:
     /// a plain `Box` asserts unique access to its contents, which conflicts with
@@ -119,6 +123,10 @@ pub enum MemBackend {
 impl MemBackend {
     /// Returns the bytes of the backing memory region, or [`None`] for the
     /// [`None`][owned] (owned) variant.
+    ///
+    /// The serialized data might be followed by zeros. If the deserialized type
+    /// needs an alignment larger than that of the region, it might be also
+    /// preceded by zeros.
     ///
     /// [owned]: MemBackend::None
     pub fn as_bytes(&self) -> Option<&[u8]> {

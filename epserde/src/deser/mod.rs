@@ -112,7 +112,7 @@ pub enum Error {
     ///
     /// [alignment section]: Deserialize#alignment
     #[error(
-        "Alignment error. Most likely you are deserializing from a memory region with insufficient alignment."
+        "Alignment error. Most likely you are deserializing from a memory region with insufficient alignment (DeserInner::eps_align_of returns a sufficient alignment)."
     )]
     AlignmentError,
     /// The file was serialized with a version of ε-serde that is not compatible.
@@ -306,6 +306,8 @@ impl<S: DeserInner> Drop for BackendGuard<S> {
 /// Deserializes a data structure from the bytes of a backend using `deser`,
 /// returning a [`MemCase`] containing the data structure and the backend.
 ///
+/// The serialized data starts at position `offset` of the bytes of the backend.
+///
 /// The backend is written to its final field of the [`MemCase`] before
 /// deserialization, and it is dropped if deserialization errors or panics.
 ///
@@ -315,6 +317,7 @@ impl<S: DeserInner> Drop for BackendGuard<S> {
 /// [`MemBackend::None`].
 unsafe fn deser_from_backend<S: DeserInner>(
     backend: MemBackend,
+    offset: usize,
     deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
     let mut uninit: MaybeUninit<MemCase<S>> = MaybeUninit::uninit();
@@ -329,7 +332,7 @@ unsafe fn deser_from_backend<S: DeserInner>(
     let guard = BackendGuard(ptr);
     // deserialize the data structure
     let mem = unsafe { (*ptr).1.as_bytes().unwrap() };
-    let s = deser(mem)?;
+    let s = deser(&mem[offset..])?;
     core::mem::forget(guard);
     // write the deserialized struct in the MemCase
     unsafe {
@@ -350,6 +353,9 @@ const ZEROED_CHUNK_LEN: usize = 1 << 20;
 /// [`ReadNoStd::read_exact`], which is called on chunks of
 /// [`ZEROED_CHUNK_LEN`] bytes.
 ///
+/// The data is stored at an address that is a multiple of
+/// [`DeserInner::eps_align_of`].
+///
 /// See [`Deserialize::read_mem_unchecked`].
 ///
 /// # Safety
@@ -361,21 +367,23 @@ pub(crate) unsafe fn read_mem_with<S: DeserInner>(
     zeroed: bool,
     deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
-    let pad_to = align_of::<MemoryAlignment>();
-    if align_of::<S>() > pad_to {
-        return Err(Error::AlignmentError.into());
-    }
-    // Round up to MemoryAlignment size; the maximum with pad_to
-    // guarantees a nonzero allocation size even when size is zero.
+    let block_len = align_of::<MemoryAlignment>();
+    // The backend is made of blocks, so it is aligned to the length of a
+    // block: if the type needs a larger alignment, we allocate enough memory to
+    // be able to store the data at a suitable offset.
+    let align = S::eps_align_of().max(block_len);
+    // Round up to a multiple of the length of a block; the maximum with
+    // block_len guarantees a nonzero allocation size even when size is zero.
     let capacity = size
-        .checked_add(crate::pad_align_to(size, pad_to))
+        .checked_add(align - block_len)
+        .and_then(|len| len.checked_add(crate::pad_align_to(len, block_len)))
         .ok_or_else(|| anyhow::anyhow!("Size too large: adding alignment padding overflows usize"))?
-        .max(pad_to);
-    let layout = core::alloc::Layout::from_size_align(capacity, pad_to)?;
+        .max(block_len);
+    let layout = core::alloc::Layout::from_size_align(capacity, block_len)?;
 
-    // SAFETY: the first size bytes of the vector will be filled by
-    // read_exact (which errors out on short reads), and the remaining
-    // bytes are zeroed explicitly below.
+    // SAFETY: size bytes of the vector will be filled by read_exact (which
+    // errors out on short reads), and the remaining bytes are zeroed explicitly
+    // below.
     #[allow(invalid_value)]
     let mut aligned_vec = unsafe {
         #[cfg(not(feature = "std"))]
@@ -390,12 +398,19 @@ pub(crate) unsafe fn read_mem_with<S: DeserInner>(
 
         <Vec<MemoryAlignment>>::from_raw_parts(
             raw as *mut MemoryAlignment,
-            capacity / pad_to,
-            capacity / pad_to,
+            capacity / block_len,
+            capacity / block_len,
         )
     };
 
-    let bytes = aligned_vec.as_mut_ptr() as *mut u8;
+    let start = aligned_vec.as_mut_ptr() as *mut u8;
+    // At most align - block_len, as start is a multiple of block_len
+    let offset = crate::pad_align_to(start as usize, align);
+    // SAFETY: offset + size is at most capacity
+    let bytes = unsafe {
+        start.write_bytes(0, offset);
+        start.add(offset)
+    };
     // The memory is zeroed just before it is read into, and not all at once,
     // so that it is not resident before it is needed (see open_content)
     let chunk_len = if zeroed {
@@ -406,7 +421,7 @@ pub(crate) unsafe fn read_mem_with<S: DeserInner>(
     let mut pos = 0;
     while pos < size {
         let len = chunk_len.min(size - pos);
-        // SAFETY: the chunk is within the first size bytes of the allocation
+        // SAFETY: the chunk is within the size bytes starting at bytes
         let chunk = unsafe {
             if zeroed {
                 bytes.add(pos).write_bytes(0, len);
@@ -419,13 +434,13 @@ pub(crate) unsafe fn read_mem_with<S: DeserInner>(
     // Fixes the last few bytes to guarantee zero-extension semantics
     // for bit vectors and full-vector initialization.
     //
-    // SAFETY: the allocation contains capacity bytes
-    unsafe { bytes.add(size).write_bytes(0, capacity - size) };
+    // SAFETY: the allocation contains capacity - offset bytes starting at bytes
+    unsafe { bytes.add(size).write_bytes(0, capacity - offset - size) };
 
     let backend = MemBackend::Memory(AliasableBox::from(aligned_vec.into_boxed_slice()));
 
     // SAFETY: the caller guarantees that deser is sound on the bytes read
-    unsafe { deser_from_backend(backend, deser) }
+    unsafe { deser_from_backend(backend, offset, deser) }
 }
 
 /// Reads data from a reader into `mmap()`-allocated memory and deserializes
@@ -444,25 +459,32 @@ pub(crate) unsafe fn read_mmap_with<S: DeserInner>(
     flags: Flags,
     deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
+    // The memory is aligned to the size of a page: if the type needs a larger
+    // alignment, we allocate enough memory to be able to store the data at a
+    // suitable offset.
+    let align = S::eps_align_of();
     // The maximum with 16 guarantees a nonzero mapping size even when
     // size is zero.
     let capacity = size
-        .checked_add(crate::pad_align_to(size, 16))
+        .checked_add(align.saturating_sub(mmap_rs::MmapOptions::page_size()))
+        .and_then(|len| len.checked_add(crate::pad_align_to(len, 16)))
         .ok_or_else(|| anyhow::anyhow!("Size too large: adding alignment padding overflows usize"))?
         .max(16);
 
     let mut mmap = mmap_rs::MmapOptions::new(capacity)?
         .with_flags(flags.mmap_flags())
         .map_mut()?;
-    read.read_exact(&mut mmap[..size])?;
+    let offset = crate::pad_align_to(mmap.as_ptr() as usize, align);
+    let end = offset + size;
+    read.read_exact(&mut mmap[offset..end])?;
     // Fixes the last few bytes to guarantee zero-extension semantics
     // for bit vectors.
-    mmap[size..].fill(0);
+    mmap[end..].fill(0);
 
     let backend = MemBackend::Mmap(mmap.make_read_only().map_err(|(_, err)| err)?);
 
     // SAFETY: the caller guarantees that deser is sound on the bytes read
-    unsafe { deser_from_backend(backend, deser) }
+    unsafe { deser_from_backend(backend, offset, deser) }
 }
 
 /// Memory maps a file and deserializes a data structure from it using
@@ -492,7 +514,7 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 
     // SAFETY: the caller guarantees that deser is sound on the content of the
     // file, and that the file is not modified
-    unsafe { deser_from_backend(MemBackend::Mmap(mmap), deser) }
+    unsafe { deser_from_backend(MemBackend::Mmap(mmap), 0, deser) }
 }
 
 /// Main deserialization trait. It is separated from [`DeserInner`] to avoid
@@ -524,15 +546,19 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// detected and reported as [`Error::AlignmentError`].
 ///
 /// The method [`DeserInner::eps_align_of`] returns a sufficient alignment for a
-/// type, which you can use, for example, to allocate memory for its serialized
-/// form.
+/// type: if you pass a byte slice to [`deserialize_eps_checked`] or
+/// [`deserialize_eps_unchecked`], it is your responsibility to make sure that
+/// the address of the slice is a multiple of the returned value. The
+/// documentation of these methods explains how to obtain such a slice.
 ///
-/// The memory of [`Deserialize::read_mem_unchecked`] and
-/// [`Deserialize::load_mem_unchecked`] is aligned to [`MemoryAlignment`] (64
-/// bytes); memory-mapped regions ([`Deserialize::read_mmap_unchecked`],
-/// [`Deserialize::load_mmap_unchecked`], and [`Deserialize::mmap_unchecked`])
-/// are aligned to the page size; an [`AlignedCursor`] is aligned to its block
-/// type (16 bytes by default).
+/// Methods reading data into memory ([`Deserialize::read_mem_unchecked`],
+/// [`Deserialize::load_mem_unchecked`], [`Deserialize::read_mmap_unchecked`],
+/// [`Deserialize::load_mmap_unchecked`], and their checked versions) store the
+/// data with the alignment returned by [`DeserInner::eps_align_of`]. Methods
+/// mapping a file into memory ([`Deserialize::mmap_unchecked`] and its checked
+/// version) provide an alignment to the size of a page, which is sufficient
+/// unless the data contains a zero-copy type with a larger alignment. An
+/// [`AlignedCursor`] is aligned to its block type (16 bytes by default).
 ///
 /// Full-copy deserialization from a reader has no alignment requirement.
 ///
@@ -580,6 +606,8 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// but that is in the eye of the beholder.
 ///
 /// [`DeserInner::eps_align_of`]: crate::deser::DeserInner::eps_align_of
+/// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked
+/// [`deserialize_eps_unchecked`]: Self::deserialize_eps_unchecked
 /// [`NonZeroUsize`]: core::num::NonZeroUsize
 /// [`align_of`]: core::mem::align_of
 /// [`AlignedCursor`]: crate::utils::AlignedCursor
@@ -613,13 +641,36 @@ pub trait Deserialize: DeserInner {
 
     /// ε-copy deserializes a structure of this type from the given backend.
     ///
-    /// The backend must be suitably aligned: see the [alignment section] of
-    /// the trait documentation.
+    /// # Alignment
+    ///
+    /// The address of `backend` must be a multiple of the value returned by
+    /// [`eps_align_of`] on this type, as otherwise this method might return an
+    /// [alignment error], because the returned instance contains references to
+    /// `backend`. In general, a vector of bytes is not sufficiently aligned:
+    ///
+    /// - if the data is in a file or comes from a reader, use one of the methods
+    ///   loading data into memory, such as [`load_mem_unchecked`] and
+    ///   [`read_mem_unchecked`], which allocate memory with a sufficient
+    ///   alignment;
+    ///
+    /// - if you allocate memory yourself, use the value returned by
+    ///   [`eps_align_of`] as alignment, or an [`AlignedCursor`] if the alignment
+    ///   of its blocks is sufficient;
+    ///
+    /// - if the data is already in memory, but it is not sufficiently aligned,
+    ///   pass it to [`read_mem_unchecked`], which will copy it.
+    ///
+    /// See the [alignment section] of the trait documentation for more details.
     ///
     /// # Safety
     ///
     /// See the [trait documentation].
     ///
+    /// [`eps_align_of`]: crate::deser::DeserInner::eps_align_of
+    /// [alignment error]: Error::AlignmentError
+    /// [`load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_unchecked
+    /// [`read_mem_unchecked`]: Self::read_mem_unchecked
+    /// [`AlignedCursor`]: crate::utils::AlignedCursor
     /// [alignment section]: Deserialize#alignment
     /// [trait documentation]: Deserialize
     #[allow(deprecated)]
@@ -647,8 +698,7 @@ pub trait Deserialize: DeserInner {
     /// containing the data structure and the memory. Excess bytes are zeroed
     /// out.
     ///
-    /// The allocated memory will have [`MemoryAlignment`] as alignment: types
-    /// with a higher alignment requirement will cause an [alignment error].
+    /// The data is stored with a [sufficient alignment] for this type.
     ///
     /// For a version using a file path, see [`load_mem_unchecked`].
     ///
@@ -670,7 +720,7 @@ pub trait Deserialize: DeserInner {
     ///
     /// See the [trait documentation].
     ///
-    /// [alignment error]: Error::AlignmentError
+    /// [sufficient alignment]: Deserialize#alignment
     /// [`load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_unchecked
     /// [trait documentation]: Deserialize
     #[allow(deprecated)]
@@ -686,8 +736,7 @@ pub trait Deserialize: DeserInner {
     /// structure from it, returning a [`MemCase`] containing the data structure
     /// and the memory. Excess bytes are zeroed out.
     ///
-    /// The allocated memory will have [`MemoryAlignment`] as alignment: types
-    /// with a higher alignment requirement will cause an [alignment error].
+    /// The data is stored with a [sufficient alignment] for this type.
     ///
     /// For a version using a generic [`std::io::Read`], see
     /// [`read_mem_unchecked`].
@@ -702,7 +751,7 @@ pub trait Deserialize: DeserInner {
     ///
     /// See the [trait documentation].
     ///
-    /// [alignment error]: Error::AlignmentError
+    /// [sufficient alignment]: Deserialize#alignment
     /// [`read_mem_unchecked`]: Self::read_mem_unchecked
     /// [trait documentation]: Deserialize
     #[cfg(feature = "std")]
@@ -852,13 +901,61 @@ pub trait Deserialize: DeserInner {
     /// Safely ε-copy deserializes a structure of this type from the given
     /// backend.
     ///
-    /// The backend must be suitably aligned: see the [alignment section] of
-    /// the trait documentation. Insufficient alignment is reported as an
-    /// error.
-    ///
     /// This is the checked version of [`deserialize_eps_unchecked`]: see the
     /// [`checked`] module.
     ///
+    /// # Alignment
+    ///
+    /// The address of `backend` must be a multiple of the value returned by
+    /// [`eps_align_of`] on this type, as otherwise this method might return an
+    /// [alignment error], because the returned instance contains references to
+    /// `backend`. In general, a vector of bytes is not sufficiently aligned:
+    ///
+    /// - if the data is in a file or comes from a reader, use one of the methods
+    ///   loading data into memory, such as [`load_mem_checked`] and
+    ///   [`read_mem_checked`], which allocate memory with a sufficient
+    ///   alignment;
+    ///
+    /// - if you allocate memory yourself, use the value returned by
+    ///   [`eps_align_of`] as alignment, or an [`AlignedCursor`] if the alignment
+    ///   of its blocks is sufficient;
+    ///
+    /// - if the data is already in memory, but it is not sufficiently aligned,
+    ///   pass it to [`read_mem_checked`], which will copy it.
+    ///
+    /// See the [alignment section] of the trait documentation for more details.
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// # use epserde::prelude::*;
+    /// let data = vec![1_u128, 2, 3];
+    /// let mut bytes = Vec::new();
+    /// data.serialize_checked(&mut bytes)?;
+    ///
+    /// // The vector might be sufficiently aligned, but there is no guarantee
+    /// if bytes.as_ptr() as usize % <Vec<u128>>::eps_align_of() == 0 {
+    ///     let eps = <Vec<u128>>::deserialize_eps_checked(&bytes)?;
+    ///     assert_eq!(eps, data);
+    /// }
+    ///
+    /// // This method copies the bytes into memory with a sufficient alignment
+    /// let case = <Vec<u128>>::read_mem_checked(bytes.as_slice(), bytes.len())?;
+    /// assert_eq!(**case.uncase(), data);
+    ///
+    /// // The blocks of an AlignedCursor are by default aligned to 16 bytes
+    /// assert!(<Vec<u128>>::eps_align_of() <= 16);
+    /// let cursor = <AlignedCursor>::from_slice(&bytes);
+    /// let eps = <Vec<u128>>::deserialize_eps_checked(cursor.as_bytes())?;
+    /// assert_eq!(eps, data);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// [`eps_align_of`]: crate::deser::DeserInner::eps_align_of
+    /// [alignment error]: Error::AlignmentError
+    /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
+    /// [`read_mem_checked`]: Self::read_mem_checked
+    /// [`AlignedCursor`]: crate::utils::AlignedCursor
     /// [alignment section]: Deserialize#alignment
     /// [`deserialize_eps_unchecked`]: Self::deserialize_eps_unchecked
     /// [`checked`]: crate::checked
@@ -1348,11 +1445,12 @@ pub trait DeserInner: Sized {
     ///
     /// If the serialized form of an instance of this type is stored at an
     /// address that is a multiple of the returned value, ε-copy deserialization
-    /// will not return an [alignment error]. The returned value is a power of
-    /// two, so it can be used to allocate memory. It might be larger than
-    /// necessary, as it does not depend on the instance (e.g., on the variant of
-    /// an enum), and as primitive types need an alignment only when they are part
-    /// of zero-copy data.
+    /// will not return an [alignment error] (see the documentation of
+    /// [`deserialize_eps_unchecked`]). The returned value is a power of two, so
+    /// it can be used to allocate memory. It might be larger than necessary, as it
+    /// does not depend on the instance (e.g., on the variant of an enum), and as
+    /// primitive types need an alignment only when they are part of zero-copy
+    /// data.
     ///
     /// For zero-copy types, the returned value is the maximum between
     /// [`align_of`] and [`PadTo::pad_to`]. For deep-copy types, it is the
@@ -1380,6 +1478,7 @@ pub trait DeserInner: Sized {
     /// ```
     ///
     /// [alignment error]: Error::AlignmentError
+    /// [`deserialize_eps_unchecked`]: Deserialize::deserialize_eps_unchecked
     /// [`align_of`]: core::mem::align_of
     /// [`PadTo::pad_to`]: crate::traits::PadTo::pad_to
     fn eps_align_of() -> usize {

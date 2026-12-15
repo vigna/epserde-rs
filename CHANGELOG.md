@@ -40,7 +40,11 @@
   alignment for the ε-copy deserialization of a type. The default
   implementation returns the value of `align_of`, which might be insufficient,
   so manual implementations of `DeserInner` should implement the method, too;
-  the default implementation will be removed in the next breaking release.
+  the default implementation will be removed in the next breaking release. The
+  methods loading data into memory (e.g., `load_mem_checked` and
+  `load_mmap_checked`) use it to support types with any alignment, whereas
+  previously they might have returned an error for types with an alignment larger
+  than 64 bytes, or than the size of a page, respectively.
 
 - `CopyType` has a new constant `ANY_BITS` and a new method
   `is_valid_bits`, with default implementations, which checked deserialization
