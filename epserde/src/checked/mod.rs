@@ -294,8 +294,8 @@
 //!
 //! [`Serialize`]: crate::ser::Serialize
 //! [`Deserialize`]: crate::deser::Deserialize
-//! [`Deserialize::mmap_checked`]: crate::deser::Deserialize::mmap_checked
-//! [`Deserialize::load_full_checked`]: crate::deser::Deserialize::load_full_checked
+//! [`Deserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
+//! [`Deserialize::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
 //! [`Deserialize::deserialize_full_checked`]: crate::deser::Deserialize::deserialize_full_checked
 //! [`MemCase`]: crate::deser::MemCase
 //! [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
