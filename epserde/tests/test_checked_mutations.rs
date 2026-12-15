@@ -6,7 +6,8 @@
 
 //! Checked deserialization of pseudorandom mutations of a serialized instance,
 //! using the code of the fuzz target in the fuzz directory (see the module
-//! fuzz).
+//! fuzz). This test must have the same name of the fuzz target: see
+//! Cargo.toml.
 
 #![cfg(all(feature = "checked", feature = "derive", feature = "std"))]
 
@@ -24,6 +25,14 @@ impl Rng {
         self.0 ^= self.0 >> 27;
         self.0.wrapping_mul(0x2545_F491_4F6C_DD1D)
     }
+}
+
+// The type hash and the type name in the header depend on the path of the types,
+// so the inputs of the corpus, which are mutations of the serialized data,
+// have the same meaning only if the path is that in the fuzz target
+#[test]
+fn test_fuzz_path() {
+    assert_eq!(module_path!(), "checked");
 }
 
 #[test]

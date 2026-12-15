@@ -50,6 +50,13 @@ schema = []
 # stricter requirements (see the checked module)
 checked = []
 
+# The name is that of the fuzz target in fuzz/Cargo.toml: the paths of the fuzzed
+# types, which are part of the serialized data, must be the same in both crates,
+# as otherwise the inputs of the corpus have a different meaning
+[[test]]
+name = "checked"
+path = "tests/test_checked_mutations.rs"
+
 # The examples use the safe (checked) methods
 
 [[example]]
