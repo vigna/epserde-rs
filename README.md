@@ -8,7 +8,10 @@
 [![downloads](https://img.shields.io/crates/d/epserde)](https://crates.io/crates/epserde)
 [![coveralls](https://coveralls.io/repos/github/vigna/epserde-rs/badge.svg?branch=main)](https://coveralls.io/github/vigna/epserde-rs?branch=main)
 
-ε-serde is a Rust framework for ε-_copy_ *ser*ialization and *de*serialization.
+ε-serde is a Rust framework for ε-_copy_ *ser*ialization and *de*serialization:
+when you deserialize your data, you get back your own types, with the methods you
+wrote for them, and this happens almost instantly, even in the case of large data
+structures mapped into memory from disk.
 
 ## Why
 
@@ -23,8 +26,8 @@ attributes, such as transparent huge pages on Linux. Even when using standard
 memory load and deserialization happen much faster as the entire structure can
 be loaded with a single read operation.
 
-ε-serde has the same goals as the zero-copy frameworks above but provides
-different tradeoffs.
+ε-serde has the same goals as the zero-copy frameworks above, but what you get
+back is your own type.
 
 ## How
 
@@ -34,50 +37,55 @@ can build quickly a proper Rust structure whose referenced memory, however, is
 not copied. We call this approach _ε-copy deserialization_, as typically a
 minuscule fraction of the serialized data is copied to build the structure.
 
-The result is similar to that of the frameworks above, but what you get back is
-your own type: the deserialized structure has essentially the same type as the
-one you serialized, except that some type parameters are replaced (e.g., vectors
-become references to slices), so you can use on it the methods you wrote for
-your type. Moreover, as references are resolved at deserialization time, its
-performance is identical to that of a standard, in-memory Rust structure.
+The deserialized structure has essentially the same type as the one you
+serialized, except that some type parameters are replaced (e.g., vectors become
+references to slices), so you can use on it the methods you wrote for your type.
+Moreover, as references are resolved at deserialization time, its performance is
+identical to that of a standard, in-memory Rust structure.
 
 We provide procedural macros implementing serialization and deserialization
 methods, basic (de)serialization for primitive types, vectors, etc., convenience
 memory-mapping methods based on [mmap_rs], and a [`MemCase`] structure that
 couples a deserialized instance with its backend (e.g., a slice of memory or a
-memory-mapped region). A [`MemCase`] provides an [`uncase`] method that yields
-references to the deserialized instance it contains. Moreover, a [`MemCase`] can
-also contain an owned instance, making it possible to use the same code for both
-owned and, say, memory-mapped instances.
+memory-mapped region). A [`MemCase`] can also contain an owned instance, making
+it possible to use the same code for both owned and, say, memory-mapped
+instances.
 
-## Checked and unchecked methods
+## Pros
 
-ε-serde provides two families of serialization and deserialization methods,
-which use the same format:
+- **You get back your own type.** The instance you get by deserialization has
+  essentially the same type as the one you serialized, except that type
+  parameters will be replaced by their deserialization associated type (e.g.,
+  vectors will become references to slices). This is not the case with [rkyv],
+  which requires you to reimplement all methods on a new, different
+  deserialization type, in which, in particular, all primitive types are
+  replaced with [rkyv]'s endianness-specific counterparts. Note that the
+  reimplementation is not a mere delegation: all methods taking or returning a
+  reference to a substructure must be rewritten to use the deserialization type
+  of the substructure.
 
-- The _checked_ methods, whose names end with `_checked`, are safe: whatever the
-  input, deserialization returns a valid value, returns an error, or panics.
-  These are the methods that you should use by default, and that we use in the
-  examples.
+- **Deserialization is almost instant**, with minimal allocation, provided that
+  you designed your type following the ε-serde guidelines or that you use
+  standard types.
 
-- The _unchecked_ methods, whose names end with `_unchecked`, can be faster when
-  deserializing, as they perform no validation, but they are `unsafe`: they must
-  be used only on data coming from a correct serialization. When serializing,
-  there is nothing to validate, so the two families have the same speed.
+- **There is no access overhead.** The structure you get by deserialization has
+  exactly the same performance as the structure you serialized. This is not the
+  case with [zerovec] or [rkyv], which have to resolve relative addressing.
 
-The checked methods can be used with the standard types, and with the types
-deriving [`Epserde`] if they can be used with the types of their fields. An
-[example below](#example-checked-and-unchecked-methods) shows which data is
-validated, and at which cost.
+- **You can safely deserialize untrusted data.** Whatever the input, the
+  [checked methods](#example-checked-and-unchecked-methods) return a valid
+  value, return an error, or panic. If the data comes from a correct
+  serialization, you can avoid the cost of validation using the unchecked
+  methods.
 
-## Who
+- **You can serialize instances larger than the available memory**, and later
+  map them into memory, as you can serialize instances containing references to
+  slices, or even exact-size iterators, and they will be deserialized as if you
+  had written a vector.
 
-Tommaso Fontana, while working at INRIA under the supervision of Stefano
-Zacchiroli, came up with the basic idea for ε-serde, that is, replacing
-instances with equivalent references. The code was developed jointly with
-Sebastiano Vigna, who came up with the [`MemCase`] and the
-[`ZeroCopy`]/[`DeepCopy`] logic. Valentin Lorentz joined later, providing
-major improvements in soundness.
+- **You can deserialize from read-only supports**, as all dynamic information
+  generated at deserialization time is stored in newly allocated memory. This is
+  not the case with [Abomonation].
 
 ## Cons
 
@@ -118,9 +126,9 @@ These are the main limitations you should be aware of before choosing to use
   get a field of type `&[T]` after deserialization, so you must write your code
   in a way that works for both types (e.g., by using `AsRef<[T]>`).
 
-- The [checked methods](#checked-and-unchecked-methods) validate in linear time
-  strings and sequences of zero-copy values whose type has invalid bit patterns
-  (e.g., vectors of booleans).
+- The [checked methods](#example-checked-and-unchecked-methods) validate in
+  linear time strings and sequences of zero-copy values whose type has invalid
+  bit patterns (e.g., vectors of booleans).
 
 - Serialization copies the values of zero-copy types with [padding] to replace
   the padding with zeros, so it can be up to twice as slow as that of types
@@ -128,34 +136,14 @@ These are the main limitations you should be aware of before choosing to use
 
 - The serialized format is endianness-dependent.
 
-## Pros
+## Who
 
-- The instance you get by deserialization has essentially the same type as the
-  one you serialized, except that type parameters will be replaced by their
-  deserialization associated type (e.g., vectors will become references to
-  slices). This is not the case with [rkyv], which requires you to reimplement
-  all methods on a new, different deserialization type, in which, in particular,
-  all primitive types are replaced with [rkyv]'s endianness-specific
-  counterparts. Note that the reimplementation is not a mere delegation: all
-  methods taking or returning a reference to a substructure must be rewritten to
-  use the deserialization type of the substructure.
-
-- Almost instant deserialization with minimal allocation provided that you
-  designed your type following the ε-serde guidelines or that you use standard
-  types.
-
-- The structure you get by deserialization has exactly the same performance as
-  the structure you serialized. This is not the case with [zerovec] or [rkyv],
-  which have to resolve relative addressing.
-
-- You can serialize instances containing references to slices, or even
-  exact-size iterators, and they will be deserialized as if you had written a
-  vector. It is thus possible to serialize instances larger than the available
-  memory, and later map them into memory.
-
-- You can deserialize from read-only supports, as all dynamic information
-  generated at deserialization time is stored in newly allocated memory. This is
-  not the case with [Abomonation].
+Tommaso Fontana, while working at INRIA under the supervision of Stefano
+Zacchiroli, came up with the basic idea for ε-serde, that is, replacing
+instances with equivalent references. The code was developed jointly with
+Sebastiano Vigna, who came up with the [`MemCase`] and the
+[`ZeroCopy`]/[`DeepCopy`] logic. Valentin Lorentz joined later, providing
+major improvements in soundness.
 
 ## Example: Zero-copy of standard types
 
@@ -204,13 +192,19 @@ assert_eq!(s, **u.uncase());
 Note how we serialize an array, but we deserialize a reference. The reference
 points inside `b`, so there is no copy performed. The call to
 [`deserialize_full_checked`] creates a new array instead. The fourth call maps
-the data structure into memory and returns a [`MemCase`] that can be used to get
-a reference to the array; moreover, the [`MemCase`] can be passed to other
-functions or stored in a structure field, as it contains both the structure and
-the memory-mapped region that supports it. Memory mapping is the only unsafe
+the data structure into memory and returns a [`MemCase`], whose [`uncase`] method
+yields a reference to the deserialized instance it contains (here, a reference
+to the array); moreover, the [`MemCase`] can be passed to other functions or
+stored in a structure field, as it contains both the structure and the
+memory-mapped region that supports it. Memory mapping is the only unsafe
 operation, as the file must not be modified while it is mapped: in the next
 examples we use instead [`load_mmap_checked`], which loads the file into
 `mmap()`-allocated memory.
+
+The methods whose names end with `_checked` validate the data they deserialize,
+and they are those you should use by default; [another
+example](#example-checked-and-unchecked-methods) describes them, together with
+their unchecked variants.
 
 The type alias [`DeserType`] can be used to derive the deserialization type
 associated with a type. It contains a lifetime, which is the lifetime of the
@@ -618,6 +612,23 @@ methods](#example-checked-and-unchecked-methods).
 
 ## Example: Checked and unchecked methods
 
+ε-serde provides two families of serialization and deserialization methods,
+which use the same format, so data serialized with the methods of a family can be
+deserialized with those of the other one:
+
+- The _checked_ methods, whose names end with `_checked`, are safe: whatever the
+  input, deserialization returns a valid value, returns an error, or panics.
+  These are the methods that you should use by default, and that we use in the
+  other examples.
+
+- The _unchecked_ methods, whose names end with `_unchecked`, can be faster when
+  deserializing, as they perform no validation, but they are `unsafe`: they must
+  be used only on data coming from a correct serialization. When serializing,
+  there is nothing to validate, so the two families have the same speed.
+
+The checked methods can be used with the standard types, and with the types
+deriving [`Epserde`] if they can be used with the types of their fields.
+
 The checked methods validate the data they deserialize, so corrupted or
 malicious data yields an error. Strings are checked to be valid UTF-8; moreover,
 some types have _invalid bit patterns_, that is, sequences of bytes that do not
@@ -696,9 +707,6 @@ let t = unsafe { <Shape<Vec<bool>>>::load_full_unchecked(&file)? };
 assert_eq!(t, s);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
-
-Data serialized with the checked methods can be deserialized with the unchecked
-ones, and vice versa.
 
 ## Example: Asserting properties of types
 
@@ -1295,7 +1303,7 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
   derive macros require the standard library.
 
 - `checked` (default): the safe [checked
-  methods](#checked-and-unchecked-methods) for types implementing [`Checkable`],
+  methods](#example-checked-and-unchecked-methods) for types implementing [`Checkable`],
   and the attributes and macros [asserting properties of
   types](#example-asserting-properties-of-types).
 
