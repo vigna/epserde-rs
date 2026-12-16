@@ -32,10 +32,14 @@ Since in these data structures typically most of the data is given by large
 chunks of memory in the form of slices or vectors, at deserialization time one
 can build quickly a proper Rust structure whose referenced memory, however, is
 not copied. We call this approach _ε-copy deserialization_, as typically a
-minuscule fraction of the serialized data is copied to build the structure. The
-result is similar to that of the frameworks above, but the performance of the
-deserialized structure will be identical to that of a standard, in-memory Rust
-structure, as references are resolved at deserialization time.
+minuscule fraction of the serialized data is copied to build the structure.
+
+The result is similar to that of the frameworks above, but what you get back is
+your own type: the deserialized structure has essentially the same type as the
+one you serialized, except that some type parameters are replaced (e.g., vectors
+become references to slices), so you can use on it the methods you wrote for
+your type. Moreover, as references are resolved at deserialization time, its
+performance is identical to that of a standard, in-memory Rust structure.
 
 We provide procedural macros implementing serialization and deserialization
 methods, basic (de)serialization for primitive types, vectors, etc., convenience
@@ -126,10 +130,6 @@ These are the main limitations you should be aware of before choosing to use
 
 ## Pros
 
-- Almost instant deserialization with minimal allocation provided that you
-  designed your type following the ε-serde guidelines or that you use standard
-  types.
-
 - The instance you get by deserialization has essentially the same type as the
   one you serialized, except that type parameters will be replaced by their
   deserialization associated type (e.g., vectors will become references to
@@ -139,6 +139,10 @@ These are the main limitations you should be aware of before choosing to use
   counterparts. Note that the reimplementation is not a mere delegation: all
   methods taking or returning a reference to a substructure must be rewritten to
   use the deserialization type of the substructure.
+
+- Almost instant deserialization with minimal allocation provided that you
+  designed your type following the ε-serde guidelines or that you use standard
+  types.
 
 - The structure you get by deserialization has exactly the same performance as
   the structure you serialized. This is not the case with [zerovec] or [rkyv],
