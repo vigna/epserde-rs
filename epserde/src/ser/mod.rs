@@ -111,8 +111,25 @@ pub enum Error {
 /// - the _unchecked_ methods, whose names end with `_unchecked`, are available
 ///   for all types, but they are unsafe.
 ///
+/// A checked method and its unchecked version perform the same operations, so
+/// they write the same bytes, at the same speed: there is nothing to validate
+/// during serialization. The checked methods are safe because the
+/// implementation of [`Checkable`] guarantees that the serialization code is
+/// sound; moreover, they check at compile time the assertions of the attributes
+/// of the types involved (see the [assertions] section of the [`checked`]
+/// module). The unchecked methods are useful for types not implementing
+/// [`Checkable`], or when the feature `checked` is not enabled.
+///
 /// For example, [`serialize_checked`] serializes to a backend, and the
 /// convenience method [`store_checked`] serializes to a file.
+///
+/// # Serializing several structures
+///
+/// You can serialize several structures to the same backend, one after the
+/// other, as the serialized form of each structure is self-contained. If you
+/// want to ε-copy deserialize them in place, however, before serializing each
+/// structure you must pad the backend to a multiple of the value returned by
+/// [`eps_align_of`] on its type: see the [example] in the crate documentation.
 ///
 /// # Safety
 ///
@@ -146,8 +163,7 @@ pub enum Error {
 /// ```
 ///
 /// Types implementing [`Checkable`] can be serialized safely using the checked
-/// methods, which check at compile time the assertions of the attributes of the
-/// types involved (see the [assertions] section of the [`checked`] module).
+/// methods.
 ///
 /// Copying the values of types with padding makes their serialization slower:
 /// see the [padding] section of the [`checked`] module.
@@ -159,6 +175,8 @@ pub enum Error {
 /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [assertions]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
+/// [`eps_align_of`]: crate::deser::DeserInner::eps_align_of
+/// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
 /// [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
 /// [`store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
 /// [`Serialize::store_unchecked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_unchecked
@@ -166,10 +184,16 @@ pub trait Serialize {
     /// Serializes the type using the given backend, returning the number of
     /// bytes written.
     ///
+    /// This method writes the same bytes as [`serialize_checked`], at the same
+    /// speed, but it can be used also with types not implementing
+    /// [`Checkable`].
+    ///
     /// # Safety
     ///
     /// See the [trait documentation].
     ///
+    /// [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
+    /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
     /// [trait documentation]: Serialize
     #[allow(deprecated)]
     unsafe fn serialize_unchecked(&self, backend: &mut impl WriteNoStd) -> Result<usize> {
@@ -224,10 +248,14 @@ pub trait Serialize {
     /// Safely serializes the type using the given backend, returning the
     /// number of bytes written.
     ///
-    /// This is the checked version of [`serialize_unchecked`]: see the
-    /// [`checked`] module.
+    /// This is the checked version of [`serialize_unchecked`]: it writes the
+    /// same bytes, at the same speed, but it is safe, as the implementation of
+    /// [`Checkable`] guarantees that the serialization code is sound. Moreover,
+    /// it checks at compile time the [assertions] of the attributes of the
+    /// types involved. See the [`checked`] module for more details.
     ///
     /// [`serialize_unchecked`]: Self::serialize_unchecked
+    /// [assertions]: crate::checked#assertions
     /// [`checked`]: crate::checked
     #[cfg(feature = "checked")]
     fn serialize_checked(&self, backend: &mut impl WriteNoStd) -> Result<usize>

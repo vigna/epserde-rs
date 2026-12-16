@@ -32,7 +32,10 @@
 //! The _unchecked_ methods of [`Serialize`] and [`Deserialize`] (whose names
 //! end with `_unchecked`) are available for all types, but they are unsafe, as
 //! they perform no validation. The two families of methods use the same format,
-//! so data serialized by either can be deserialized by the other.
+//! so data serialized by either can be deserialized by the other. Their speed
+//! can differ only in deserialization: in serialization there is nothing to
+//! validate, and the checked methods perform the same operations as the
+//! unchecked ones.
 //!
 //! Memory mapping a file ([`Deserialize::mmap_checked`]) is still unsafe, as
 //! the file might be modified while it is mapped; its only safety requirement

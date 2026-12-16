@@ -497,6 +497,10 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// - the _unchecked_ methods, whose names end with `_unchecked`, are available
 ///   for all types, but they are unsafe.
 ///
+/// On data coming from a correct serialization, a checked method and its
+/// unchecked version return the same value, but the checked method can be
+/// slower, as it validates the data (see [below](#checked-deserialization)).
+///
 /// Besides methods deserializing from a backend, there are several convenience
 /// methods to load or map into memory structures that have been previously
 /// serialized. See, for example, [`Deserialize::load_full_checked`],
@@ -530,6 +534,10 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// Insufficient alignment is detected and reported as
 /// [`Error::AlignmentError`].
 ///
+/// If you serialize several structures one after the other, the requirement
+/// applies to the address of the first byte of each structure, so you must add
+/// padding between them: see the [example] in the crate documentation.
+///
 /// More precisely, ε-copy deserialization requires an alignment to the maximum
 /// of [`PadTo::pad_to`] over the zero-copy types stored in the serialized data,
 /// including those in full-copy fields, but excluding primitive types that are
@@ -541,8 +549,13 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// # Checked deserialization
 ///
 /// The checked methods validate the deserialized values and address the first
-/// two issues of the next section. They evaluate at compile time the assertions
-/// of the attributes of the types involved (see the [assertions] section of the
+/// two issues of the next section. Validation takes [linear time] on strings,
+/// and on sequences of zero-copy values whose type has invalid bit patterns
+/// (e.g., `bool`). Moreover, [memory usage] is proportional to the length of
+/// the input, also when the input contains corrupted lengths.
+///
+/// The checked methods also evaluate at compile time the assertions of the
+/// attributes of the types involved (see the [assertions] section of the
 /// [`checked`] module), so using them on an instantiation of a generic type
 /// violating its attributes is a compile-time error.
 ///
@@ -597,6 +610,9 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [assertions]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
+/// [linear time]: https://docs.rs/epserde/latest/epserde/checked/index.html#linear-time-validation
+/// [memory usage]: https://docs.rs/epserde/latest/epserde/checked/index.html#memory-usage
+/// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
 /// [`Deserialize::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
 /// [`Deserialize::load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
 /// [`Deserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
@@ -607,10 +623,15 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 pub trait Deserialize: DeserInner {
     /// Fully deserializes a structure of this type from the given backend.
     ///
+    /// This method does not validate the deserialized values, so it can be
+    /// faster than [`deserialize_full_checked`], but it must be used only on
+    /// data coming from a correct serialization.
+    ///
     /// # Safety
     ///
     /// See the [trait documentation].
     ///
+    /// [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_full_checked
     /// [trait documentation]: Deserialize
     #[allow(deprecated)]
     unsafe fn deserialize_full_unchecked(backend: &mut impl ReadNoStd) -> Result<Self> {
@@ -619,6 +640,10 @@ pub trait Deserialize: DeserInner {
     }
 
     /// ε-copy deserializes a structure of this type from the given backend.
+    ///
+    /// This method does not validate the deserialized values, so it can be
+    /// faster than [`deserialize_eps_checked`], but it must be used only on
+    /// data coming from a correct serialization.
     ///
     /// # Alignment
     ///
@@ -645,6 +670,7 @@ pub trait Deserialize: DeserInner {
     ///
     /// See the [trait documentation].
     ///
+    /// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked
     /// [`eps_align_of`]: crate::deser::DeserInner::eps_align_of
     /// [alignment error]: Error::AlignmentError
     /// [`load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_unchecked
@@ -860,10 +886,19 @@ pub trait Deserialize: DeserInner {
     /// Safely and fully deserializes a structure of this type from the given
     /// backend.
     ///
-    /// This is the checked version of [`deserialize_full_unchecked`]: see the
-    /// [`checked`] module.
+    /// This is the checked version of [`deserialize_full_unchecked`]: it
+    /// validates the deserialized values, so it is safe on any input, but it
+    /// can be slower. Validation takes [linear time] on strings, and on
+    /// sequences of zero-copy values whose type has invalid bit patterns (e.g.,
+    /// `bool`). Moreover, as the length of the input is not known, large
+    /// vectors of zero-copy values are read in chunks, to bound [memory usage]:
+    /// to deserialize the content of a file, [`load_full_checked`] is faster.
+    /// See the [`checked`] module for more details.
     ///
     /// [`deserialize_full_unchecked`]: Self::deserialize_full_unchecked
+    /// [linear time]: crate::checked#linear-time-validation
+    /// [memory usage]: crate::checked#memory-usage
+    /// [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
     /// [`checked`]: crate::checked
     #[cfg(feature = "checked")]
     fn deserialize_full_checked(backend: &mut impl ReadNoStd) -> Result<Self>
@@ -880,8 +915,13 @@ pub trait Deserialize: DeserInner {
     /// Safely ε-copy deserializes a structure of this type from the given
     /// backend.
     ///
-    /// This is the checked version of [`deserialize_eps_unchecked`]: see the
-    /// [`checked`] module.
+    /// This is the checked version of [`deserialize_eps_unchecked`]: it
+    /// validates the deserialized values, also when they are referenced in
+    /// place, so it is safe on any input, but it can be slower. Validation
+    /// takes [linear time] on strings, and on sequences of zero-copy values
+    /// whose type has invalid bit patterns (e.g., `bool`); the elements of
+    /// other sequences of zero-copy values are not inspected. See the
+    /// [`checked`] module for more details.
     ///
     /// # Alignment
     ///
@@ -937,6 +977,7 @@ pub trait Deserialize: DeserInner {
     /// [`AlignedCursor`]: crate::utils::AlignedCursor
     /// [alignment section]: Deserialize#alignment
     /// [`deserialize_eps_unchecked`]: Self::deserialize_eps_unchecked
+    /// [linear time]: crate::checked#linear-time-validation
     /// [`checked`]: crate::checked
     #[cfg(feature = "checked")]
     fn deserialize_eps_checked(backend: &'_ [u8]) -> Result<Self::DeserType<'_>>

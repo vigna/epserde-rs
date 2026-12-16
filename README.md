@@ -56,9 +56,10 @@ which use the same format:
   These are the methods that you should use by default, and that we use in the
   examples.
 
-- The _unchecked_ methods, whose names end with `_unchecked`, can be faster, as
-  they perform no validation, but they are `unsafe`: they must be used only on
-  data coming from a correct serialization.
+- The _unchecked_ methods, whose names end with `_unchecked`, can be faster when
+  deserializing, as they perform no validation, but they are `unsafe`: they must
+  be used only on data coming from a correct serialization. When serializing,
+  there is nothing to validate, so the two families have the same speed.
 
 The checked methods can be used with the standard types, and with the types
 deriving [`Epserde`] if they can be used with the types of their fields. An
@@ -1005,6 +1006,65 @@ let t: Data<&[i32]> = <Data<Box<[i32]>>>::deserialize_eps_checked(b.as_ref())?;
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+## Example: Several structures in the same file
+
+You can serialize several structures one after the other, as the serialized form
+of each structure is self-contained. If you want to ε-copy deserialize them in
+place, however, the first byte of each structure must be [sufficiently aligned]:
+before serializing a structure, you must pad the data to a multiple of the value
+returned by the method [`eps_align_of`] on its type:
+
+```rust
+# use epserde::prelude::*;
+use std::io::{BufReader, BufWriter, Seek, SeekFrom, Write};
+
+let v: Vec<u8> = vec![0, 1, 2];
+let w: Vec<u64> = vec![3, 4, 5];
+
+let mut file = std::env::temp_dir();
+file.push("serialized_several");
+let mut writer = BufWriter::new(std::fs::File::create(&file)?);
+
+// Serialize the first vector, which starts at position zero
+let len = v.serialize_checked(&mut writer)?;
+// Pad the file so that the second vector is aligned, and serialize it
+let start = len.next_multiple_of(<Vec<u64>>::eps_align_of());
+writer.write_all(&vec![0; start - len])?;
+w.serialize_checked(&mut writer)?;
+drop(writer);
+
+// Load the file in memory aligned to 16 bytes
+let b = <AlignedCursor>::from_slice(&std::fs::read(&file)?);
+let b = b.as_bytes();
+
+// Both vectors are deserialized as references inside b
+let t: &[u8] = <Vec<u8>>::deserialize_eps_checked(&b[..len])?;
+let u: &[u64] = <Vec<u64>>::deserialize_eps_checked(&b[start..])?;
+assert_eq!(v, t);
+assert_eq!(w, u);
+
+// Full-copy deserialization leaves the reader at the end of the structure, so
+// we just have to skip the padding
+let mut reader = BufReader::new(std::fs::File::open(&file)?);
+let t = <Vec<u8>>::deserialize_full_checked(&mut reader)?;
+reader.seek(SeekFrom::Start(start as u64))?;
+let u = <Vec<u64>>::deserialize_full_checked(&mut reader)?;
+assert_eq!(v, t);
+assert_eq!(w, u);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+The start of the memory region containing the data must be sufficiently aligned
+for all the structures, too. Note that ε-copy deserialization does not return
+the number of bytes it has read, so you must know where each structure starts:
+for example, you can store the starting positions separately.
+
+If you use only full-copy deserialization, no padding is necessary. The same
+happens if you load each structure with [`read_mem_checked`], passing a reader
+positioned at the start of the structure and the length returned by
+[`serialize_checked`], as the structure will be copied into its own,
+sufficiently aligned memory.
+
 ## Example (advanced): Structures containing references
 
 It is technically possible to serialize and ε-copy deserialize structures
@@ -1842,4 +1902,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
 [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
 [`eps_align_of`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html#method.eps_align_of
+[sufficiently aligned]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#alignment
+[`read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_checked
+[`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
 [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked
