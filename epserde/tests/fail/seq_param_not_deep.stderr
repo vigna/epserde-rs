@@ -72,11 +72,14 @@ error[E0277]: `Vec<A>` cannot be serialized by ε-serde, as it does not implemen
 help: `Vec<T>` implements trait `SerHelper<T>`
   --> src/impls/vec.rs
    |
-   | impl<T: ZeroCopy> SerHelper<Zero> for Vec<T> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SerHelper<epserde::traits::Zero>`
+   |         impl<T: ZeroCopy> SerHelper<Zero> for $ty {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SerHelper<epserde::traits::Zero>`
 ...
-   | impl<T: DeepCopy> SerHelper<Deep> for Vec<T> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SerHelper<Deep>`
+   |         impl<T: DeepCopy> SerHelper<Deep> for $ty {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SerHelper<Deep>`
+...
+   | impl_seq!(Vec<T>, Vec<DeserType<'a, T>>);
+   | ---------------------------------------- in this macro invocation
    = note: required for `Vec<A>` to implement `epserde::ser::SerInner`
 note: required by a bound in `epserde::ser::WriteWithNames::write`
   --> src/ser/write_with_names.rs
@@ -85,7 +88,7 @@ note: required by a bound in `epserde::ser::WriteWithNames::write`
 ...
    |     unsafe fn write<V: SerInner>(&mut self, _field_name: &str, value: &V) -> Result<()> {
    |                        ^^^^^^^^ required by this bound in `WriteWithNames::write`
-   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+   = note: this error originates in the derive macro `Epserde` which comes from the expansion of the macro `impl_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
   --> tests/fail/seq_param_not_deep.rs:12:14
@@ -113,17 +116,21 @@ error[E0277]: `Vec<A>` cannot be deserialized by ε-serde, as it does not implem
 help: `Vec<T>` implements trait `DeserHelper<T>`
   --> src/impls/vec.rs
    |
-   | impl<T: ZeroCopy> DeserHelper<Zero> for Vec<T> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<epserde::traits::Zero>`
+   |         impl<T: ZeroCopy> DeserHelper<Zero> for $ty {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<epserde::traits::Zero>`
 ...
-   | impl<T: DeepCopy + DeserInner> DeserHelper<Deep> for Vec<T> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<Deep>`
+   |         impl<T: DeepCopy + DeserInner> DeserHelper<Deep> for $ty {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<Deep>`
+...
+   | impl_seq!(Vec<T>, Vec<DeserType<'a, T>>);
+   | ---------------------------------------- in this macro invocation
    = note: required for `Vec<A>` to implement `DeserInner`
 note: required by a bound in `__check_type_covariance`
   --> src/deser/mod.rs
    |
    | pub fn __check_type_covariance<T: DeserInner>() {
    |                                   ^^^^^^^^^^ required by this bound in `__check_type_covariance`
+   = note: this error originates in the macro `impl_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
   --> tests/fail/seq_param_not_deep.rs:12:14
@@ -146,12 +153,16 @@ error[E0277]: `Vec<A>` cannot be deserialized by ε-serde, as it does not implem
 help: `Vec<T>` implements trait `DeserHelper<T>`
   --> src/impls/vec.rs
    |
-   | impl<T: ZeroCopy> DeserHelper<Zero> for Vec<T> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<epserde::traits::Zero>`
+   |         impl<T: ZeroCopy> DeserHelper<Zero> for $ty {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<epserde::traits::Zero>`
 ...
-   | impl<T: DeepCopy + DeserInner> DeserHelper<Deep> for Vec<T> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<Deep>`
+   |         impl<T: DeepCopy + DeserInner> DeserHelper<Deep> for $ty {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<Deep>`
+...
+   | impl_seq!(Vec<T>, Vec<DeserType<'a, T>>);
+   | ---------------------------------------- in this macro invocation
    = note: required for `Vec<A>` to implement `DeserInner`
+   = note: this error originates in the macro `impl_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
   --> tests/fail/seq_param_not_deep.rs:10:10
@@ -175,10 +186,13 @@ error[E0277]: the elements of `Vec<A>` cannot be deserialized by ε-serde, as th
 help: `Vec<T>` implements trait `DeserHelper<T>`
   --> src/impls/vec.rs
    |
-   | impl<T: ZeroCopy> DeserHelper<Zero> for Vec<T> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<epserde::traits::Zero>`
+   |         impl<T: ZeroCopy> DeserHelper<Zero> for $ty {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<epserde::traits::Zero>`
 ...
-   | impl<T: DeepCopy + DeserInner> DeserHelper<Deep> for Vec<T> {
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<Deep>`
+   |         impl<T: DeepCopy + DeserInner> DeserHelper<Deep> for $ty {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<Deep>`
+...
+   | impl_seq!(Vec<T>, Vec<DeserType<'a, T>>);
+   | ---------------------------------------- in this macro invocation
    = note: required for `Vec<A>` to implement `DeserInner`
-   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+   = note: this error originates in the derive macro `Epserde` which comes from the expansion of the macro `impl_seq` (in Nightly builds, run with -Z macro-backtrace for more info)

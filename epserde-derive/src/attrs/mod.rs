@@ -30,6 +30,7 @@ pub(crate) fn is_force_full_copy(field: &syn::Field) -> bool {
 }
 
 /// Parsed epserde attributes.
+#[derive(Default)]
 pub(crate) struct EpserdeAttrs {
     /// Whether the type has `#[repr(C)]`.
     pub(crate) is_repr_c: bool,
@@ -37,17 +38,24 @@ pub(crate) struct EpserdeAttrs {
     pub(crate) is_zero_copy: bool,
     /// Whether `#[epserde(deep_copy)]` was specified.
     pub(crate) is_deep_copy: bool,
-    /// Whether `#[epserde(checkable)]` was specified.
+    /// Whether `#[epserde(checkable)]` was specified, which asserts that the
+    /// types of the fields implement `Checkable`.
     pub(crate) checkable: bool,
-    /// Whether `#[epserde(no_padding)]` was specified.
+    /// Whether `#[epserde(no_padding)]` was specified, which asserts that the
+    /// type and the types of its fields have no padding.
     pub(crate) no_padding: bool,
-    /// Whether `#[epserde(no_bit_scan)]` was specified.
+    /// Whether `#[epserde(no_bit_scan)]` was specified, which asserts that
+    /// checked deserialization of the type does not validate the elements of
+    /// sequences of zero-copy values.
     pub(crate) no_bit_scan: bool,
-    /// Whether `#[epserde(no_utf8_scan)]` was specified.
+    /// Whether `#[epserde(no_utf8_scan)]` was specified, which asserts that
+    /// checked deserialization of the type does not validate strings.
     pub(crate) no_utf8_scan: bool,
-    /// Additional where-clause predicates for `DeserInner` impl.
+    /// Additional where-clause predicates for `DeserInner` impl from
+    /// `#[epserde(bound(deser = "..."))]`.
     pub(crate) deser_bounds: Vec<WherePredicate>,
-    /// Additional where-clause predicates for `SerInner` impl.
+    /// Additional where-clause predicates for `SerInner` impl from
+    /// `#[epserde(bound(ser = "..."))]`.
     pub(crate) ser_bounds: Vec<WherePredicate>,
     /// Type-parameter idents listed in `#[epserde(full_copy(...))]`. These are
     /// pinned to full-copy: removed from the `DeserType` substitution set, and
@@ -144,54 +152,41 @@ fn parse_param_list(
 
 /// Parses `#[epserde(...)]` attributes.
 pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAttrs> {
-    let is_repr_c = repr_hints(&input.attrs)?.iter().any(|hint| hint == "C");
-
-    let mut is_zero_copy = false;
-    let mut is_deep_copy = false;
-    let mut checkable = false;
-    let mut no_padding = false;
-    let mut no_bit_scan = false;
-    let mut no_utf8_scan = false;
-    let mut deser_bounds = Vec::new();
-    let mut ser_bounds = Vec::new();
-    let mut full_copy_params = Vec::new();
-    let mut phantom_params = Vec::new();
+    let mut attrs = EpserdeAttrs {
+        is_repr_c: repr_hints(&input.attrs)?.iter().any(|hint| hint == "C"),
+        ..Default::default()
+    };
 
     for attr in &input.attrs {
         if attr.meta.path().is_ident("epserde") {
             attr.parse_nested_meta(|meta| {
-                if meta.path.is_ident("zero_copy") {
-                    is_zero_copy = true;
-                    Ok(())
-                } else if meta.path.is_ident("deep_copy") {
-                    is_deep_copy = true;
-                    Ok(())
-                } else if meta.path.is_ident("checkable") {
-                    checkable = true;
-                    Ok(())
-                } else if meta.path.is_ident("no_padding") {
-                    no_padding = true;
-                    Ok(())
-                } else if meta.path.is_ident("no_bit_scan") {
-                    no_bit_scan = true;
-                    Ok(())
-                } else if meta.path.is_ident("no_utf8_scan") {
-                    no_utf8_scan = true;
+                let flag = [
+                    ("zero_copy", &mut attrs.is_zero_copy),
+                    ("deep_copy", &mut attrs.is_deep_copy),
+                    ("checkable", &mut attrs.checkable),
+                    ("no_padding", &mut attrs.no_padding),
+                    ("no_bit_scan", &mut attrs.no_bit_scan),
+                    ("no_utf8_scan", &mut attrs.no_utf8_scan),
+                ]
+                .into_iter()
+                .find(|(name, _)| meta.path.is_ident(name));
+                if let Some((_, flag)) = flag {
+                    *flag = true;
                     Ok(())
                 } else if meta.path.is_ident("bound") {
                     meta.parse_nested_meta(|inner| {
                         if inner.path.is_ident("deser") {
-                            parse_bound_predicates(&inner, &mut deser_bounds)
+                            parse_bound_predicates(&inner, &mut attrs.deser_bounds)
                         } else if inner.path.is_ident("ser") {
-                            parse_bound_predicates(&inner, &mut ser_bounds)
+                            parse_bound_predicates(&inner, &mut attrs.ser_bounds)
                         } else {
                             Err(inner.error("expected `deser` or `ser`"))
                         }
                     })
                 } else if meta.path.is_ident("full_copy") {
-                    parse_param_list(&meta, "full_copy", &mut full_copy_params)
+                    parse_param_list(&meta, "full_copy", &mut attrs.full_copy_params)
                 } else if meta.path.is_ident("phantom") {
-                    parse_param_list(&meta, "phantom", &mut phantom_params)
+                    parse_param_list(&meta, "phantom", &mut attrs.phantom_params)
                 } else {
                     Err(meta.error(
                         "expected \"zero_copy\", \"deep_copy\", \"checkable\", \"no_padding\", \"no_bit_scan\", \"no_utf8_scan\", \"bound\", \"full_copy\", or \"phantom\"",
@@ -201,7 +196,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
         }
     }
 
-    if is_zero_copy && !is_repr_c {
+    if attrs.is_zero_copy && !attrs.is_repr_c {
         return Err(syn::Error::new_spanned(
             &input.ident,
             format!(
@@ -210,7 +205,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
             ),
         ));
     }
-    if is_zero_copy && is_deep_copy {
+    if attrs.is_zero_copy && attrs.is_deep_copy {
         return Err(syn::Error::new_spanned(
             &input.ident,
             format!(
@@ -220,17 +215,5 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
         ));
     }
 
-    Ok(EpserdeAttrs {
-        is_repr_c,
-        is_zero_copy,
-        is_deep_copy,
-        checkable,
-        no_padding,
-        no_bit_scan,
-        no_utf8_scan,
-        deser_bounds,
-        ser_bounds,
-        full_copy_params,
-        phantom_params,
-    })
+    Ok(attrs)
 }

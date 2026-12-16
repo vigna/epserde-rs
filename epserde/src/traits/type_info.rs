@@ -45,6 +45,16 @@ impl CryptoHasher {
     }
 }
 
+/// Returns the type hash and the alignment hash of a type, as stored in the
+/// header.
+pub(crate) fn header_hashes<S: TypeHash + AlignHash>() -> ([u8; 32], [u8; 32]) {
+    let mut type_hasher = CryptoHasher::new();
+    S::type_hash(&mut type_hasher);
+    let mut align_hasher = CryptoHasher::new();
+    S::align_hash(&mut align_hasher, &mut 0);
+    (type_hasher.finalize(), align_hasher.finalize())
+}
+
 impl Default for CryptoHasher {
     fn default() -> Self {
         Self::new()

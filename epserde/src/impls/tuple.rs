@@ -47,22 +47,38 @@ macro_rules! impl_type_hash {
     }
 }
 
-/// Asserts that the homogeneous tuple type `Tuple`, with `len` elements of
-/// type `T`, has size `len` times the size of `T`, so that its elements tile it
-/// at multiples of the size of `T`, and it has no padding beyond that of `T`.
+/// A homogeneous tuple.
 ///
 /// The layout of tuples is not guaranteed by the language, but current
-/// compilers satisfy the assumption: the assertion is evaluated, at compile
-/// time, wherever ε-serde relies on it.
-pub(crate) const fn assert_homogeneous_layout<Tuple, T>(len: usize) {
-    assert!(
-        core::mem::size_of::<Tuple>() == len * core::mem::size_of::<T>(),
+/// compilers satisfy the assumption that the elements of a homogeneous tuple
+/// tile it: evaluating [`ASSERT_LAYOUT`], at compile time, wherever ε-serde
+/// relies on the assumption guarantees that it holds.
+///
+/// [`ASSERT_LAYOUT`]: HomogeneousTuple::ASSERT_LAYOUT
+pub(crate) trait HomogeneousTuple: Sized {
+    /// The type of the elements.
+    type Element;
+    /// The number of elements.
+    const LEN: usize;
+    /// Asserts that the size of the tuple is [`LEN`] times the size of
+    /// [`Element`], so that the elements tile the tuple at multiples of their
+    /// size, and the tuple has no padding beyond that of its elements.
+    ///
+    /// [`LEN`]: HomogeneousTuple::LEN
+    /// [`Element`]: HomogeneousTuple::Element
+    const ASSERT_LAYOUT: () = assert!(
+        size_of::<Self>() == Self::LEN * size_of::<Self::Element>(),
         "epserde: homogeneous tuple layout assumption violated by this compiler"
     );
 }
 
 macro_rules! impl_tuples {
     ($($t:ident),*) => {
+        impl<T> HomogeneousTuple for ($($t,)*) {
+            type Element = T;
+            const LEN: usize = [$(::core::stringify!($t)),*].len();
+        }
+
         unsafe impl<T: ZeroCopy> CopyType for ($($t,)*)  {
             type Copy = Zero;
             const ANY_BITS: bool = T::ANY_BITS;
@@ -73,7 +89,7 @@ macro_rules! impl_tuples {
             // sequence or the field of a structure
             #[inline(always)]
             fn is_valid_bits(bytes: &[u8]) -> bool {
-                const { assert_homogeneous_layout::<Self, T>([$(::core::stringify!($t)),*].len()) };
+                const { Self::ASSERT_LAYOUT };
                 T::is_valid_bits(bytes)
             }
 
@@ -82,17 +98,16 @@ macro_rules! impl_tuples {
 
             #[inline]
             fn clear_padding(&self, bytes: &mut [core::mem::MaybeUninit<u8>]) {
-                const LEN: usize = [$(::core::stringify!($t)),*].len();
-                const { assert_homogeneous_layout::<Self, T>(LEN) };
+                const { Self::ASSERT_LAYOUT };
                 // SAFETY: the elements of the tuple tile it, as asserted above
                 let elements = unsafe {
-                    core::slice::from_raw_parts(self as *const Self as *const T, LEN)
+                    core::slice::from_raw_parts(self as *const Self as *const T, Self::LEN)
                 };
                 ser::helpers::clear_elements(elements, bytes);
             }
 
             fn __clear_padding_of_kind(_kind: usize, bytes: &mut [core::mem::MaybeUninit<u8>]) {
-                const { assert_homogeneous_layout::<Self, T>([$(::core::stringify!($t)),*].len()) };
+                const { Self::ASSERT_LAYOUT };
                 ser::helpers::clear_elements_of_single_kind::<T>(bytes);
             }
         }
@@ -112,11 +127,7 @@ macro_rules! impl_tuples {
         impl<T: PadTo> PadTo for ($($t,)*)
         {
             fn pad_to() -> usize {
-                let mut pad_to = 0;
-                $(if pad_to < <$t>::pad_to() {
-                    pad_to = <$t>::pad_to();
-                })*
-                pad_to
+                T::pad_to()
             }
         }
 
@@ -129,7 +140,7 @@ macro_rules! impl_tuples {
 
             #[inline(always)]
             unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-                const { assert_homogeneous_layout::<Self, T>([$(::core::stringify!($t)),*].len()) };
+                const { Self::ASSERT_LAYOUT };
                 unsafe { ser_zero(backend, self) }
             }
         }
@@ -143,14 +154,14 @@ macro_rules! impl_tuples {
             }
 
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-                const { assert_homogeneous_layout::<Self, T>([$(::core::stringify!($t)),*].len()) };
+                const { Self::ASSERT_LAYOUT };
                 unsafe { deser_full_zero::<($($t,)*)>(backend) }
             }
 
             unsafe fn _deser_eps_inner<'a>(
                 backend: &mut SliceWithPos<'a>,
                 ) -> deser::Result<Self::DeserType<'a>> {
-                const { assert_homogeneous_layout::<Self, T>([$(::core::stringify!($t)),*].len()) };
+                const { Self::ASSERT_LAYOUT };
                 unsafe { deser_eps_zero::<($($t,)*)>(backend) }
             }
         }

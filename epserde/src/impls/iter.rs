@@ -64,6 +64,34 @@ where
     }
 }
 
+/// Writes the elements of an iterator, checking that their number is the given
+/// length.
+#[inline(always)]
+fn write_items<I: ExactSizeIterator>(
+    iter: &mut I,
+    len: usize,
+    mut write: impl FnMut(I::Item) -> ser::Result<()>,
+) -> ser::Result<()> {
+    let mut c = 0;
+    for item in iter {
+        // Stop before writing anything beyond the declared length, so that an
+        // iterator whose len underestimates the actual number of items cannot
+        // write unboundedly (the reported actual count is then a lower bound).
+        c += 1;
+        if c > len {
+            break;
+        }
+        write(item)?;
+    }
+    if c != len {
+        return Err(ser::Error::IteratorLengthMismatch {
+            actual: c,
+            expected: len,
+        });
+    }
+    Ok(())
+}
+
 impl<T, I> SerHelper<Zero> for SerIter<T, I>
 where
     I: ExactSizeIterator,
@@ -76,29 +104,9 @@ where
         let len = iter.len();
         unsafe { backend.write("len", &len) }?;
         backend.align::<T>()?;
-
-        let mut c = 0;
-        for item in iter.deref_mut() {
-            // Stop before writing anything beyond the declared length, so
-            // that an iterator whose len underestimates the actual number of
-            // items cannot write unboundedly (the reported actual count is
-            // then a lower bound).
-            if c == len {
-                c += 1;
-                break;
-            }
-            unsafe { ser_zero_unchecked(backend, item.borrow()) }?;
-            c += 1;
-        }
-
-        if c != len {
-            Err(ser::Error::IteratorLengthMismatch {
-                actual: c,
-                expected: len,
-            })
-        } else {
-            Ok(())
-        }
+        write_items(iter.deref_mut(), len, |item| unsafe {
+            ser_zero_unchecked(backend, item.borrow())
+        })
     }
 }
 
@@ -112,31 +120,11 @@ where
         let mut iter = self.0.borrow_mut();
         let len = iter.len();
         unsafe { backend.write("len", &len) }?;
-
-        let mut c = 0;
-        for item in iter.deref_mut() {
-            // Stop before writing anything beyond the declared length, so
-            // that an iterator whose len underestimates the actual number of
-            // items cannot write unboundedly (the reported actual count is
-            // then a lower bound).
-            if c == len {
-                c += 1;
-                break;
-            }
-            // We go through write so that schema-recording backends see the
-            // same per-item structure as the serialization of a vector.
-            unsafe { backend.write("item", item.borrow())? };
-            c += 1;
-        }
-
-        if c != len {
-            Err(ser::Error::IteratorLengthMismatch {
-                actual: c,
-                expected: len,
-            })
-        } else {
-            Ok(())
-        }
+        // We go through write so that schema-recording backends see the same
+        // per-item structure as the serialization of a vector.
+        write_items(iter.deref_mut(), len, |item| unsafe {
+            backend.write("item", item.borrow())
+        })
     }
 }
 

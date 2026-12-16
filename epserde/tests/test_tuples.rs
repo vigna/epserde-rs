@@ -9,37 +9,14 @@
 
 use epserde::prelude::*;
 
-macro_rules! impl_test {
-    ($ty:ty, $data:expr) => {{
-        let mut cursor = <AlignedCursor<Aligned16>>::new();
-
-        let _ = unsafe { $data.serialize_with_schema_unchecked(&mut cursor)? };
-
-        cursor.set_position(0);
-        let full_copy = unsafe { <$ty>::deserialize_full_unchecked(&mut cursor)? };
-        assert_eq!(full_copy, $data);
-
-        let eps_copy = unsafe { <$ty>::deserialize_eps_unchecked(cursor.as_bytes())? };
-        assert_eq!(*eps_copy, $data);
-    }
-    {
-        let mut cursor = <AlignedCursor<Aligned16>>::new();
-        unsafe { $data.serialize_unchecked(&mut cursor)? };
-
-        cursor.set_position(0);
-        let full_copy = unsafe { <$ty>::deserialize_full_unchecked(&mut cursor)? };
-        assert_eq!(full_copy, $data);
-
-        let eps_copy = unsafe { <$ty>::deserialize_eps_unchecked(cursor.as_bytes())? };
-        assert_eq!(*eps_copy, $data);
-    }};
-}
+#[macro_use]
+mod common;
 
 macro_rules! test_tuple {
     ($test_name:ident, $ty:ty, $data: expr) => {
         #[test]
         fn $test_name() -> anyhow::Result<()> {
-            impl_test!($ty, $data);
+            impl_test!([*] $ty, $data);
             Ok(())
         }
     };

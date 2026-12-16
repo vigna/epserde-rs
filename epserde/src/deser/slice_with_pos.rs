@@ -89,6 +89,7 @@ impl<'a> SliceWithPos<'a> {
 }
 
 impl ReadNoStd for SliceWithPos<'_> {
+    #[inline(always)]
     fn read_exact(&mut self, buf: &mut [u8]) -> deser::Result<()> {
         let len = buf.len();
         if len > self.data.len() {

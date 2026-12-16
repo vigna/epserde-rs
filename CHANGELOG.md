@@ -88,6 +88,9 @@
   dispatching sequences, have custom diagnostics, so using a type not supported
   by ε-serde, also as the element type of a sequence, yields readable errors.
 
+- Deserialization, both full-copy and ε-copy, of primitive types, and of the
+  standard types containing them (e.g., ranges and options), is faster.
+
 ### Fixed
 
 - Serializing zero-copy types with padding no longer reads the padding bytes,

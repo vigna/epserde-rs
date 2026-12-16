@@ -12,7 +12,8 @@
 
 use ser::WriteWithNames;
 
-use crate::{check_covariance, prelude::*};
+use super::prim::{impl_enum, impl_unit_ser_des};
+use crate::prelude::*;
 use core::hash::{BuildHasherDefault, Hash};
 use core::ops::{
     Bound, ControlFlow, Range, RangeBounds, RangeFrom, RangeFull, RangeInclusive, RangeTo,
@@ -55,40 +56,16 @@ impl<H> AlignHash for BuildHasherDefault<H> {
     fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
 }
 
-impl<H> SerInner for BuildHasherDefault<H> {
-    type SerType = BuildHasherDefault<H>;
-    const IS_ZERO_COPY: bool = false;
+impl_unit_ser_des!([H] BuildHasherDefault<H>, BuildHasherDefault::default(), false);
 
-    unsafe fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        Ok(())
-    }
-}
-
-impl<H> DeserInner for BuildHasherDefault<H> {
-    check_covariance!();
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        // Nothing is serialized, so no alignment is necessary
-        1
-    }
-
-    unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        Ok(BuildHasherDefault::default())
-    }
-
-    // Zero-copy zero-sized types from the standard library are ε-copy
-    // deserialized by value
-    type DeserType<'a> = BuildHasherDefault<H>;
-
-    unsafe fn _deser_eps_inner<'a>(
-        _backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        Ok(BuildHasherDefault::default())
-    }
-}
-
-macro_rules! impl_ranges {
-    ($ty:ident) => {
+/// Implements the traits of ε-serde for a range type, which is deep-copy.
+///
+/// The arguments are the type, the fields that are serialized, with the
+/// expressions returning a reference to them, the expression building the range
+/// from the fields, and, optionally, a check to be performed before
+/// serialization.
+macro_rules! impl_range {
+    ($ty:ident, |$range:ident| { $($field:ident: $get:expr),+ }, $new:expr $(, $check:expr)?) => {
         unsafe impl<Idx> CopyType for $ty<Idx> {
             type Copy = Deep;
         }
@@ -99,49 +76,71 @@ macro_rules! impl_ranges {
                 Idx::type_hash(hasher);
             }
         }
+
+        impl<Idx: AlignHash> AlignHash for $ty<Idx> {
+            fn align_hash(hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {
+                // Only the serialized fields contribute to the hash
+                for _ in [$(stringify!($field)),+] {
+                    Idx::align_hash(hasher, &mut 0);
+                }
+            }
+        }
+
+        impl<Idx: SerInner> SerInner for $ty<Idx> {
+            type SerType = $ty<Idx::SerType>;
+            const IS_ZERO_COPY: bool = false;
+
+            #[inline(always)]
+            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+                let $range = self;
+                $($check?;)?
+                $(unsafe { backend.write(stringify!($field), $get) }?;)+
+                Ok(())
+            }
+        }
+
+        impl<Idx: DeserInner> DeserInner for $ty<Idx> {
+            // SAFETY: ranges are covariant in Idx, and Idx::DeserType is
+            // covariant (enforced by Idx's own __check_covariance).
+            crate::unsafe_assume_covariance!(Idx);
+            #[inline(always)]
+            fn eps_align_of() -> usize {
+                Idx::eps_align_of()
+            }
+
+            #[inline(always)]
+            unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+                $(let $field = unsafe { Idx::_deser_full_inner(backend) }?;)+
+                Ok($new)
+            }
+            type DeserType<'a> = $ty<DeserType<'a, Idx>>;
+            #[inline(always)]
+            unsafe fn _deser_eps_inner<'a>(
+                backend: &mut SliceWithPos<'a>,
+            ) -> deser::Result<Self::DeserType<'a>> {
+                $(let $field = unsafe { Idx::_deser_eps_inner(backend) }?;)+
+                Ok($new)
+            }
+        }
     };
 }
 
-impl_ranges!(Range);
-impl_ranges!(RangeFrom);
-impl_ranges!(RangeInclusive);
-impl_ranges!(RangeTo);
-impl_ranges!(RangeToInclusive);
-
-impl<Idx: AlignHash> AlignHash for Range<Idx> {
-    fn align_hash(hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {
-        Idx::align_hash(hasher, &mut 0);
-        Idx::align_hash(hasher, &mut 0);
+impl_range!(Range, |range| { start: &range.start, end: &range.end }, start..end);
+impl_range!(RangeFrom, |range| { start: &range.start }, start..);
+impl_range!(RangeTo, |range| { end: &range.end }, ..end);
+impl_range!(RangeToInclusive, |range| { end: &range.end }, ..=end);
+impl_range!(
+    RangeInclusive,
+    |range| { start: range.start(), end: range.end() },
+    start..=end,
+    // An exhausted range reports its end bound as excluded, but
+    // deserialization can only reconstruct non-exhausted ranges. Thus, the
+    // exhausted flag never reaches the stream.
+    match range.end_bound() {
+        Bound::Excluded(_) => Err(ser::Error::ExhaustedRange),
+        _ => Ok(()),
     }
-}
-
-impl<Idx: AlignHash> AlignHash for RangeFrom<Idx> {
-    fn align_hash(hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {
-        Idx::align_hash(hasher, &mut 0);
-    }
-}
-
-impl<Idx: AlignHash> AlignHash for RangeInclusive<Idx> {
-    fn align_hash(hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {
-        // Only start and end are serialized: an exhausted range is rejected
-        // at serialization time, so the exhausted flag never reaches the
-        // stream and must not contribute to the hash.
-        Idx::align_hash(hasher, &mut 0);
-        Idx::align_hash(hasher, &mut 0);
-    }
-}
-
-impl<Idx: AlignHash> AlignHash for RangeTo<Idx> {
-    fn align_hash(hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {
-        Idx::align_hash(hasher, &mut 0);
-    }
-}
-
-impl<Idx: AlignHash> AlignHash for RangeToInclusive<Idx> {
-    fn align_hash(hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {
-        Idx::align_hash(hasher, &mut 0);
-    }
-}
+);
 
 // RangeFull is a zero-sized type, so it is always zero-copy.
 
@@ -165,434 +164,20 @@ impl PadTo for RangeFull {
     }
 }
 
-impl<Idx: SerInner> SerInner for Range<Idx> {
-    type SerType = Range<Idx::SerType>;
-    const IS_ZERO_COPY: bool = false;
+impl_unit_ser_des!([] RangeFull, RangeFull, true);
 
-    #[inline(always)]
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { backend.write("start", &self.start) }?;
-        unsafe { backend.write("end", &self.end) }?;
-        Ok(())
-    }
-}
+impl_enum!(Bound<T>, stringify!(core::ops::Bound), {
+    0_u8 => Unbounded,
+    1_u8 => Included(val: T),
+    2_u8 => Excluded(val: T),
+});
 
-impl<Idx: DeserInner> DeserInner for Range<Idx> {
-    // SAFETY: Range is covariant in Idx, and Idx::DeserType is covariant
-    // (enforced by Idx's own __check_covariance).
-    crate::unsafe_assume_covariance!(Idx);
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        Idx::eps_align_of()
-    }
+impl_enum!(ControlFlow<B, C>, stringify!(core::ops::ControlFlow), {
+    0_u8 => Break(val: B),
+    1_u8 => Continue(val: C),
+});
 
-    #[inline(always)]
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        let start = unsafe { Idx::_deser_full_inner(backend) }?;
-        let end = unsafe { Idx::_deser_full_inner(backend) }?;
-        Ok(Range { start, end })
-    }
-    type DeserType<'a> = Range<DeserType<'a, Idx>>;
-    #[inline(always)]
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        let start = unsafe { Idx::_deser_eps_inner(backend) }?;
-        let end = unsafe { Idx::_deser_eps_inner(backend) }?;
-        Ok(Range { start, end })
-    }
-}
-
-impl<Idx: SerInner> SerInner for RangeFrom<Idx> {
-    type SerType = RangeFrom<Idx::SerType>;
-    const IS_ZERO_COPY: bool = false;
-
-    #[inline(always)]
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { backend.write("start", &self.start) }?;
-        Ok(())
-    }
-}
-
-impl<Idx: DeserInner> DeserInner for RangeFrom<Idx> {
-    // SAFETY: RangeFrom is covariant in Idx, and Idx::DeserType is covariant
-    // (enforced by Idx's own __check_covariance).
-    crate::unsafe_assume_covariance!(Idx);
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        Idx::eps_align_of()
-    }
-
-    #[inline(always)]
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        let start = unsafe { Idx::_deser_full_inner(backend) }?;
-        Ok(RangeFrom { start })
-    }
-    type DeserType<'a> = RangeFrom<DeserType<'a, Idx>>;
-    #[inline(always)]
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        let start = unsafe { Idx::_deser_eps_inner(backend) }?;
-        Ok(RangeFrom { start })
-    }
-}
-
-impl<Idx: SerInner> SerInner for RangeInclusive<Idx> {
-    type SerType = RangeInclusive<Idx::SerType>;
-    const IS_ZERO_COPY: bool = false;
-
-    #[inline(always)]
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        // An exhausted range reports its end bound as excluded, but
-        // deserialization can only reconstruct non-exhausted ranges
-        if matches!(self.end_bound(), Bound::Excluded(_)) {
-            return Err(ser::Error::ExhaustedRange);
-        }
-        unsafe { backend.write("start", self.start()) }?;
-        unsafe { backend.write("end", self.end()) }?;
-        Ok(())
-    }
-}
-
-impl<Idx: DeserInner> DeserInner for RangeInclusive<Idx> {
-    // SAFETY: RangeInclusive is covariant in Idx, and Idx::DeserType is
-    // covariant (enforced by Idx's own __check_covariance).
-    crate::unsafe_assume_covariance!(Idx);
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        Idx::eps_align_of()
-    }
-
-    #[inline(always)]
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        let start = unsafe { Idx::_deser_full_inner(backend) }?;
-        let end = unsafe { Idx::_deser_full_inner(backend) }?;
-        Ok(start..=end)
-    }
-    type DeserType<'a> = RangeInclusive<DeserType<'a, Idx>>;
-    #[inline(always)]
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        let start = unsafe { Idx::_deser_eps_inner(backend) }?;
-        let end = unsafe { Idx::_deser_eps_inner(backend) }?;
-        Ok(start..=end)
-    }
-}
-
-impl<Idx: SerInner> SerInner for RangeTo<Idx> {
-    type SerType = RangeTo<Idx::SerType>;
-    const IS_ZERO_COPY: bool = false;
-
-    #[inline(always)]
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { backend.write("end", &self.end) }?;
-        Ok(())
-    }
-}
-
-impl<Idx: DeserInner> DeserInner for RangeTo<Idx> {
-    // SAFETY: RangeTo is covariant in Idx, and Idx::DeserType is covariant
-    // (enforced by Idx's own __check_covariance).
-    crate::unsafe_assume_covariance!(Idx);
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        Idx::eps_align_of()
-    }
-
-    #[inline(always)]
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        let end = unsafe { Idx::_deser_full_inner(backend) }?;
-        Ok(..end)
-    }
-    type DeserType<'a> = RangeTo<DeserType<'a, Idx>>;
-    #[inline(always)]
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        let end = unsafe { Idx::_deser_eps_inner(backend) }?;
-        Ok(..end)
-    }
-}
-
-impl<Idx: SerInner> SerInner for RangeToInclusive<Idx> {
-    type SerType = RangeToInclusive<Idx::SerType>;
-    const IS_ZERO_COPY: bool = false;
-
-    #[inline(always)]
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { backend.write("end", &self.end) }?;
-        Ok(())
-    }
-}
-
-impl<Idx: DeserInner> DeserInner for RangeToInclusive<Idx> {
-    // SAFETY: RangeToInclusive is covariant in Idx, and Idx::DeserType is
-    // covariant (enforced by Idx's own __check_covariance).
-    crate::unsafe_assume_covariance!(Idx);
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        Idx::eps_align_of()
-    }
-
-    #[inline(always)]
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        let end = unsafe { Idx::_deser_full_inner(backend) }?;
-        Ok(..=end)
-    }
-    type DeserType<'a> = RangeToInclusive<DeserType<'a, Idx>>;
-    #[inline(always)]
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        let end = unsafe { Idx::_deser_eps_inner(backend) }?;
-        Ok(..=end)
-    }
-}
-
-impl SerInner for RangeFull {
-    type SerType = RangeFull;
-    const IS_ZERO_COPY: bool = true;
-
-    #[inline(always)]
-    unsafe fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        Ok(())
-    }
-}
-
-impl DeserInner for RangeFull {
-    check_covariance!();
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        align_of::<Self>().max(Self::pad_to())
-    }
-
-    #[inline(always)]
-    unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        Ok(RangeFull)
-    }
-    // Zero-copy zero-sized types from the standard library are ε-copy
-    // deserialized by value
-    type DeserType<'a> = RangeFull;
-    #[inline(always)]
-    unsafe fn _deser_eps_inner<'a>(
-        _backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        Ok(RangeFull)
-    }
-}
-
-unsafe impl<T> CopyType for Bound<T> {
-    type Copy = Deep;
-}
-
-impl<T: TypeHash> TypeHash for Bound<T> {
-    fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        stringify!(core::ops::Bound).hash(hasher);
-        T::type_hash(hasher);
-    }
-}
-
-impl<T: AlignHash> AlignHash for Bound<T> {
-    fn align_hash(hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {
-        T::align_hash(hasher, &mut 0);
-    }
-}
-
-impl<T: SerInner> SerInner for Bound<T> {
-    type SerType = Bound<T::SerType>;
-    const IS_ZERO_COPY: bool = false;
-
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        match self {
-            Bound::Unbounded => unsafe { backend.write("Tag", &0_u8) },
-            Bound::Included(val) => {
-                unsafe { backend.write("Tag", &1_u8) }?;
-                unsafe { backend.write("Included", val) }
-            }
-            Bound::Excluded(val) => {
-                unsafe { backend.write("Tag", &2_u8) }?;
-                unsafe { backend.write("Excluded", val) }
-            }
-        }
-    }
-}
-
-impl<T: DeserInner> DeserInner for Bound<T> {
-    // SAFETY: Bound is covariant in T, and T::DeserType is covariant
-    // (enforced by T's own __check_covariance).
-    crate::unsafe_assume_covariance!(T);
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        T::eps_align_of()
-    }
-
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        let tag = unsafe { u8::_deser_full_inner(backend) }?;
-        match tag {
-            0 => Ok(Bound::Unbounded),
-            1 => Ok(Bound::Included(unsafe { T::_deser_full_inner(backend) }?)),
-            2 => Ok(Bound::Excluded(unsafe { T::_deser_full_inner(backend) }?)),
-            _ => Err(deser::Error::InvalidTag(tag as usize)),
-        }
-    }
-
-    type DeserType<'a> = Bound<DeserType<'a, T>>;
-
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        let tag = unsafe { u8::_deser_full_inner(backend) }?;
-        match tag {
-            0 => Ok(Bound::Unbounded),
-            1 => Ok(Bound::Included(unsafe { T::_deser_eps_inner(backend) }?)),
-            2 => Ok(Bound::Excluded(unsafe { T::_deser_eps_inner(backend) }?)),
-            _ => Err(deser::Error::InvalidTag(tag as usize)),
-        }
-    }
-}
-
-unsafe impl<B, C> CopyType for ControlFlow<B, C> {
-    type Copy = Deep;
-}
-
-impl<B: TypeHash, C: TypeHash> TypeHash for ControlFlow<B, C> {
-    fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        stringify!(core::ops::ControlFlow).hash(hasher);
-        B::type_hash(hasher);
-        C::type_hash(hasher);
-    }
-}
-
-impl<B: AlignHash, C: AlignHash> AlignHash for ControlFlow<B, C> {
-    fn align_hash(hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {
-        B::align_hash(hasher, &mut 0);
-        C::align_hash(hasher, &mut 0);
-    }
-}
-
-impl<B: SerInner, C: SerInner> SerInner for ControlFlow<B, C> {
-    type SerType = ControlFlow<B::SerType, C::SerType>;
-    const IS_ZERO_COPY: bool = false;
-
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        match self {
-            ControlFlow::Break(br) => {
-                unsafe { backend.write("Tag", &0_u8) }?;
-                unsafe { backend.write("Break", br) }
-            }
-            ControlFlow::Continue(val) => {
-                unsafe { backend.write("Tag", &1_u8) }?;
-                unsafe { backend.write("Continue", val) }
-            }
-        }
-    }
-}
-
-impl<B: DeserInner, C: DeserInner> DeserInner for ControlFlow<B, C> {
-    // SAFETY: ControlFlow is covariant in B and C, and both B::DeserType
-    // and C::DeserType are covariant (enforced by their own __check_covariance).
-    crate::unsafe_assume_covariance!(B, C);
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        B::eps_align_of().max(C::eps_align_of())
-    }
-
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        let tag = unsafe { u8::_deser_full_inner(backend) }?;
-        match tag {
-            0 => Ok(ControlFlow::Break(unsafe {
-                B::_deser_full_inner(backend)
-            }?)),
-            1 => Ok(ControlFlow::Continue(unsafe {
-                C::_deser_full_inner(backend)
-            }?)),
-            _ => Err(deser::Error::InvalidTag(tag as usize)),
-        }
-    }
-
-    type DeserType<'a> = ControlFlow<DeserType<'a, B>, DeserType<'a, C>>;
-
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        let tag = unsafe { u8::_deser_full_inner(backend) }?;
-        match tag {
-            0 => Ok(ControlFlow::Break(unsafe { B::_deser_eps_inner(backend) }?)),
-            1 => Ok(ControlFlow::Continue(unsafe {
-                C::_deser_eps_inner(backend)
-            }?)),
-            _ => Err(deser::Error::InvalidTag(tag as usize)),
-        }
-    }
-}
-
-unsafe impl<T, E> CopyType for Result<T, E> {
-    type Copy = Deep;
-}
-
-impl<T: TypeHash, E: TypeHash> TypeHash for Result<T, E> {
-    fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "core::result::Result".hash(hasher);
-        T::type_hash(hasher);
-        E::type_hash(hasher);
-    }
-}
-
-impl<T: AlignHash, E: AlignHash> AlignHash for Result<T, E> {
-    fn align_hash(hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {
-        T::align_hash(hasher, &mut 0);
-        E::align_hash(hasher, &mut 0);
-    }
-}
-
-impl<T: SerInner, E: SerInner> SerInner for Result<T, E> {
-    type SerType = Result<T::SerType, E::SerType>;
-    const IS_ZERO_COPY: bool = false;
-
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        match self {
-            Ok(val) => {
-                unsafe { backend.write("Tag", &0_u8) }?;
-                unsafe { backend.write("Ok", val) }
-            }
-            Err(err) => {
-                unsafe { backend.write("Tag", &1_u8) }?;
-                unsafe { backend.write("Err", err) }
-            }
-        }
-    }
-}
-
-impl<T: DeserInner, E: DeserInner> DeserInner for Result<T, E> {
-    // SAFETY: Result is covariant in T and E, and both T::DeserType and
-    // E::DeserType are covariant (enforced by their own __check_covariance).
-    crate::unsafe_assume_covariance!(T, E);
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        T::eps_align_of().max(E::eps_align_of())
-    }
-
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        let tag = unsafe { u8::_deser_full_inner(backend) }?;
-        match tag {
-            0 => Ok(Ok(unsafe { T::_deser_full_inner(backend) }?)),
-            1 => Ok(Err(unsafe { E::_deser_full_inner(backend) }?)),
-            _ => Err(deser::Error::InvalidTag(tag as usize)),
-        }
-    }
-
-    type DeserType<'a> = Result<DeserType<'a, T>, DeserType<'a, E>>;
-
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        let tag = unsafe { u8::_deser_full_inner(backend) }?;
-        match tag {
-            0 => Ok(Ok(unsafe { T::_deser_eps_inner(backend) }?)),
-            1 => Ok(Err(unsafe { E::_deser_eps_inner(backend) }?)),
-            _ => Err(deser::Error::InvalidTag(tag as usize)),
-        }
-    }
-}
+impl_enum!(Result<T, E>, "core::result::Result", {
+    0_u8 => Ok(val: T),
+    1_u8 => Err(val: E),
+});

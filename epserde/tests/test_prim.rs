@@ -10,40 +10,17 @@ use core::num::{
 };
 use epserde::prelude::*;
 
-macro_rules! impl_test {
-    ($data:expr, $ty:ty) => {{
-        let mut cursor = <AlignedCursor>::new();
-
-        let _ = unsafe { $data.serialize_with_schema_unchecked(&mut cursor)? };
-
-        cursor.set_position(0);
-        let full_copy = unsafe { <$ty>::deserialize_full_unchecked(&mut cursor)? };
-        assert_eq!(full_copy, $data);
-
-        let eps_copy = unsafe { <$ty>::deserialize_eps_unchecked(cursor.as_bytes())? };
-        assert_eq!(eps_copy, $data);
-    }
-    {
-        let mut cursor = <AlignedCursor>::new();
-        unsafe { $data.serialize_unchecked(&mut cursor)? };
-
-        cursor.set_position(0);
-        let full_copy = unsafe { <$ty>::deserialize_full_unchecked(&mut cursor)? };
-        assert_eq!(full_copy, $data);
-
-        let eps_copy = unsafe { <$ty>::deserialize_eps_unchecked(cursor.as_bytes())? };
-        assert_eq!(eps_copy, $data);
-    }};
-}
+#[macro_use]
+mod common;
 
 macro_rules! test_prim {
     ($ty:ty, $test_name:ident) => {
         #[test]
         fn $test_name() -> anyhow::Result<()> {
-            impl_test!(<$ty>::MAX, $ty);
-            impl_test!(<$ty>::MIN, $ty);
-            impl_test!(0 as $ty, $ty);
-            impl_test!(7 as $ty, $ty);
+            impl_test!([] $ty, <$ty>::MAX);
+            impl_test!([] $ty, <$ty>::MIN);
+            impl_test!([] $ty, 0 as $ty);
+            impl_test!([] $ty, 7 as $ty);
             Ok(())
         }
     };
@@ -68,10 +45,10 @@ macro_rules! test_nonzero {
     ($ty:ty, $test_name:ident) => {
         #[test]
         fn $test_name() -> anyhow::Result<()> {
-            impl_test!(<$ty>::MAX, $ty);
-            impl_test!(<$ty>::MIN, $ty);
-            impl_test!(<$ty>::try_from(1)?, $ty);
-            impl_test!(<$ty>::try_from(7)?, $ty);
+            impl_test!([] $ty, <$ty>::MAX);
+            impl_test!([] $ty, <$ty>::MIN);
+            impl_test!([] $ty, <$ty>::try_from(1)?);
+            impl_test!([] $ty, <$ty>::try_from(7)?);
             Ok(())
         }
     };
@@ -92,14 +69,14 @@ test_nonzero!(NonZeroIsize, test_nonzero_isize);
 
 #[test]
 fn test_unit() -> anyhow::Result<()> {
-    impl_test!((), ());
+    impl_test!([](), ());
     Ok(())
 }
 
 #[test]
 fn test_bool() -> anyhow::Result<()> {
-    impl_test!(true, bool);
-    impl_test!(false, bool);
+    impl_test!([] bool, true);
+    impl_test!([] bool, false);
     Ok(())
 }
 
@@ -109,7 +86,7 @@ const TEST_STRS: &[&str] = &["abc\0\x0a🔥\u{0d2bdf}", ""];
 fn test_char() -> anyhow::Result<()> {
     for test_str in TEST_STRS {
         for c in test_str.chars() {
-            impl_test!(c, char);
+            impl_test!([] char, c);
         }
     }
     Ok(())

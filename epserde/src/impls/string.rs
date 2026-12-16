@@ -42,14 +42,24 @@ impl TypeHash for String {
     }
 }
 
-impl SerInner for String {
-    type SerType = Box<str>;
-    const IS_ZERO_COPY: bool = false;
+/// Implements [`SerInner`] for string types, which are serialized as a boxed
+/// string slice.
+macro_rules! impl_ser_string {
+    ($($ty:ty),*) => {$(
+        impl SerInner for $ty {
+            type SerType = Box<str>;
+            // The bytes of a string are written as a zero-copy slice, but
+            // strings themselves are not zero-copy.
+            const IS_ZERO_COPY: bool = false;
 
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { ser_slice_zero(backend, self.as_bytes()) }
-    }
+            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+                unsafe { ser_slice_zero(backend, self.as_bytes()) }
+            }
+        }
+    )*};
 }
+
+impl_ser_string!(String, Box<str>, &str);
 
 impl DeserInner for String {
     check_covariance!();
@@ -103,17 +113,6 @@ impl AlignHash for Box<str> {
     fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
 }
 
-impl SerInner for Box<str> {
-    type SerType = Self;
-    // The bytes of a Box<str> are written as a zero-copy slice, but
-    // Box<str> itself is not zero-copy.
-    const IS_ZERO_COPY: bool = false;
-
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { ser_slice_zero(backend, self.as_bytes()) }
-    }
-}
-
 impl DeserInner for Box<str> {
     check_covariance!();
     #[inline(always)]
@@ -151,13 +150,4 @@ impl TypeHash for &str {
 }
 unsafe impl CopyType for &str {
     type Copy = Deep;
-}
-
-impl SerInner for &str {
-    type SerType = Box<str>;
-    const IS_ZERO_COPY: bool = false;
-
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { ser_slice_zero(backend, self.as_bytes()) }
-    }
 }

@@ -20,13 +20,11 @@ pub(crate) mod structs;
 pub(crate) mod valid_bits;
 
 use std::collections::HashSet;
-use syn::{
-    Data, DeriveInput, ImplGenerics, TypeGenerics, WhereClause, WherePredicate, parse_macro_input,
-};
+use syn::{Data, DeriveInput, ImplGenerics, TypeGenerics, WhereClause};
 
-use crate::attrs::{parse_epserde_attrs, reject_epserde_attrs};
+use crate::attrs::{EpserdeAttrs, parse_epserde_attrs, reject_epserde_attrs};
 use crate::type_info::type_info_derive_impl;
-use crate::utils::get_type_const_params;
+use crate::utils::{get_type_const_params, prepare_where_clause};
 use checked::gen_checkable_impl;
 use enums::gen_epserde_enum_impl;
 use structs::gen_epserde_struct_impl;
@@ -61,31 +59,8 @@ pub(crate) struct EpserdeContext<'a> {
     pub(crate) generics_for_type: TypeGenerics<'a>,
     /// The where clause for the type being derived.
     pub(crate) where_clause: &'a WhereClause,
-    /// Whether the type has `#[repr(C)]`
-    pub(crate) is_repr_c: bool,
-    /// Whether the type has `#[epserde(zero_copy)]`
-    pub(crate) is_zero_copy: bool,
-    /// Whether the type has `#[epserde(deep_copy)]`
-    pub(crate) is_deep_copy: bool,
-    /// Whether the type has `#[epserde(checkable)]`, which asserts that the
-    /// types of its fields implement `Checkable`.
-    pub(crate) checkable: bool,
-    /// Whether the type has `#[epserde(no_padding)]`, which asserts that
-    /// the type and the types of its fields have no padding.
-    pub(crate) no_padding: bool,
-    /// Whether the type has `#[epserde(no_bit_scan)]`, which asserts that
-    /// checked deserialization of the type does not validate the elements of
-    /// sequences of zero-copy values.
-    pub(crate) no_bit_scan: bool,
-    /// Whether the type has `#[epserde(no_utf8_scan)]`, which asserts that
-    /// checked deserialization of the type does not validate strings.
-    pub(crate) no_utf8_scan: bool,
-    /// Additional where-clause predicates for `DeserInner` impl from
-    /// `#[epserde(bound(deser = "..."))]`.
-    pub(crate) deser_bounds: Vec<WherePredicate>,
-    /// Additional where-clause predicates for `SerInner` impl from
-    /// `#[epserde(bound(ser = "..."))]`.
-    pub(crate) ser_bounds: Vec<WherePredicate>,
+    /// The parsed attributes of the type.
+    pub(crate) attrs: EpserdeAttrs,
 }
 
 /// Resolves the type-parameter identifiers listed in a type-level attribute
@@ -131,33 +106,14 @@ fn resolve_param_list<'a, 'b>(
 /// Implements the [`Epserde`] derive macro.
 ///
 /// [`Epserde`]: derive@crate::Epserde
-pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
-    // This part is in common with type_info::derive
-    let mut derive_input = parse_macro_input!(input as DeriveInput);
-
-    if let Some(where_clause) = &derive_input.generics.where_clause {
-        return syn::Error::new_spanned(
-            where_clause,
-            "The derive macros do not support where clauses on the original type",
-        )
-        .to_compile_error()
-        .into();
-    }
-
-    derive_input.generics.make_where_clause();
+pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
+    prepare_where_clause(&mut derive_input)?;
     let (generics_for_impl, generics_for_type, where_clause) =
         derive_input.generics.split_for_impl();
     let where_clause = where_clause.unwrap();
 
-    let attrs = match parse_epserde_attrs(&derive_input) {
-        Ok(v) => v,
-        Err(e) => return e.to_compile_error().into(),
-    };
-    let (type_const_params, type_params, const_params) = match get_type_const_params(&derive_input)
-    {
-        Ok(v) => v,
-        Err(e) => return e.to_compile_error().into(),
-    };
+    let attrs = parse_epserde_attrs(&derive_input)?;
+    let (type_const_params, type_params, const_params) = get_type_const_params(&derive_input)?;
 
     // Validate per-field epserde attributes: the only valid field-level key is
     // force_full_copy.
@@ -208,7 +164,7 @@ pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream 
         Ok(())
     };
 
-    if let Err(e) = match &derive_input.data {
+    match &derive_input.data {
         Data::Struct(s) => validate_fields(&s.fields),
         Data::Enum(e) => e.variants.iter().try_for_each(|v| {
             reject_epserde_attrs(
@@ -219,14 +175,11 @@ pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream 
             validate_fields(&v.fields)
         }),
         Data::Union(_) => Ok(()),
-    } {
-        return e.to_compile_error().into();
-    }
+    }?;
 
     // Validate the type-level #[epserde(full_copy(...))] attribute and build
     // the set of forced parameters, referencing the declared type parameters.
-    let mut forced_params: HashSet<&syn::Ident> = HashSet::new();
-    match resolve_param_list(
+    let forced_params: HashSet<&syn::Ident> = resolve_param_list(
         &attrs.full_copy_params,
         "full_copy",
         attrs.is_zero_copy,
@@ -234,16 +187,16 @@ pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream 
         &type_params,
         &const_params,
         &derive_input.ident,
-    ) {
-        Ok(resolved) => forced_params.extend(resolved.into_iter().map(|(decl, _)| decl)),
-        Err(e) => return e.to_compile_error().into(),
-    }
+    )?
+    .into_iter()
+    .map(|(decl, _)| decl)
+    .collect();
 
     // Validate the type-level #[epserde(phantom(...))] attribute and build the
     // set of substitutable parameters: the declared type parameters minus the
     // phantom ones, which must be left completely untouched.
     let mut repl_params = type_params.clone();
-    match resolve_param_list(
+    for (decl, ident) in resolve_param_list(
         &attrs.phantom_params,
         "phantom",
         attrs.is_zero_copy,
@@ -251,23 +204,14 @@ pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream 
         &type_params,
         &const_params,
         &derive_input.ident,
-    ) {
-        Ok(resolved) => {
-            for (decl, ident) in resolved {
-                if forced_params.contains(decl) {
-                    return syn::Error::new_spanned(
-                        ident,
-                        format!(
-                            "`{ident}` cannot be listed both in phantom(...) and full_copy(...)"
-                        ),
-                    )
-                    .to_compile_error()
-                    .into();
-                }
-                repl_params.remove(decl);
-            }
+    )? {
+        if forced_params.contains(decl) {
+            return Err(syn::Error::new_spanned(
+                ident,
+                format!("`{ident}` cannot be listed both in phantom(...) and full_copy(...)"),
+            ));
         }
-        Err(e) => return e.to_compile_error().into(),
+        repl_params.remove(decl);
     }
 
     let ctx = EpserdeContext {
@@ -278,29 +222,21 @@ pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream 
         generics_for_impl,
         generics_for_type,
         where_clause,
-        is_repr_c: attrs.is_repr_c,
-        is_zero_copy: attrs.is_zero_copy,
-        is_deep_copy: attrs.is_deep_copy,
-        checkable: attrs.checkable,
-        no_padding: attrs.no_padding,
-        no_bit_scan: attrs.no_bit_scan,
-        no_utf8_scan: attrs.no_utf8_scan,
-        deser_bounds: attrs.deser_bounds,
-        ser_bounds: attrs.ser_bounds,
+        attrs,
     };
 
-    let mut out: proc_macro::TokenStream = match &derive_input.data {
+    let mut out = match &derive_input.data {
         Data::Struct(s) => gen_epserde_struct_impl(&ctx, s),
         Data::Enum(e) => gen_epserde_enum_impl(&ctx, e),
         Data::Union(_) => {
-            return syn::Error::new_spanned(&derive_input.ident, "Union types are not supported")
-                .to_compile_error()
-                .into();
+            return Err(syn::Error::new_spanned(
+                &derive_input.ident,
+                "Union types are not supported",
+            ));
         }
-    }
-    .into();
+    };
 
-    out.extend(proc_macro::TokenStream::from(gen_checkable_impl(&ctx)));
+    out.extend(gen_checkable_impl(&ctx));
 
     // Automatically derive type info
     out.extend(type_info_derive_impl(
@@ -309,8 +245,8 @@ pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream 
         ctx.generics_for_impl,
         ctx.generics_for_type,
         ctx.where_clause,
-        ctx.is_zero_copy,
-    ));
+        ctx.attrs.is_zero_copy,
+    )?);
 
-    out
+    Ok(out)
 }

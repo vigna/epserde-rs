@@ -89,13 +89,9 @@ macro_rules! impl_prim_ser_des {
             unsafe fn _deser_eps_inner<'a>(
                 backend: &mut SliceWithPos<'a>,
             ) -> deser::Result<Self::DeserType<'a>> {
-                let res = <$ty>::from_ne_bytes(
-                        backend.data.get(..size_of::<$ty>()).ok_or(deser::Error::ReadError)?
-                            .try_into().unwrap(),
-                    );
-
-                backend.skip(size_of::<$ty>())?;
-                Ok(res)
+                // Primitive types are copied. Reading the slice directly and
+                // then skipping the bytes is much slower.
+                unsafe { Self::_deser_full_inner(backend) }
             }
         }
     )*};
@@ -108,22 +104,29 @@ impl_prim_ser_des!(
     isize, i8, i16, i32, i64, i128, usize, u8, u16, u32, u64, u128, f32, f64
 );
 
-macro_rules! impl_nonzero_ser_des {
-    ($($ty:ty => $base:ty),*) => {$(
+/// Implements [`SerInner`] and [`DeserInner`] for primitive types with invalid
+/// bit patterns using the implementations of a base type, which is the type of
+/// the serialized value.
+///
+/// The arguments after the base type are the conversion to the base type, the
+/// test that a value of the base type is valid, which is used only in checked
+/// mode, and the unchecked conversion from the base type.
+macro_rules! impl_prim_ser_des_via {
+    ($($ty:ty => $base:ty, $to:expr, $is_valid:expr, $new_unchecked:expr;)*) => {$(
         impl SerInner for $ty {
             type SerType = Self;
-            // Note that primitive types are declared zero-copy to be able to
-            // be part of zero-copy types, but we actually deserialize
-            // them in isolation as values.
             const IS_ZERO_COPY: bool = true;
 
             #[inline(always)]
             unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-                backend.write_all(&self.get().to_ne_bytes())
+                unsafe { $to(*self)._ser_inner(backend) }
             }
         }
 
         impl DeserInner for $ty {
+            // Note that primitive types are declared zero-copy to be able to
+            // be part of zero-copy types, but we actually deserialize
+            // them in isolation as values.
             type DeserType<'a> = Self;
             check_covariance!();
             #[inline(always)]
@@ -133,38 +136,26 @@ macro_rules! impl_nonzero_ser_des {
             }
 
             #[inline(always)]
-            unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<$ty> {
-                let mut buf = [0; size_of::<$ty>()];
-                backend.read_exact(&mut buf)?;
-                let value = <$base>::from_ne_bytes(buf);
-                if backend.is_checked() {
-                    return <$ty>::new(value)
-                        .ok_or(deser::Error::InvalidValue(stringify!($ty)));
+            // The transmute used for booleans, unlike the coercion suggested by
+            // clippy, makes the unchecked-conversion contract explicit: no
+            // validation happens there.
+            #[allow(clippy::transmute_int_to_bool)]
+            unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+                let value = unsafe { <$base>::_deser_full_inner(backend)? };
+                if backend.is_checked() && !$is_valid(value) {
+                    return Err(deser::Error::InvalidValue(stringify!($ty)));
                 }
-                // SAFETY: the value is nonzero because the data comes from a
-                // correct serialization (see the Deserialize contract).
-                Ok(unsafe { <$ty>::new_unchecked(value) })
+                // SAFETY: the value is valid because we checked it or because
+                // the data comes from a correct serialization (see the
+                // Deserialize contract).
+                Ok(unsafe { $new_unchecked(value) })
             }
+
             #[inline(always)]
             unsafe fn _deser_eps_inner<'a>(
                 backend: &mut SliceWithPos<'a>,
             ) -> deser::Result<Self::DeserType<'a>> {
-                let bytes: [u8; size_of::<$ty>()] = backend
-                    .data
-                    .get(..size_of::<$ty>())
-                    .ok_or(deser::Error::ReadError)?
-                    .try_into()
-                    .map_err(|_| deser::Error::ReadError)?;
-                let value = <$base>::from_ne_bytes(bytes);
-                let res = if backend.is_checked() {
-                    <$ty>::new(value).ok_or(deser::Error::InvalidValue(stringify!($ty)))?
-                } else {
-                    // SAFETY: the value is nonzero because the data comes from
-                    // a correct serialization (see the Deserialize contract).
-                    unsafe { <$ty>::new_unchecked(value) }
-                };
-                backend.skip(size_of::<$ty>())?;
-                Ok(res)
+                unsafe { Self::_deser_full_inner(backend) }
             }
         }
     )*};
@@ -219,156 +210,72 @@ impl_prim_type_hash!(
     NonZeroU128 => all_nonzero::<NonZeroU128>
 );
 
-impl_nonzero_ser_des!(
-    NonZeroIsize => isize,
-    NonZeroI8 => i8,
-    NonZeroI16 => i16,
-    NonZeroI32 => i32,
-    NonZeroI64 => i64,
-    NonZeroI128 => i128,
-    NonZeroUsize => usize,
-    NonZeroU8 => u8,
-    NonZeroU16 => u16,
-    NonZeroU32 => u32,
-    NonZeroU64 => u64,
-    NonZeroU128 => u128
+impl_prim_ser_des_via!(
+    NonZeroIsize => isize, NonZeroIsize::get, |value| value != 0, NonZeroIsize::new_unchecked;
+    NonZeroI8 => i8, NonZeroI8::get, |value| value != 0, NonZeroI8::new_unchecked;
+    NonZeroI16 => i16, NonZeroI16::get, |value| value != 0, NonZeroI16::new_unchecked;
+    NonZeroI32 => i32, NonZeroI32::get, |value| value != 0, NonZeroI32::new_unchecked;
+    NonZeroI64 => i64, NonZeroI64::get, |value| value != 0, NonZeroI64::new_unchecked;
+    NonZeroI128 => i128, NonZeroI128::get, |value| value != 0, NonZeroI128::new_unchecked;
+    NonZeroUsize => usize, NonZeroUsize::get, |value| value != 0, NonZeroUsize::new_unchecked;
+    NonZeroU8 => u8, NonZeroU8::get, |value| value != 0, NonZeroU8::new_unchecked;
+    NonZeroU16 => u16, NonZeroU16::get, |value| value != 0, NonZeroU16::new_unchecked;
+    NonZeroU32 => u32, NonZeroU32::get, |value| value != 0, NonZeroU32::new_unchecked;
+    NonZeroU64 => u64, NonZeroU64::get, |value| value != 0, NonZeroU64::new_unchecked;
+    NonZeroU128 => u128, NonZeroU128::get, |value| value != 0, NonZeroU128::new_unchecked;
+    bool => u8, u8::from, |value| value <= 1, core::mem::transmute::<u8, bool>;
+    char => u32, u32::from, |value| char::from_u32(value).is_some(), char::from_u32_unchecked;
 );
 
 impl_prim_type_hash!(bool => all_bool, char => all_char, ());
 
-// Booleans are zero-copy serialized as u8.
+/// Implements [`SerInner`] and [`DeserInner`] for a zero-sized type for which no
+/// reading or writing is performed.
+///
+/// The arguments are the generic parameters of the implementation between
+/// square brackets, the type, its only value, and the value of
+/// [`SerInner::IS_ZERO_COPY`].
+macro_rules! impl_unit_ser_des {
+    ([$($g:tt)*] $ty:ty, $value:expr, $is_zero_copy:literal) => {
+        impl<$($g)*> SerInner for $ty {
+            type SerType = Self;
+            const IS_ZERO_COPY: bool = $is_zero_copy;
 
-impl SerInner for bool {
-    type SerType = Self;
-    const IS_ZERO_COPY: bool = true;
-
-    #[inline(always)]
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        let val = if *self { 1 } else { 0 };
-        backend.write_all(&[val])
-    }
-}
-
-impl DeserInner for bool {
-    check_covariance!();
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        // The value is copied, so no alignment is necessary
-        1
-    }
-
-    #[inline(always)]
-    // The transmute, unlike the coercion suggested by clippy, makes the
-    // unchecked-conversion contract explicit: no validation happens here.
-    #[allow(clippy::transmute_int_to_bool)]
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<bool> {
-        let byte = unsafe { u8::_deser_full_inner(backend)? };
-        if backend.is_checked() && !<bool as CopyType>::is_valid_bits(&[byte]) {
-            return Err(deser::Error::InvalidValue("bool"));
+            #[inline(always)]
+            unsafe fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
+                Ok(())
+            }
         }
-        // SAFETY: the byte is 0 or 1 because we checked it or because the
-        // data comes from a correct serialization (see the Deserialize
-        // contract).
-        Ok(unsafe { core::mem::transmute::<u8, bool>(byte) })
-    }
-    type DeserType<'a> = Self;
-    #[inline(always)]
-    // See _deser_full_inner for the rationale of the allow.
-    #[allow(clippy::transmute_int_to_bool)]
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        let byte = *backend.data.first().ok_or(deser::Error::ReadError)?;
-        backend.skip(1)?;
-        if backend.is_checked() && !<bool as CopyType>::is_valid_bits(&[byte]) {
-            return Err(deser::Error::InvalidValue("bool"));
+
+        impl<$($g)*> DeserInner for $ty {
+            crate::check_covariance!();
+            #[inline(always)]
+            fn eps_align_of() -> usize {
+                // Nothing is serialized, so no alignment is necessary
+                1
+            }
+
+            #[inline(always)]
+            unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+                Ok($value)
+            }
+            // Zero-sized types from the standard library are ε-copy deserialized
+            // by value
+            type DeserType<'a> = Self;
+            #[inline(always)]
+            unsafe fn _deser_eps_inner<'a>(
+                _backend: &mut SliceWithPos<'a>,
+            ) -> deser::Result<Self::DeserType<'a>> {
+                Ok($value)
+            }
         }
-        // SAFETY: the byte is 0 or 1 because we checked it or because the
-        // data comes from a correct serialization (see the Deserialize
-        // contract).
-        Ok(unsafe { core::mem::transmute::<u8, bool>(byte) })
-    }
+    };
 }
-
-// Chars are zero-copy serialized as u32.
-
-impl SerInner for char {
-    type SerType = Self;
-    const IS_ZERO_COPY: bool = true;
-
-    #[inline(always)]
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { (*self as u32)._ser_inner(backend) }
-    }
-}
-
-impl DeserInner for char {
-    check_covariance!();
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        // The value is copied, so no alignment is necessary
-        1
-    }
-
-    #[inline(always)]
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        let value = unsafe { u32::_deser_full_inner(backend)? };
-        if backend.is_checked() {
-            return char::from_u32(value).ok_or(deser::Error::InvalidValue("char"));
-        }
-        // SAFETY: the value is a valid char because the data comes from a
-        // correct serialization (see the Deserialize contract).
-        Ok(unsafe { char::from_u32_unchecked(value) })
-    }
-    type DeserType<'a> = Self;
-    #[inline(always)]
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        let value = unsafe { u32::_deser_eps_inner(backend)? };
-        if backend.is_checked() {
-            return char::from_u32(value).ok_or(deser::Error::InvalidValue("char"));
-        }
-        // SAFETY: the value is a valid char because the data comes from a
-        // correct serialization (see the Deserialize contract).
-        Ok(unsafe { char::from_u32_unchecked(value) })
-    }
-}
+pub(crate) use impl_unit_ser_des;
 
 // () is zero-copy. No reading or writing is performed when (de)serializing it.
 
-impl SerInner for () {
-    type SerType = ();
-    const IS_ZERO_COPY: bool = true;
-
-    #[inline(always)]
-    unsafe fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        Ok(())
-    }
-}
-
-impl DeserInner for () {
-    check_covariance!();
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        // Nothing is serialized, so no alignment is necessary
-        1
-    }
-
-    #[inline(always)]
-    unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        Ok(())
-    }
-    // Zero-copy zero-sized types from the standard library are ε-copy
-    // deserialized by value
-    type DeserType<'a> = Self;
-    #[inline(always)]
-    unsafe fn _deser_eps_inner<'a>(
-        _backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        Ok(())
-    }
-}
+impl_unit_ser_des!([](), (), true);
 
 // PhantomData is zero-copy. No reading or writing is performed when
 // (de)serializing it. The type parameter does not have to be sized,
@@ -398,38 +305,7 @@ impl<T: ?Sized> AlignHash for PhantomData<T> {
     fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
 }
 
-impl<T: ?Sized> SerInner for PhantomData<T> {
-    type SerType = Self;
-    const IS_ZERO_COPY: bool = true;
-
-    #[inline(always)]
-    unsafe fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        Ok(())
-    }
-}
-
-impl<T: ?Sized> DeserInner for PhantomData<T> {
-    check_covariance!();
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        // Nothing is serialized, so no alignment is necessary
-        1
-    }
-
-    #[inline(always)]
-    unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        Ok(PhantomData)
-    }
-    // Zero-copy zero-sized types from the standard library are ε-copy
-    // deserialized by value
-    type DeserType<'a> = Self;
-    #[inline(always)]
-    unsafe fn _deser_eps_inner<'a>(
-        _backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        Ok(PhantomData)
-    }
-}
+impl_unit_ser_des!([T: ?Sized] PhantomData<T>, PhantomData, true);
 
 // Function pointers are not serializable, but they implement TypeHash so that
 // they can be used in a PhantomData: PhantomData<fn() -> T> is the idiomatic
@@ -464,71 +340,86 @@ macro_rules! impl_fn_type_hash_muncher {
 
 impl_fn_type_hash_muncher!(A0, A1, A2, A3, A4, A5, A6, A7, A8, A9, A10, A11);
 
-// Options are deep-copy types serialized as a one-byte tag (0 for None, 1 for
-// Some) followed, for Some, by the value.
+/// Implements the traits of ε-serde for an enum of the standard library, which
+/// is deep-copy and serialized as a one-byte tag followed by the content of the
+/// variant, if any.
+///
+/// The arguments are the type, the string hashed by its type hash, and, for
+/// each variant, the tag and the type of the content.
+macro_rules! impl_enum {
+    ($ty:ident<$($p:ident),+>, $name:expr, {
+        $($tag:literal => $variant:ident $(($val:ident: $q:ident))?),+ $(,)?
+    }) => {
+        unsafe impl<$($p),+> CopyType for $ty<$($p),+> {
+            type Copy = Deep;
+        }
 
-unsafe impl<T> CopyType for Option<T> {
-    type Copy = Deep;
-}
-
-impl<T: TypeHash> TypeHash for Option<T> {
-    #[inline(always)]
-    fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "Option".hash(hasher);
-        T::type_hash(hasher);
-    }
-}
-
-impl<T: AlignHash> AlignHash for Option<T> {
-    fn align_hash(hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {
-        T::align_hash(hasher, &mut 0);
-    }
-}
-
-impl<T: SerInner> SerInner for Option<T> {
-    type SerType = Option<T::SerType>;
-    const IS_ZERO_COPY: bool = false;
-
-    #[inline(always)]
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        match self {
-            None => unsafe { backend.write("Tag", &0_u8) },
-            Some(val) => {
-                unsafe { backend.write("Tag", &1_u8) }?;
-                unsafe { backend.write("Some", val) }
+        impl<$($p: TypeHash),+> TypeHash for $ty<$($p),+> {
+            fn type_hash(hasher: &mut impl core::hash::Hasher) {
+                $name.hash(hasher);
+                $($p::type_hash(hasher);)+
             }
         }
-    }
-}
 
-impl<T: DeserInner> DeserInner for Option<T> {
-    // SAFETY: Option is covariant in T, and T::DeserType is covariant
-    // in its lifetime (enforced by T's own __check_covariance).
-    crate::unsafe_assume_covariance!(T);
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        T::eps_align_of()
-    }
+        impl<$($p: AlignHash),+> AlignHash for $ty<$($p),+> {
+            fn align_hash(hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {
+                $($p::align_hash(hasher, &mut 0);)+
+            }
+        }
 
-    #[inline(always)]
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        let tag = unsafe { u8::_deser_full_inner(backend) }?;
-        match tag {
-            0 => Ok(None),
-            1 => Ok(Some(unsafe { T::_deser_full_inner(backend) }?)),
-            _ => Err(deser::Error::InvalidTag(tag as usize)),
+        impl<$($p: SerInner),+> SerInner for $ty<$($p),+> {
+            type SerType = $ty<$($p::SerType),+>;
+            const IS_ZERO_COPY: bool = false;
+
+            #[inline(always)]
+            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+                match self {$(
+                    $ty::$variant $(($val))? => {
+                        unsafe { backend.write("Tag", &$tag) }?;
+                        $(unsafe { backend.write(stringify!($variant), $val) }?;)?
+                    }
+                )+}
+                Ok(())
+            }
         }
-    }
-    type DeserType<'a> = Option<DeserType<'a, T>>;
-    #[inline(always)]
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        let tag = unsafe { u8::_deser_full_inner(backend) }?;
-        match tag {
-            0 => Ok(None),
-            1 => Ok(Some(unsafe { T::_deser_eps_inner(backend) }?)),
-            _ => Err(deser::Error::InvalidTag(tag as usize)),
+
+        impl<$($p: DeserInner),+> DeserInner for $ty<$($p),+> {
+            // SAFETY: the enum is covariant in its parameters, and their
+            // DeserType is covariant (enforced by their own
+            // __check_covariance).
+            crate::unsafe_assume_covariance!($($p),+);
+            #[inline(always)]
+            fn eps_align_of() -> usize {
+                let mut align = 1;
+                $(align = core::cmp::max(align, $p::eps_align_of());)+
+                align
+            }
+
+            #[inline(always)]
+            unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+                match unsafe { u8::_deser_full_inner(backend) }? {
+                    $($tag => Ok($ty::$variant $((unsafe { $q::_deser_full_inner(backend) }?))?),)+
+                    tag => Err(deser::Error::InvalidTag(tag as usize)),
+                }
+            }
+
+            type DeserType<'a> = $ty<$(DeserType<'a, $p>),+>;
+
+            #[inline(always)]
+            unsafe fn _deser_eps_inner<'a>(
+                backend: &mut SliceWithPos<'a>,
+            ) -> deser::Result<Self::DeserType<'a>> {
+                match unsafe { u8::_deser_full_inner(backend) }? {
+                    $($tag => Ok($ty::$variant $((unsafe { $q::_deser_eps_inner(backend) }?))?),)+
+                    tag => Err(deser::Error::InvalidTag(tag as usize)),
+                }
+            }
         }
-    }
+    };
 }
+pub(crate) use impl_enum;
+
+// Options are serialized as a one-byte tag (0 for None, 1 for Some) followed,
+// for Some, by the value.
+
+impl_enum!(Option<T>, "Option", { 0_u8 => None, 1_u8 => Some(val: T) });

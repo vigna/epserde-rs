@@ -8,9 +8,8 @@
 
 use super::EpserdeContext;
 use super::padding::gen_layout_padding;
-use crate::utils::{mentions_any, mentions_self, respan, type_string};
+use crate::utils::{mentions_any, mentions_self, respan, type_string, unique_field_types};
 use quote::{quote, quote_spanned};
-use std::collections::HashSet;
 use syn::{Data, spanned::Spanned};
 
 /// Generates the implementation of `Checkable`, and the assertions of the
@@ -48,27 +47,12 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     let generics_for_type = &ctx.generics_for_type;
 
     // All field types, in order of appearance, and without duplicates
-    let all_field_types: Vec<&syn::Type> = match &input.data {
-        Data::Struct(s) => s.fields.iter().map(|f| &f.ty).collect(),
-        Data::Enum(e) => e
-            .variants
-            .iter()
-            .flat_map(|v| v.fields.iter().map(|f| &f.ty))
-            .collect(),
-        // Unions are rejected before generating any implementation
-        Data::Union(_) => unreachable!("union types are not supported"),
-    };
-    let mut seen = HashSet::new();
-    let field_types: Vec<&syn::Type> = all_field_types
-        .iter()
-        .copied()
-        .filter(|ty| seen.insert(quote!(#ty).to_string()))
-        .collect();
+    let field_types = unique_field_types(&input.data);
 
     // The constant NO_PADDING of a zero-copy type, and the assertion of
     // #[epserde(no_bit_scan)] on its instantiations, use its implementation of
     // CopyType, which is bounded by those of the types of the fields
-    let needs_copy_type = ctx.is_zero_copy && !ctx.type_const_params.is_empty();
+    let needs_copy_type = ctx.attrs.is_zero_copy && !ctx.type_const_params.is_empty();
     // The bounds are higher-ranked, with a dummy lifetime, so that an
     // implementation whose bounds do not hold (e.g., because of a field whose
     // type has hand-written code not implementing Checkable) is not an error:
@@ -91,7 +75,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     // The expression combined with the constants Checkable::NO_PADDING of the
     // fields: for a zero-copy type, it is CopyType::NO_PADDING, which takes
     // into account also the padding between fields
-    let no_padding = if ctx.is_zero_copy {
+    let no_padding = if ctx.attrs.is_zero_copy {
         quote!(<Self as ::epserde::traits::CopyType>::NO_PADDING)
     } else {
         quote!(true)
@@ -99,7 +83,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
 
     // Attributes that are meaningless, or cannot hold, on zero-copy types
     let is_enum = matches!(input.data, Data::Enum(_));
-    if ctx.is_zero_copy && ctx.no_utf8_scan {
+    if ctx.attrs.is_zero_copy && ctx.attrs.no_utf8_scan {
         return syn::Error::new_spanned(
             name,
             format!(
@@ -108,7 +92,7 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         )
         .to_compile_error();
     }
-    if ctx.is_zero_copy && is_enum && ctx.no_bit_scan {
+    if ctx.attrs.is_zero_copy && is_enum && ctx.attrs.no_bit_scan {
         return syn::Error::new_spanned(
             name,
             format!(
@@ -132,7 +116,10 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         .copied()
         .filter(|ty| params.is_empty() || !mentions_any(quote!(#ty), &params))
         .collect();
-    let any_attribute = ctx.checkable || ctx.no_padding || ctx.no_bit_scan || ctx.no_utf8_scan;
+    let any_attribute = ctx.attrs.checkable
+        || ctx.attrs.no_padding
+        || ctx.attrs.no_bit_scan
+        || ctx.attrs.no_utf8_scan;
     // The assertions on the types not mentioning Self: each one is a free
     // constant
     let mut asserts = proc_macro2::TokenStream::new();
@@ -160,61 +147,79 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
             );
         }
     }
-    if ctx.no_padding {
+    // For each attribute asserting a property: whether it is present, the
+    // trait and the constant it asserts, and the message for a subject (a field
+    // type, or an instantiation) and a pronoun or name for the type
+    type Message<'a> = &'a dyn Fn(&str, &str) -> String;
+    let checkable = quote!(::epserde::checked::Checkable);
+    let copy_type = quote!(::epserde::traits::CopyType);
+    let is_zero_copy = ctx.attrs.is_zero_copy;
+    let assertions: [(bool, _, _, Message); 4] = [
+        (
+            ctx.attrs.no_padding,
+            &checkable,
+            quote!(NO_PADDING),
+            &|subject, _| {
+                format!(
+                    "Serialization of {subject} of {name_str} copies zero-copy values to replace their padding with zeros (#[epserde(no_padding)])"
+                )
+            },
+        ),
+        // A zero-copy type contains no sequences, so on zero-copy types the
+        // attribute asserts that sequences of the type are not validated
+        (
+            ctx.attrs.no_bit_scan && is_zero_copy,
+            &copy_type,
+            quote!(ANY_BITS),
+            &|subject, this| {
+                let subject = format!("{}{}", subject[..1].to_uppercase(), &subject[1..]);
+                format!(
+                    "{subject} of zero-copy type {name_str} has invalid bit patterns, so checked deserialization validates the elements of a sequence of {this}, in time linear in its length (#[epserde(no_bit_scan)])"
+                )
+            },
+        ),
+        (
+            ctx.attrs.no_bit_scan && !is_zero_copy,
+            &checkable,
+            quote!(NO_BIT_SCAN),
+            &|subject, _| {
+                format!(
+                    "Checked deserialization of {subject} of {name_str} validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])"
+                )
+            },
+        ),
+        (
+            ctx.attrs.no_utf8_scan,
+            &checkable,
+            quote!(NO_UTF8_SCAN),
+            &|subject, _| {
+                format!(
+                    "Checked deserialization of {subject} of {name_str} checks that strings are valid UTF-8, in time linear in their length (#[epserde(no_utf8_scan)])"
+                )
+            },
+        ),
+    ];
+    // The assertions on the instantiations of a type with parameters, which are
+    // added to the constant ASSERTIONS. Types without parameters are completely
+    // checked by the assertions on the types of the fields, and repeating the
+    // assertions would duplicate the errors
+    let mut instance_asserts = proc_macro2::TokenStream::new();
+    for (_, trait_, constant, msg) in assertions.iter().filter(|(present, ..)| *present) {
         for ty in &assertable {
-            let msg = format!(
-                "Serialization of field type {} of {name_str} copies zero-copy values to replace their padding with zeros (#[epserde(no_padding)])",
-                type_string(ty)
-            );
+            let msg = msg(&format!("field type {}", type_string(ty)), &name_str);
             push_assert(
                 ty,
-                quote_spanned! {ty.span()=>
-                    ::core::assert!(<#ty as ::epserde::checked::Checkable>::NO_PADDING, #msg)
-                },
+                quote_spanned! {ty.span()=> ::core::assert!(<#ty as #trait_>::#constant, #msg) },
             );
         }
-    }
-    if ctx.no_bit_scan {
-        for ty in &assertable {
-            // A zero-copy type contains no sequences, so on zero-copy types the
-            // attribute asserts that sequences of the type are not validated
-            let expr = if ctx.is_zero_copy {
-                let msg = format!(
-                    "Field type {} of zero-copy type {name_str} has invalid bit patterns, so checked deserialization validates the elements of a sequence of {name_str}, in time linear in its length (#[epserde(no_bit_scan)])",
-                    type_string(ty)
-                );
-                quote_spanned! {ty.span()=>
-                    ::core::assert!(<#ty as ::epserde::traits::CopyType>::ANY_BITS, #msg)
-                }
-            } else {
-                let msg = format!(
-                    "Checked deserialization of field type {} of {name_str} validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])",
-                    type_string(ty)
-                );
-                quote_spanned! {ty.span()=>
-                    ::core::assert!(<#ty as ::epserde::checked::Checkable>::NO_BIT_SCAN, #msg)
-                }
-            };
-            push_assert(ty, expr);
-        }
-    }
-    if ctx.no_utf8_scan {
-        for ty in &assertable {
-            let msg = format!(
-                "Checked deserialization of field type {} of {name_str} checks that strings are valid UTF-8, in time linear in their length (#[epserde(no_utf8_scan)])",
-                type_string(ty)
-            );
-            push_assert(
-                ty,
-                quote_spanned! {ty.span()=>
-                    ::core::assert!(<#ty as ::epserde::checked::Checkable>::NO_UTF8_SCAN, #msg)
-                },
-            );
+        if !params.is_empty() {
+            let msg = msg("an instantiation", "it");
+            instance_asserts.extend(quote! { assert!(<Self as #trait_>::#constant, #msg); });
         }
     }
     // The layout of a zero-copy type can be checked at the definition if the
     // type has no parameters
-    if ctx.no_padding && ctx.is_zero_copy && params.is_empty() {
+    if ctx.attrs.no_padding && ctx.attrs.is_zero_copy && params.is_empty() {
         // All tokens are spanned at the name of the type, so that the error
         // points at it, and not at the derive; the check names the types of
         // the fields, so it must be in an implementation if they mention Self
@@ -253,47 +258,6 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
                 <#name as __Epserde__Assertions>::__EPSERDE__ASSERTIONS
             };
         });
-    }
-
-    // The assertions of the attributes on the instantiations of a type with
-    // parameters, which are added to the constant ASSERTIONS. Types without
-    // parameters have been completely checked above, and repeating the
-    // assertions would duplicate the errors
-    let mut instance_asserts = proc_macro2::TokenStream::new();
-    if !params.is_empty() {
-        if ctx.no_padding {
-            let msg = format!(
-                "Serialization of an instantiation of {name_str} copies zero-copy values to replace their padding with zeros (#[epserde(no_padding)])"
-            );
-            instance_asserts.extend(quote! {
-                assert!(<Self as ::epserde::checked::Checkable>::NO_PADDING, #msg);
-            });
-        }
-        if ctx.no_bit_scan {
-            instance_asserts.extend(if ctx.is_zero_copy {
-                let msg = format!(
-                    "An instantiation of zero-copy type {name_str} has invalid bit patterns, so checked deserialization validates the elements of a sequence of it, in time linear in its length (#[epserde(no_bit_scan)])"
-                );
-                quote! {
-                    assert!(<Self as ::epserde::traits::CopyType>::ANY_BITS, #msg);
-                }
-            } else {
-                let msg = format!(
-                    "Checked deserialization of an instantiation of {name_str} validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])"
-                );
-                quote! {
-                    assert!(<Self as ::epserde::checked::Checkable>::NO_BIT_SCAN, #msg);
-                }
-            });
-        }
-        if ctx.no_utf8_scan {
-            let msg = format!(
-                "Checked deserialization of an instantiation of {name_str} checks that strings are valid UTF-8, in time linear in their length (#[epserde(no_utf8_scan)])"
-            );
-            instance_asserts.extend(quote! {
-                assert!(<Self as ::epserde::checked::Checkable>::NO_UTF8_SCAN, #msg);
-            });
-        }
     }
 
     // The hidden macro __checkable_constants! defines the four constants,

@@ -659,6 +659,23 @@ macro_rules! assert_checkable {
     };
 }
 
+/// Asserts that a Boolean constant of [`Checkable`] is true for the given
+/// types, and evaluates their assertions. The string literals are the text
+/// before and after the name of the type in the error message.
+#[doc(hidden)]
+#[macro_export]
+macro_rules! __assert_checkable_constant {
+    ($constant:ident, $before:literal, $after:literal, $($ty:ty),+) => {
+        $(
+            const _: () = <$ty as $crate::checked::Checkable>::ASSERTIONS;
+            const _: () = ::core::assert!(
+                <$ty as $crate::checked::Checkable>::$constant,
+                ::core::concat!($before, ::core::stringify!($ty), $after)
+            );
+        )+
+    };
+}
+
 /// Asserts at compile time that the zero-copy types involved in the given
 /// types have no padding (see [`Checkable::NO_PADDING`]), so that serialization
 /// writes their values directly, without copying them.
@@ -689,17 +706,12 @@ macro_rules! assert_checkable {
 #[macro_export]
 macro_rules! assert_no_padding {
     ($($ty:ty),+ $(,)?) => {
-        $(
-            const _: () = <$ty as $crate::checked::Checkable>::ASSERTIONS;
-            const _: () = ::core::assert!(
-                <$ty as $crate::checked::Checkable>::NO_PADDING,
-                ::core::concat!(
-                    "Serialization of ",
-                    ::core::stringify!($ty),
-                    " copies zero-copy values to replace their padding with zeros"
-                )
-            );
-        )+
+        $crate::__assert_checkable_constant!(
+            NO_PADDING,
+            "Serialization of ",
+            " copies zero-copy values to replace their padding with zeros",
+            $($ty),+
+        );
     };
 }
 
@@ -731,17 +743,12 @@ macro_rules! assert_no_padding {
 #[macro_export]
 macro_rules! assert_no_bit_scan {
     ($($ty:ty),+ $(,)?) => {
-        $(
-            const _: () = <$ty as $crate::checked::Checkable>::ASSERTIONS;
-            const _: () = ::core::assert!(
-                <$ty as $crate::checked::Checkable>::NO_BIT_SCAN,
-                ::core::concat!(
-                    "Checked deserialization of ",
-                    ::core::stringify!($ty),
-                    " validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length"
-                )
-            );
-        )+
+        $crate::__assert_checkable_constant!(
+            NO_BIT_SCAN,
+            "Checked deserialization of ",
+            " validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length",
+            $($ty),+
+        );
     };
 }
 
@@ -772,17 +779,12 @@ macro_rules! assert_no_bit_scan {
 #[macro_export]
 macro_rules! assert_no_utf8_scan {
     ($($ty:ty),+ $(,)?) => {
-        $(
-            const _: () = <$ty as $crate::checked::Checkable>::ASSERTIONS;
-            const _: () = ::core::assert!(
-                <$ty as $crate::checked::Checkable>::NO_UTF8_SCAN,
-                ::core::concat!(
-                    "Checked deserialization of ",
-                    ::core::stringify!($ty),
-                    " checks that strings are valid UTF-8, in time linear in their length"
-                )
-            );
-        )+
+        $crate::__assert_checkable_constant!(
+            NO_UTF8_SCAN,
+            "Checked deserialization of ",
+            " checks that strings are valid UTF-8, in time linear in their length",
+            $($ty),+
+        );
     };
 }
 

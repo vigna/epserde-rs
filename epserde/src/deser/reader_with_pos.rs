@@ -68,15 +68,19 @@ impl<'a, F: ReadNoStd> ReaderWithPos<'a, F> {
 }
 
 impl<F: ReadNoStd> ReadNoStd for ReaderWithPos<'_, F> {
+    #[inline(always)]
     fn read_exact(&mut self, buf: &mut [u8]) -> deser::Result<()> {
         self.backend.read_exact(buf)?;
         // Checked arithmetic: on a stream longer than usize::MAX bytes (e.g.,
         // a file on a 32-bit target) a wrapped position would corrupt padding
         // computations, mirroring WriterWithPos.
-        self.pos = self
-            .pos
-            .checked_add(buf.len())
-            .ok_or(deser::Error::ReadError)?;
+        //
+        // We do not use ok_or because it would build and drop an error at each
+        // read, which is much slower.
+        let Some(pos) = self.pos.checked_add(buf.len()) else {
+            return Err(deser::Error::ReadError);
+        };
+        self.pos = pos;
         Ok(())
     }
 }

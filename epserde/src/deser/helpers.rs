@@ -206,22 +206,8 @@ pub unsafe fn deser_full_vec_zero<T: ZeroCopy>(
 pub unsafe fn deser_full_vec_deep<T: DeepCopy + DeserInner>(
     backend: &mut impl ReadWithPos,
 ) -> deser::Result<Vec<T>> {
-    let len = unsafe { usize::_deser_full_inner(backend)? };
-    let mut res = Vec::new();
-    // In checked mode the length comes from untrusted input, so we limit
-    // preallocation (see checked_prealloc_len) and let the vector grow as
-    // elements are read.
-    let prealloc = if backend.is_checked() {
-        checked_prealloc_len::<T>(len, backend.__remaining_hint())
-    } else {
-        len
-    };
-    res.try_reserve_exact(prealloc)
-        .map_err(|_| deser::Error::CapacityOverflow)?;
-    for _ in 0..len {
-        res.push(unsafe { T::_deser_full_inner(backend)? });
-    }
-    Ok(res)
+    // SAFETY: the caller guarantees the safety requirements
+    unsafe { read_vec(backend, |backend| T::_deser_full_inner(backend)) }
 }
 
 /// ε-copy deserialize a reference to a zero-copy structure backed by the `data`
@@ -238,24 +224,11 @@ pub unsafe fn deser_full_vec_deep<T: DeepCopy + DeserInner>(
 pub unsafe fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
     backend: &mut SliceWithPos<'a>,
 ) -> deser::Result<&'a T> {
-    let bytes = core::mem::size_of::<T>();
+    // Even for zero-sized types we must consume the alignment padding written by
+    // serialization, or the stream desynchronizes.
     backend.align::<T>()?;
-    if bytes == 0 {
-        // SAFETY: T is zero-sized (see the from_raw_parts docs)
-        return Ok(unsafe { NonNull::<T>::dangling().as_ref() });
-    }
-    let block = backend.data.get(..bytes).ok_or(deser::Error::ReadError)?;
-    if backend.is_checked() {
-        check_zero_bits::<T>(block)?;
-    }
-    let (pre, data, after) = unsafe { block.align_to::<T>() };
-    if !pre.is_empty() {
-        return Err(deser::Error::AlignmentError);
-    }
-    debug_assert!(after.is_empty());
-    let res = &data[0];
-    backend.skip(bytes)?;
-    Ok(res)
+    // SAFETY: the caller guarantees the safety requirements
+    Ok(unsafe { &eps_values(backend, 1)?[0] })
 }
 
 /// ε-copy deserialize a reference to a slice of zero-copy structures backed by
@@ -274,6 +247,37 @@ pub unsafe fn deser_eps_slice_zero<'a, T: ZeroCopy>(
 ) -> deser::Result<&'a [T]> {
     let len = unsafe { usize::_deser_full_inner(backend) }?;
     backend.align::<T>()?;
+    // SAFETY: the caller guarantees the safety requirements
+    unsafe { eps_values(backend, len) }
+}
+
+/// ε-copy deserialize a vector of deep-copy structures.
+///
+/// # Safety
+///
+/// See the documentation of [`Deserialize`].
+///
+/// [`Deserialize`]: super::Deserialize
+pub unsafe fn deser_eps_vec_deep<'a, T: DeepCopy + DeserInner>(
+    backend: &mut SliceWithPos<'a>,
+) -> deser::Result<Vec<DeserType<'a, T>>> {
+    // SAFETY: the caller guarantees the safety requirements
+    unsafe { read_vec(backend, |backend| T::_deser_eps_inner(backend)) }
+}
+
+/// Returns a reference to a sequence of `len` zero-copy values starting at the
+/// current position, which must be already aligned for `T`, and moves the
+/// position after the sequence.
+///
+/// # Safety
+///
+/// See the documentation of [`Deserialize`].
+///
+/// [`Deserialize`]: super::Deserialize
+unsafe fn eps_values<'a, T: ZeroCopy>(
+    backend: &mut SliceWithPos<'a>,
+    len: usize,
+) -> deser::Result<&'a [T]> {
     if core::mem::size_of::<T>() == 0 {
         // SAFETY: T is zero-sized (see the from_raw_parts docs)
         return Ok(unsafe { core::slice::from_raw_parts(NonNull::dangling().as_ref(), len) });
@@ -294,30 +298,35 @@ pub unsafe fn deser_eps_slice_zero<'a, T: ZeroCopy>(
     Ok(data)
 }
 
-/// ε-copy deserialize a vector of deep-copy structures.
+/// Reads a length, and then as many elements using the given closure.
+///
+/// This function must not be marked `#[inline(always)]`: inlining it at every
+/// level of nested vectors makes deserialization much slower.
 ///
 /// # Safety
 ///
-/// See the documentation of [`Deserialize`].
+/// The data must start with a length written by the serialization of a sequence
+/// (see the documentation of [`Deserialize`]).
 ///
 /// [`Deserialize`]: super::Deserialize
-pub unsafe fn deser_eps_vec_deep<'a, T: DeepCopy + DeserInner>(
-    backend: &mut SliceWithPos<'a>,
-) -> deser::Result<Vec<DeserType<'a, T>>> {
+unsafe fn read_vec<B: ReadWithPos, U>(
+    backend: &mut B,
+    mut read: impl FnMut(&mut B) -> deser::Result<U>,
+) -> deser::Result<Vec<U>> {
     let len = unsafe { usize::_deser_full_inner(backend)? };
     let mut res = Vec::new();
     // In checked mode the length comes from untrusted input, so we limit
     // preallocation (see checked_prealloc_len) and let the vector grow as
     // elements are read.
     let prealloc = if backend.is_checked() {
-        checked_prealloc_len::<DeserType<'a, T>>(len, backend.__remaining_hint())
+        checked_prealloc_len::<U>(len, backend.__remaining_hint())
     } else {
         len
     };
     res.try_reserve_exact(prealloc)
         .map_err(|_| deser::Error::CapacityOverflow)?;
     for _ in 0..len {
-        res.push(unsafe { T::_deser_eps_inner(backend)? });
+        res.push(read(backend)?);
     }
     Ok(res)
 }

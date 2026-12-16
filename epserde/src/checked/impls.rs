@@ -158,9 +158,7 @@ macro_rules! impl_checkable_tuples {
     ($($t:ident),*) => {
         unsafe impl<T: Checkable> Checkable for ($($t,)*) {
             crate::__checkable_constants!([T] { true } {
-                crate::impls::tuple::assert_homogeneous_layout::<Self, T>(
-                    [$(core::stringify!($t)),*].len()
-                );
+                let () = <Self as crate::impls::tuple::HomogeneousTuple>::ASSERT_LAYOUT;
             });
         }
     };

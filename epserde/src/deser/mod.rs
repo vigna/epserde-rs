@@ -23,7 +23,6 @@ use crate::ser::SerInner;
 use crate::traits::*;
 use crate::{MAGIC, MAGIC_REV, VERSION};
 use aliasable::boxed::AliasableBox;
-use core::{mem::MaybeUninit, ptr::addr_of_mut};
 use maybe_dangling::MaybeDangling;
 
 pub mod helpers;
@@ -296,26 +295,10 @@ macro_rules! unsafe_assume_covariance {
     };
 }
 
-/// Drops the backend field of a partially initialized [`MemCase`] unless
-/// defused, preventing a leak if ε-copy deserialization errors or panics
-/// after the backend has been installed.
-struct BackendGuard<S: DeserInner>(*mut MemCase<S>);
-
-impl<S: DeserInner> Drop for BackendGuard<S> {
-    fn drop(&mut self) {
-        // SAFETY: the backend field has been initialized, and the value field
-        // has not (the guard is defused before the value is written).
-        unsafe { addr_of_mut!((*self.0).1).drop_in_place() };
-    }
-}
-
 /// Deserializes a data structure from the bytes of a backend using `deser`,
 /// returning a [`MemCase`] containing the data structure and the backend.
 ///
 /// The serialized data starts at position `offset` of the bytes of the backend.
-///
-/// The backend is written to its final field of the [`MemCase`] before
-/// deserialization, and it is dropped if deserialization errors or panics.
 ///
 /// # Safety
 ///
@@ -326,26 +309,14 @@ unsafe fn deser_from_backend<S: DeserInner>(
     offset: usize,
     deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
-    let mut uninit: MaybeUninit<MemCase<S>> = MaybeUninit::uninit();
-    let ptr = uninit.as_mut_ptr();
-
-    // Store the backend inside the MemCase
-    unsafe {
-        addr_of_mut!((*ptr).1).write(backend);
-    }
-    // From here on the backend is dropped if deserialization errors or
-    // panics, so it cannot leak.
-    let guard = BackendGuard(ptr);
-    // Deserialize the data structure
-    let mem = unsafe { (*ptr).1.as_bytes().unwrap() };
+    let mem = backend.as_bytes().unwrap();
+    // SAFETY: the bytes are owned by the backend, and they do not move with it;
+    // they are freed only when the backend is dropped, that is, at the end of
+    // this function if there is an error or a panic, or, in a MemCase, after
+    // the data structure, which is the first field
+    let mem: &'static [u8] = unsafe { core::mem::transmute::<&[u8], &'static [u8]>(mem) };
     let s = deser(&mem[offset..])?;
-    core::mem::forget(guard);
-    // Write the deserialized struct in the MemCase
-    unsafe {
-        addr_of_mut!((*ptr).0).write(MaybeDangling::new(s));
-    }
-    // All the fields are initialized
-    Ok(unsafe { uninit.assume_init() })
+    Ok(MemCase(MaybeDangling::new(s), backend))
 }
 
 /// The number of bytes that [`read_mem_with`] zeroes, and then reads, at a
@@ -386,30 +357,11 @@ pub(crate) unsafe fn read_mem_with<S: DeserInner>(
         .and_then(|len| len.checked_add(crate::pad_align_to(len, block_len)))
         .ok_or_else(|| anyhow::anyhow!("Size too large: adding alignment padding overflows usize"))?
         .max(block_len);
-    let layout = core::alloc::Layout::from_size_align(capacity, block_len)?;
-
-    // SAFETY: size bytes of the vector will be filled by read_exact (which
-    // errors out on short reads), and the remaining bytes are zeroed explicitly
-    // below.
-    #[allow(invalid_value)]
-    let mut aligned_vec = unsafe {
-        #[cfg(not(feature = "std"))]
-        use alloc::alloc::{alloc, handle_alloc_error};
-        #[cfg(feature = "std")]
-        use std::alloc::{alloc, handle_alloc_error};
-
-        let raw = alloc(layout);
-        if raw.is_null() {
-            handle_alloc_error(layout);
-        }
-
-        <Vec<MemoryAlignment>>::from_raw_parts(
-            raw as *mut MemoryAlignment,
-            capacity / block_len,
-            capacity / block_len,
-        )
-    };
-
+    // The data is read directly into the spare capacity of the vector
+    let mut aligned_vec = <Vec<MemoryAlignment>>::new();
+    aligned_vec
+        .try_reserve_exact(capacity / block_len)
+        .map_err(|_| Error::CapacityOverflow)?;
     let start = aligned_vec.as_mut_ptr() as *mut u8;
     // At most align - block_len, as start is a multiple of block_len
     let offset = crate::pad_align_to(start as usize, align);
@@ -441,8 +393,15 @@ pub(crate) unsafe fn read_mem_with<S: DeserInner>(
     // Fixes the last few bytes to guarantee zero-extension semantics
     // for bit vectors and full-vector initialization.
     //
-    // SAFETY: the allocation contains capacity - offset bytes starting at bytes
-    unsafe { bytes.add(size).write_bytes(0, capacity - offset - size) };
+    // SAFETY: the allocation contains capacity - offset bytes starting at
+    // bytes. All its bytes are initialized when the length is set: the first
+    // offset bytes have been zeroed above, the next size bytes have been filled
+    // by read_exact (which errors out on short reads), and the remaining ones
+    // are zeroed here.
+    unsafe {
+        bytes.add(size).write_bytes(0, capacity - offset - size);
+        aligned_vec.set_len(capacity / block_len);
+    }
 
     let backend = MemBackend::Memory(AliasableBox::from(aligned_vec.into_boxed_slice()));
 
@@ -624,6 +583,7 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// The last issue is more an issue of security than undefined behavior, but
 /// that is in the eye of the beholder.
 ///
+/// [`MaybeUninit`]: core::mem::MaybeUninit
 /// [`DeserInner::eps_align_of`]: crate::deser::DeserInner::eps_align_of
 /// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked
 /// [`deserialize_eps_unchecked`]: Self::deserialize_eps_unchecked
@@ -1666,6 +1626,28 @@ impl<T: SerInner<SerType: TypeHash + AlignHash> + DeserInner> Deserialize for T 
 pub fn check_header<T: SerInner<SerType: TypeHash + AlignHash>>(
     backend: &mut impl ReadWithPos,
 ) -> Result<()> {
+    let (self_type_hash, self_align_hash) = header_hashes::<T::SerType>();
+    check_header_with(
+        backend,
+        self_type_hash,
+        self_align_hash,
+        core::any::type_name::<T>(),
+        core::any::type_name::<T::SerType>(),
+    )
+}
+
+/// Checks the header given the hashes of the serialization type, and the names
+/// of the type and of the serialization type.
+///
+/// This function does not depend on the type, so it is compiled just once for
+/// each backend.
+fn check_header_with(
+    backend: &mut impl ReadWithPos,
+    self_type_hash: [u8; 32],
+    self_align_hash: [u8; 32],
+    self_type_name: &str,
+    self_ser_type_name: &str,
+) -> Result<()> {
     // SAFETY (for all the unsafe blocks in this function): the header
     // contains only primitive values and a byte sequence, which are valid
     // for any bit pattern, so the validity hazard that makes deserialization
@@ -1691,15 +1673,6 @@ pub fn check_header<T: SerInner<SerType: TypeHash + AlignHash>>(
         }
         Ok(String::from_utf8_lossy(&name).into_owned())
     }
-
-    let mut type_hasher = CryptoHasher::new();
-    T::SerType::type_hash(&mut type_hasher);
-    let self_type_hash = type_hasher.finalize();
-
-    let mut align_hasher = CryptoHasher::new();
-    let mut offset_of = 0;
-    T::SerType::align_hash(&mut align_hasher, &mut offset_of);
-    let self_align_hash = align_hasher.finalize();
 
     let magic = unsafe { u64::_deser_full_inner(backend)? };
     match magic {
@@ -1733,8 +1706,8 @@ pub fn check_header<T: SerInner<SerType: TypeHash + AlignHash>>(
         return Err(Error::TypeHashMismatch {
             ser_type_name,
             ser_type_hash: Box::new(Hash256(ser_type_hash)),
-            self_type_name: core::any::type_name::<T>().to_string(),
-            self_ser_type_name: core::any::type_name::<T::SerType>().to_string(),
+            self_type_name: self_type_name.to_string(),
+            self_ser_type_name: self_ser_type_name.to_string(),
             self_type_hash: Box::new(Hash256(self_type_hash)),
         });
     }
@@ -1744,8 +1717,8 @@ pub fn check_header<T: SerInner<SerType: TypeHash + AlignHash>>(
         return Err(Error::AlignHashMismatch {
             ser_type_name,
             ser_align_hash: Box::new(Hash256(ser_align_hash)),
-            self_type_name: core::any::type_name::<T>().to_string(),
-            self_ser_type_name: core::any::type_name::<T::SerType>().to_string(),
+            self_type_name: self_type_name.to_string(),
+            self_ser_type_name: self_ser_type_name.to_string(),
             self_align_hash: Box::new(Hash256(self_align_hash)),
         });
     }

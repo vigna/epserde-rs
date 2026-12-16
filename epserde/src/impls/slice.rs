@@ -52,10 +52,6 @@ impl<T: TypeHash> TypeHash for &mut [T] {
     }
 }
 
-unsafe impl<T> CopyType for &[T] {
-    type Copy = Deep;
-}
-
 impl<T: ZeroCopy> SerHelper<Zero> for [T] {
     #[inline(always)]
     unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
@@ -70,30 +66,26 @@ impl<T: DeepCopy> SerHelper<Deep> for [T] {
     }
 }
 
-impl<T: CopyType + SerInner> SerInner for &[T]
-where
-    [T]: SerHelper<<T as CopyType>::Copy>,
-{
-    type SerType = Box<[T::SerType]>;
-    const IS_ZERO_COPY: bool = false;
+/// Implements [`CopyType`] and [`SerInner`] for references to slices, which are
+/// serialized as the slice.
+macro_rules! impl_slice_ref {
+    ($($ty:ty),*) => {$(
+        unsafe impl<T> CopyType for $ty {
+            type Copy = Deep;
+        }
 
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { SerHelper::_ser_inner(*self, backend) }
-    }
+        impl<T: CopyType + SerInner> SerInner for $ty
+        where
+            [T]: SerHelper<<T as CopyType>::Copy>,
+        {
+            type SerType = Box<[T::SerType]>;
+            const IS_ZERO_COPY: bool = false;
+
+            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+                unsafe { SerHelper::_ser_inner(&**self, backend) }
+            }
+        }
+    )*};
 }
 
-unsafe impl<T> CopyType for &mut [T] {
-    type Copy = Deep;
-}
-
-impl<T: CopyType + SerInner> SerInner for &mut [T]
-where
-    [T]: SerHelper<<T as CopyType>::Copy>,
-{
-    type SerType = Box<[T::SerType]>;
-    const IS_ZERO_COPY: bool = false;
-
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { SerHelper::_ser_inner(&**self, backend) }
-    }
-}
+impl_slice_ref!(&[T], &mut [T]);

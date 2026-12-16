@@ -9,7 +9,7 @@
 
 use quote::{ToTokens, quote};
 use std::collections::HashSet;
-use syn::{DeriveInput, WhereClause, punctuated::Punctuated, spanned::Spanned, token};
+use syn::{Data, DeriveInput, WhereClause, punctuated::Punctuated, spanned::Spanned, token};
 
 /// Returns an empty where clause.
 pub(crate) fn empty_where_clause() -> WhereClause {
@@ -17,6 +17,19 @@ pub(crate) fn empty_where_clause() -> WhereClause {
         where_token: token::Where::default(),
         predicates: Punctuated::new(),
     }
+}
+
+/// Makes sure that the type has an empty where clause, returning an error if it
+/// has one that is not empty, as it is not supported.
+pub(crate) fn prepare_where_clause(input: &mut DeriveInput) -> syn::Result<()> {
+    if let Some(where_clause) = &input.generics.where_clause {
+        return Err(syn::Error::new_spanned(
+            where_clause,
+            "The derive macros do not support where clauses on the original type",
+        ));
+    }
+    input.generics.make_where_clause();
+    Ok(())
 }
 
 /// Returns a field name as a token stream.
@@ -31,6 +44,29 @@ pub(crate) fn get_field_name(field: &syn::Field, field_idx: usize) -> proc_macro
         .to_owned()
         .map(|x| x.to_token_stream())
         .unwrap_or_else(|| syn::Index::from(field_idx).to_token_stream())
+}
+
+/// Returns the types of all fields (for enums, of all variants), in order of
+/// appearance.
+pub(crate) fn field_types(data: &Data) -> Vec<&syn::Type> {
+    match data {
+        Data::Struct(s) => s.fields.iter().map(|f| &f.ty).collect(),
+        Data::Enum(e) => e
+            .variants
+            .iter()
+            .flat_map(|v| v.fields.iter().map(|f| &f.ty))
+            .collect(),
+        // Unions are rejected before generating any implementation
+        Data::Union(_) => unreachable!("union types are not supported"),
+    }
+}
+
+/// Returns the types of all fields (see [`field_types`]) without duplicates.
+pub(crate) fn unique_field_types(data: &Data) -> Vec<&syn::Type> {
+    let mut seen = HashSet::new();
+    let mut types = field_types(data);
+    types.retain(|ty| seen.insert(quote!(#ty).to_string()));
+    types
 }
 
 /// Returns the most meaningful span to underline for a field type in a

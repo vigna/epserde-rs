@@ -23,8 +23,6 @@
 use crate::traits::*;
 use crate::*;
 
-use crate::traits::CryptoHasher;
-
 pub mod write_with_names;
 pub use write_with_names::*;
 pub mod helpers;
@@ -414,15 +412,9 @@ pub fn write_header<S: TypeHash + AlignHash>(backend: &mut impl WriteWithNames) 
     unsafe { backend.write("VERSION_MINOR", &VERSION.1) }?;
     unsafe { backend.write("USIZE_SIZE", &(core::mem::size_of::<usize>() as u8)) }?;
 
-    let mut type_hasher = CryptoHasher::new();
-    S::type_hash(&mut type_hasher);
-
-    let mut align_hasher = CryptoHasher::new();
-    let mut offset_of = 0;
-    S::align_hash(&mut align_hasher, &mut offset_of);
-
-    unsafe { backend.write("TYPE_HASH", &type_hasher.finalize()) }?;
-    unsafe { backend.write("ALIGN_HASH", &align_hasher.finalize()) }?;
+    let (type_hash, align_hash) = header_hashes::<S>();
+    unsafe { backend.write("TYPE_HASH", &type_hash) }?;
+    unsafe { backend.write("ALIGN_HASH", &align_hash) }?;
     unsafe { backend.write("TYPE_NAME", &core::any::type_name::<S>()) }
 }
 

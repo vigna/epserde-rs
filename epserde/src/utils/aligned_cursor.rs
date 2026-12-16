@@ -173,6 +173,34 @@ impl<T: AlignmentBlock> AlignedCursor<T> {
         }
         self.len = len;
     }
+
+    /// Writes bytes at the current position, which must be at most `usize::MAX`
+    /// minus the number of bytes, extending the cursor if necessary.
+    #[inline(always)]
+    fn write_bytes(&mut self, buf: &[u8]) {
+        let len = buf.len();
+        let cap = self.vec.len().saturating_mul(core::mem::size_of::<T>());
+        let rem = cap.saturating_sub(self.pos);
+        if rem < len {
+            self.vec.resize(
+                (self.pos + len).div_ceil(core::mem::size_of::<T>()),
+                T::default(),
+            );
+        }
+
+        let pos = self.pos;
+
+        // SAFETY: we now have enough space in the vec.
+        let bytes = unsafe {
+            slice::from_raw_parts_mut(
+                self.vec.as_mut_ptr() as *mut u8,
+                self.vec.len() * core::mem::size_of::<T>(),
+            )
+        };
+        bytes[pos..pos + len].copy_from_slice(buf);
+        self.pos += len;
+        self.len = self.len.max(self.pos);
+    }
 }
 
 #[cfg(not(feature = "std"))]
@@ -220,34 +248,13 @@ impl<T: AlignmentBlock> crate::ser::WriteNoStd for AlignedCursor<T> {
         if buf.is_empty() {
             return Ok(());
         }
-        let len = buf.len().min(usize::MAX - self.pos);
         // write_all has all-or-error semantics, so a write truncated at the
         // usize::MAX length limit must fail, unlike in the std write.
-        if len < buf.len() {
+        if buf.len() > usize::MAX - self.pos {
             return Err(crate::ser::Error::WriteError);
         }
 
-        let cap = self.vec.len().saturating_mul(core::mem::size_of::<T>());
-        let rem = cap.saturating_sub(self.pos);
-        if rem < len {
-            self.vec.resize(
-                (self.pos + len).div_ceil(core::mem::size_of::<T>()),
-                T::default(),
-            );
-        }
-
-        let pos = self.pos;
-
-        // SAFETY: we now have enough space in the vec.
-        let bytes = unsafe {
-            slice::from_raw_parts_mut(
-                self.vec.as_mut_ptr() as *mut u8,
-                self.vec.len() * core::mem::size_of::<T>(),
-            )
-        };
-        bytes[pos..pos + len].copy_from_slice(&buf[..len]);
-        self.pos += len;
-        self.len = self.len.max(self.pos);
+        self.write_bytes(buf);
         Ok(())
     }
 
@@ -295,27 +302,7 @@ impl<T: AlignmentBlock> std::io::Write for AlignedCursor<T> {
             ));
         }
 
-        let cap = self.vec.len().saturating_mul(core::mem::size_of::<T>());
-        let rem = cap.saturating_sub(self.pos);
-        if rem < len {
-            self.vec.resize(
-                (self.pos + len).div_ceil(core::mem::size_of::<T>()),
-                T::default(),
-            );
-        }
-
-        let pos = self.pos;
-
-        // SAFETY: we now have enough space in the vec.
-        let bytes = unsafe {
-            slice::from_raw_parts_mut(
-                self.vec.as_mut_ptr() as *mut u8,
-                self.vec.len() * core::mem::size_of::<T>(),
-            )
-        };
-        bytes[pos..pos + len].copy_from_slice(&buf[..len]);
-        self.pos += len;
-        self.len = self.len.max(self.pos);
+        self.write_bytes(&buf[..len]);
         Ok(len)
     }
 

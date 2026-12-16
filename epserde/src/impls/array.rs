@@ -7,7 +7,6 @@
 
 //! Implementations for arrays.
 
-use crate::deser::helpers::check_zero_bits;
 use crate::prelude::*;
 use core::hash::Hash;
 use core::mem::MaybeUninit;
@@ -127,52 +126,16 @@ impl<T: ZeroCopy, const N: usize> DeserHelper<Zero> for [T; N] {
         align_of::<T>().max(T::pad_to())
     }
 
+    #[inline(always)]
     unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        // In checked mode read_exact must not see uninitialized memory
-        let mut res = if backend.is_checked() {
-            MaybeUninit::<[T; N]>::zeroed()
-        } else {
-            MaybeUninit::<[T; N]>::uninit()
-        };
-        backend.align::<T>()?;
-        // SAFETY: we read exactly size_of::<[T; N]>() bytes into res, and
-        // read_exact guarantees that the array will be filled with data.
-        unsafe {
-            let slice = core::slice::from_raw_parts_mut(
-                res.as_mut_ptr() as *mut u8,
-                core::mem::size_of::<[T; N]>(),
-            );
-            backend.read_exact(slice)?;
-            if backend.is_checked() {
-                check_zero_bits::<T>(slice)?;
-            }
-            Ok(res.assume_init())
-        }
+        unsafe { deser_full_zero(backend) }
     }
 
+    #[inline(always)]
     unsafe fn _deser_eps_inner_impl<'a>(
         backend: &mut SliceWithPos<'a>,
     ) -> deser::Result<DeserType<'a, Self>> {
-        let bytes = core::mem::size_of::<[T; N]>();
-        // Even for zero-sized arrays we must consume the alignment padding
-        // written by serialization, or the stream desynchronizes.
-        backend.align::<T>()?;
-        if bytes == 0 {
-            // SAFETY: [T; N] is zero-sized (see the NonNull::dangling docs)
-            return Ok(unsafe { core::ptr::NonNull::<[T; N]>::dangling().as_ref() });
-        }
-        let block = backend.data.get(..bytes).ok_or(deser::Error::ReadError)?;
-        if backend.is_checked() {
-            check_zero_bits::<T>(block)?;
-        }
-        let (pre, data, after) = unsafe { block.align_to::<[T; N]>() };
-        if !pre.is_empty() {
-            return Err(deser::Error::AlignmentError);
-        }
-        debug_assert!(after.is_empty());
-        let res = &data[0];
-        backend.skip(bytes)?;
-        Ok(res)
+        unsafe { deser_eps_zero(backend) }
     }
 }
 

@@ -219,7 +219,7 @@ mod utils;
 /// [assertions section]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
 #[proc_macro_derive(Epserde, attributes(epserde))]
 pub fn epserde_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
-    epserde::derive(input)
+    expand(input, epserde::derive)
 }
 
 /// Generates a [partial ε-serde] implementation for custom types.
@@ -231,5 +231,17 @@ pub fn epserde_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 /// [partial ε-serde]: TypeInfo
 #[proc_macro_derive(TypeInfo, attributes(epserde))]
 pub fn type_info_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
-    type_info::derive(input)
+    expand(input, type_info::derive)
+}
+
+/// Runs the implementation of a derive macro, converting errors into
+/// compilation errors.
+fn expand(
+    input: proc_macro::TokenStream,
+    derive: fn(syn::DeriveInput) -> syn::Result<proc_macro2::TokenStream>,
+) -> proc_macro::TokenStream {
+    syn::parse(input)
+        .and_then(derive)
+        .unwrap_or_else(|e| e.to_compile_error())
+        .into()
 }

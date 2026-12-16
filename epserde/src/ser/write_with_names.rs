@@ -44,14 +44,7 @@ pub trait WriteWithNames: WriteWithPos + Sized {
     ///
     /// Other implementations must write the same number of zeros.
     fn align<V: PadTo>(&mut self) -> Result<()> {
-        const ZEROS: [u8; 64] = [0; 64];
-        let mut padding = pad_align_to(self.pos(), V::pad_to());
-        while padding > 0 {
-            let chunk = padding.min(ZEROS.len());
-            self.write_all(&ZEROS[..chunk])?;
-            padding -= chunk;
-        }
-        Ok(())
+        write_zeros(self, pad_align_to(self.pos(), V::pad_to()))
     }
 
     /// Writes a value with an associated name.
@@ -114,6 +107,17 @@ pub trait WriteWithNames: WriteWithPos + Sized {
     }
 }
 
+/// Writes the given number of zeros.
+fn write_zeros(backend: &mut impl WriteNoStd, mut len: usize) -> Result<()> {
+    const ZEROS: [u8; 64] = [0; 64];
+    while len > 0 {
+        let chunk = len.min(ZEROS.len());
+        backend.write_all(&ZEROS[..chunk])?;
+        len -= chunk;
+    }
+    Ok(())
+}
+
 impl<F: WriteNoStd> WriteWithNames for WriterWithPos<'_, F> {}
 
 /// Information about data written during serialization, either fields or
@@ -156,37 +160,17 @@ impl Schema {
     /// [`to_csv`]: Self::to_csv
     pub fn to_csv_with_data(&self, data: &[u8]) -> String {
         let mut result = "field,offset,align,size,ty,bytes\n".to_string();
-        for i in 0..self.0.len().saturating_sub(1) {
-            let row = &self.0[i];
-            // The bytes of a composed type are not printed
-            if row.offset == self.0[i + 1].offset {
-                result.push_str(&format!(
-                    "{},{},{},{},{},\n",
-                    row.field,
-                    row.offset,
-                    row.align,
-                    row.size,
-                    csv_quote(&row.ty),
-                ));
-            } else {
-                result.push_str(&format!(
-                    "{},{},{},{},{},{}\n",
-                    row.field,
-                    row.offset,
-                    row.align,
-                    row.size,
-                    csv_quote(&row.ty),
-                    csv_quote(&format!(
-                        "{:02x?}",
-                        &data[row.offset..row.offset + row.size]
-                    )),
-                ));
-            }
-        }
-
-        // The last row cannot be that of a composed type, as it would be
-        // followed by those of its components
-        if let Some(row) = self.0.last() {
+        for (i, row) in self.0.iter().enumerate() {
+            // The bytes of a composed type are not printed. The last row cannot
+            // be that of a composed type, as it would be followed by those of
+            // its components.
+            let bytes = match self.0.get(i + 1) {
+                Some(next) if next.offset == row.offset => String::new(),
+                _ => csv_quote(&format!(
+                    "{:02x?}",
+                    &data[row.offset..row.offset + row.size]
+                )),
+            };
             result.push_str(&format!(
                 "{},{},{},{},{},{}\n",
                 row.field,
@@ -194,13 +178,9 @@ impl Schema {
                 row.align,
                 row.size,
                 csv_quote(&row.ty),
-                csv_quote(&format!(
-                    "{:02x?}",
-                    &data[row.offset..row.offset + row.size]
-                )),
+                bytes,
             ));
         }
-
         result
     }
 
@@ -291,7 +271,6 @@ impl<W: WriteWithPos> WriteWithPos for SchemaWriter<'_, W> {
 /// in the default implementation of [`WriteWithNames`].
 impl<W: WriteWithPos> WriteWithNames for SchemaWriter<'_, W> {
     fn align<V: PadTo>(&mut self) -> Result<()> {
-        const ZEROS: [u8; 64] = [0; 64];
         let padding = pad_align_to(self.pos(), V::pad_to());
         if padding != 0 {
             self.schema.0.push(SchemaRow {
@@ -301,15 +280,8 @@ impl<W: WriteWithPos> WriteWithNames for SchemaWriter<'_, W> {
                 size: padding,
                 align: 1,
             });
-            let mut rem = padding;
-            while rem > 0 {
-                let chunk = rem.min(ZEROS.len());
-                self.write_all(&ZEROS[..chunk])?;
-                rem -= chunk;
-            }
         }
-
-        Ok(())
+        write_zeros(self, padding)
     }
 
     unsafe fn write<V: SerInner>(&mut self, field_name: &str, value: &V) -> Result<()> {

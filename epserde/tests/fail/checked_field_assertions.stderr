@@ -36,4 +36,4 @@ note: erroneous constant encountered
 21 | epserde::assert_no_padding!(Option<Holder<i32>>, Holder<bool>);
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = note: this note originates in the macro `epserde::assert_no_padding` (in Nightly builds, run with -Z macro-backtrace for more info)
+   = note: this note originates in the macro `$crate::__assert_checkable_constant` which comes from the expansion of the macro `epserde::assert_no_padding` (in Nightly builds, run with -Z macro-backtrace for more info)

@@ -13,15 +13,10 @@ pub(crate) mod enums;
 pub(crate) mod structs;
 
 use quote::quote;
-use syn::{
-    Data, DeriveInput, ImplGenerics, PredicateType, TypeGenerics, TypeParamBound, WhereClause,
-    WherePredicate, parse_macro_input,
-    punctuated::Punctuated,
-    token::{self, Plus},
-};
+use syn::{Data, DeriveInput, ImplGenerics, TypeGenerics, WhereClause};
 
 use crate::attrs::{parse_epserde_attrs, reject_epserde_attrs, repr_hints};
-use crate::utils::get_type_const_params;
+use crate::utils::{get_type_const_params, prepare_where_clause};
 use enums::gen_enum_type_info_impl;
 use structs::gen_struct_type_info_impl;
 
@@ -50,8 +45,44 @@ pub(crate) struct TypeInfoContext<'a> {
     pub(crate) repr_attrs: Vec<String>,
 }
 
+impl TypeInfoContext<'_> {
+    /// Returns the type that is hashed for a field of the given type.
+    ///
+    /// For deep-copy types it is the serialization type. In zero-copy types the
+    /// serialization type of every field is the field type itself, so we hash
+    /// the bare type: this matches the where clauses, which bound the bare
+    /// field types, and keeps `TypeInfo` usable on generic zero-copy types
+    /// whose parameters implement just the type-information traits, not
+    /// `SerInner`.
+    pub(crate) fn hashed_type(&self, field_type: &syn::Type) -> proc_macro2::TokenStream {
+        if self.is_zero_copy {
+            quote! { #field_type }
+        } else {
+            quote! { ::epserde::ser::SerType<#field_type> }
+        }
+    }
+
+    /// Generates the code computing the alignment hash of a field of the given
+    /// type.
+    ///
+    /// In zero-copy types fields are contiguous in memory, so the offset
+    /// accumulates; in deep-copy types each field is realigned in the stream,
+    /// so each starts at offset zero.
+    pub(crate) fn gen_field_align_hash(&self, field_type: &syn::Type) -> proc_macro2::TokenStream {
+        let hashed_type = self.hashed_type(field_type);
+        let offset_of = if self.is_zero_copy {
+            quote! { offset_of }
+        } else {
+            quote! { &mut 0 }
+        };
+        quote! {
+            <#hashed_type as ::epserde::traits::AlignHash>::align_hash(hasher, #offset_of);
+        }
+    }
+}
+
 /// Generates the `TypeHash` implementation body.
-pub(crate) fn gen_type_hash_body(
+fn gen_type_hash_body(
     ctx: &TypeInfoContext,
     field_hashes: &[proc_macro2::TokenStream],
 ) -> proc_macro2::TokenStream {
@@ -67,18 +98,10 @@ pub(crate) fn gen_type_hash_body(
         .map(|c| &c.ident)
         .collect::<Vec<_>>();
     let const_types = ctx.const_params.iter().map(|c| &c.ty).collect::<Vec<_>>();
-    // Zero-copy field hashes use bare field types, so the import would be
-    // dead there.
-    let ser_type_import = if ctx.is_zero_copy {
-        quote! {}
-    } else {
-        quote! { use ::epserde::ser::SerType; }
-    };
 
     quote! {
         use ::core::hash::Hash;
         use ::epserde::traits::TypeHash;
-        #ser_type_import
 
         // Hash in copy type
         Hash::hash(#copy_type, hasher);
@@ -103,98 +126,132 @@ pub(crate) fn gen_type_hash_body(
         Hash::hash(::core::module_path!(), hasher);
         Hash::hash(stringify!(#name), hasher);
 
-        // Hash in first all field names and then all field types
+        // Hash in the names and the types of the fields
         #(
             #field_hashes
         )*
     }
 }
 
-/// Generates the where clauses for `TypeHash`, `AlignHash`, and `PadTo`.
+/// Generates the `AlignHash` implementation body.
 ///
-/// The where clauses impose the trait being implemented as a bound on the types
-/// of the fields, for zero-copy types, or on their associated serialization
-/// types, for deep-copy types.
-pub(crate) fn gen_type_info_where_clauses(
-    base_clause: &WhereClause,
-    is_zero_copy: bool,
-    field_types: &[&syn::Type],
-) -> (WhereClause, WhereClause, WhereClause) {
-    // Generates one of the clauses by adding the given trait bound for all
-    // types of fields.
-    let gen_type_info_where_clause = |trait_bound: Punctuated<TypeParamBound, Plus>| {
-        let mut where_clause = base_clause.clone();
-        for &field_type in field_types {
-            if is_zero_copy {
-                // In zero-copy types bounds are propagated on the types
-                // themselves, as the serialization types are always Self
-                where_clause
-                    .predicates
-                    .push(WherePredicate::Type(PredicateType {
-                        lifetimes: None,
-                        bounded_ty: field_type.clone(),
-                        colon_token: token::Colon::default(),
-                        bounds: trait_bound.clone(),
-                    }));
-            } else {
-                // In deep-copy types bounds are propagated on the
-                // associated serialization types
-                where_clause
-                    .predicates
-                    .push(WherePredicate::Type(PredicateType {
-                        lifetimes: None,
-                        bounded_ty: field_type.clone(),
-                        colon_token: token::Colon::default(),
-                        bounds: syn::parse_quote!(::epserde::ser::SerInner<SerType: #trait_bound>),
-                    }));
-            }
-        }
+/// Each element of `align_hashes` contains the code for a group of fields that
+/// are one after the other: there is one group for a structure, and one for
+/// each variant for an enum.
+fn gen_align_hash_body(
+    ctx: &TypeInfoContext,
+    align_hashes: &[proc_macro2::TokenStream],
+) -> proc_macro2::TokenStream {
+    if !ctx.is_zero_copy {
+        // Each field is hashed with a fresh offset
+        return quote! { #(#align_hashes)* };
+    }
+    let repr_attrs = &ctx.repr_attrs;
+    // Note that for enums with fields this does not mirror the repr(C) layout
+    // (tag, then a union of the variants at the first offset after the tag that
+    // is a multiple of the largest field alignment): the tag is not hashed, and
+    // variants are walked from the enum offset. Nothing is lost, though, as
+    // size_of::<Self>() is hashed: equal walks put the fields at the same
+    // offsets within their variant, and the size (union offset plus union size,
+    // both monotone in the union alignment) is equal only if the union offsets
+    // are equal. Mirroring the layout would just change the hash of every
+    // zero-copy enum with fields.
+    quote! {
+        use ::core::hash::Hash;
 
-        where_clause
-    };
+        // Hash in size, as padding is given by PadTo,
+        // and it is independent of the architecture.
+        Hash::hash(&::core::mem::size_of::<Self>(), hasher);
 
-    let mut bound_type_hash = Punctuated::new();
-    bound_type_hash.push(syn::parse_quote!(::epserde::traits::TypeHash));
-    let type_hash = gen_type_info_where_clause(bound_type_hash);
+        // Hash in representation data.
+        #(
+            Hash::hash(#repr_attrs, hasher);
+        )*
 
-    let mut bound_align_hash = Punctuated::new();
-    bound_align_hash.push(syn::parse_quote!(::epserde::traits::AlignHash));
-    let align_hash = gen_type_info_where_clause(bound_align_hash);
+        // Hash in all fields. Variants overlay the same region, so each one
+        // starts at the offset of the type.
+        let old_offset_of = *offset_of;
+        #(
+            *offset_of = old_offset_of;
+            #align_hashes
+        )*
 
-    let mut bound_pad_to = Punctuated::new();
-    bound_pad_to.push(syn::parse_quote!(::epserde::traits::PadTo));
-    let pad_to = gen_type_info_where_clause(bound_pad_to);
-
-    (type_hash, align_hash, pad_to)
+        // Advance offset_of to the end of Self. The walk above stops at the end
+        // of the last field (for enums, of the last variant), so it does not
+        // account for any trailing padding, or for longer variants; setting the
+        // offset here lets a following field in a parent zero-copy type hash
+        // its padding at the correct offset.
+        *offset_of = old_offset_of + ::core::mem::size_of::<Self>();
+    }
 }
 
-/// Generates the implementations for `TypeHash`, `AlignHash`, and
-/// optionally `PadTo`.
+/// Generates the where clause for the implementation of `TypeHash`,
+/// `AlignHash`, or `PadTo`, which is given by `trait_bound`.
+///
+/// The where clause imposes the trait being implemented as a bound on the types
+/// of the fields, for zero-copy types, or on their associated serialization
+/// types, for deep-copy types.
+fn gen_where_clause(
+    ctx: &TypeInfoContext,
+    field_types: &[&syn::Type],
+    trait_bound: proc_macro2::TokenStream,
+) -> WhereClause {
+    let mut where_clause = ctx.where_clause.clone();
+    for field_type in field_types {
+        where_clause.predicates.push(if ctx.is_zero_copy {
+            // In zero-copy types bounds are propagated on the types
+            // themselves, as the serialization types are always Self
+            syn::parse_quote!(#field_type: #trait_bound)
+        } else {
+            // In deep-copy types bounds are propagated on the
+            // associated serialization types
+            syn::parse_quote!(#field_type: ::epserde::ser::SerInner<SerType: #trait_bound>)
+        });
+    }
+    where_clause
+}
+
+/// Generates the implementations of `TypeHash`, `AlignHash`, and, for zero-copy
+/// types, `PadTo`.
+///
+/// The arguments are the types of all fields (for enums, of all variants), the
+/// code hashing names and types of the fields, and the code computing the
+/// alignment hash of each group of fields (see [`gen_align_hash_body`]).
 pub(crate) fn gen_type_info_traits(
     ctx: TypeInfoContext,
-    type_hash_where_clause: syn::WhereClause,
-    align_hash_where_clause: syn::WhereClause,
-    pad_to_where_clause: syn::WhereClause,
-    type_hash_body: proc_macro2::TokenStream,
-    align_hash_body: proc_macro2::TokenStream,
-    pad_to_body: Option<proc_macro2::TokenStream>,
+    field_types: &[&syn::Type],
+    type_hashes: &[proc_macro2::TokenStream],
+    align_hashes: &[proc_macro2::TokenStream],
 ) -> proc_macro2::TokenStream {
     let name = &ctx.name;
     let generics_for_impl = &ctx.generics_for_impl;
     let generics_for_type = &ctx.generics_for_type;
 
-    let pad_to_impl = if let Some(pad_to_body) = pad_to_body {
+    let where_clause = |trait_bound| gen_where_clause(&ctx, field_types, trait_bound);
+    let type_hash_where_clause = where_clause(quote!(::epserde::traits::TypeHash));
+    let align_hash_where_clause = where_clause(quote!(::epserde::traits::AlignHash));
+    let type_hash_body = gen_type_hash_body(&ctx, type_hashes);
+    let align_hash_body = gen_align_hash_body(&ctx, align_hashes);
+
+    let pad_to_impl = ctx.is_zero_copy.then(|| {
+        let where_clause = where_clause(quote!(::epserde::traits::PadTo));
         quote! {
             #[automatically_derived]
-            impl #generics_for_impl ::epserde::traits::PadTo for #name #generics_for_type #pad_to_where_clause {
+            impl #generics_for_impl ::epserde::traits::PadTo for #name #generics_for_type #where_clause {
                 fn pad_to() -> usize {
-                    #pad_to_body
+                    #[allow(unused_mut)]
+                    let mut pad_to = ::core::mem::align_of::<Self>();
+                    #(
+                        pad_to = ::core::cmp::max(
+                            pad_to,
+                            <#field_types as ::epserde::traits::PadTo>::pad_to(),
+                        );
+                    )*
+                    pad_to
                 }
             }
         }
-    } else {
-        quote! {}
-    };
+    });
 
     quote! {
         #[automatically_derived]
@@ -221,60 +278,36 @@ pub(crate) fn gen_type_info_traits(
 /// Implements the [`TypeInfo`] derive macro.
 ///
 /// [`TypeInfo`]: derive@crate::TypeInfo
-pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
-    let mut derive_input = parse_macro_input!(input as DeriveInput);
-
-    if let Some(where_clause) = &derive_input.generics.where_clause {
-        return syn::Error::new_spanned(
-            where_clause,
-            "The derive macros do not support where clauses on the original type",
-        )
-        .to_compile_error()
-        .into();
-    }
-
-    derive_input.generics.make_where_clause();
+pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
+    prepare_where_clause(&mut derive_input)?;
     let (generics_for_impl, generics_for_type, where_clause) =
         derive_input.generics.split_for_impl();
     let where_clause = where_clause.unwrap();
 
-    let attrs = match parse_epserde_attrs(&derive_input) {
-        Ok(v) => v,
-        Err(e) => return e.to_compile_error().into(),
-    };
+    let attrs = parse_epserde_attrs(&derive_input)?;
 
-    if let Some(ident) = attrs.full_copy_params.first() {
-        return syn::Error::new_spanned(
-            ident,
-            "\"full_copy\" has no effect on derive(TypeInfo); it only affects the \
-             deserialization type generated by derive(Epserde)",
+    let no_effect = |tokens: &dyn quote::ToTokens, name: &str, what: &str| {
+        syn::Error::new_spanned(
+            tokens,
+            format!(
+                "\"{name}\" has no effect on derive(TypeInfo); it only affects the {what} generated by derive(Epserde)"
+            ),
         )
-        .to_compile_error()
-        .into();
+    };
+    if let Some(ident) = attrs.full_copy_params.first() {
+        return Err(no_effect(ident, "full_copy", "deserialization type"));
     }
     if let Some(ident) = attrs.phantom_params.first() {
-        return syn::Error::new_spanned(
-            ident,
-            "\"phantom\" has no effect on derive(TypeInfo); it only affects the \
-             deserialization type generated by derive(Epserde)",
-        )
-        .to_compile_error()
-        .into();
+        return Err(no_effect(ident, "phantom", "deserialization type"));
     }
     if let Some(pred) = attrs.deser_bounds.first().or(attrs.ser_bounds.first()) {
-        return syn::Error::new_spanned(
-            pred,
-            "\"bound\" has no effect on derive(TypeInfo); it only affects the \
-             impls generated by derive(Epserde)",
-        )
-        .to_compile_error()
-        .into();
+        return Err(no_effect(pred, "bound", "impls"));
     }
     const FIELD_ATTR_MSG: &str = "field-level #[epserde(...)] attributes have no effect on \
          derive(TypeInfo); they only affect derive(Epserde)";
     const VARIANT_ATTR_MSG: &str = "#[epserde(...)] attributes are not supported on enum \
          variants";
-    if let Err(e) = match &derive_input.data {
+    match &derive_input.data {
         Data::Struct(s) => s
             .fields
             .iter()
@@ -287,13 +320,8 @@ pub(crate) fn derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream 
         }),
         // Unions are rejected as unsupported in type_info_derive_impl.
         Data::Union(_) => Ok(()),
-    } {
-        return e.to_compile_error().into();
-    }
-    let (_, _type_params, const_params) = match get_type_const_params(&derive_input) {
-        Ok(v) => v,
-        Err(e) => return e.to_compile_error().into(),
-    };
+    }?;
+    let (_, _type_params, const_params) = get_type_const_params(&derive_input)?;
 
     type_info_derive_impl(
         &derive_input,
@@ -319,12 +347,9 @@ pub(crate) fn type_info_derive_impl(
     generics_for_type: TypeGenerics<'_>,
     where_clause: &WhereClause,
     is_zero_copy: bool,
-) -> proc_macro::TokenStream {
+) -> syn::Result<proc_macro2::TokenStream> {
     // Add reprs, normalized and sorted (order does not matter)
-    let repr_attrs = match repr_hints(&derive_input.attrs) {
-        Ok(repr_attrs) => repr_attrs,
-        Err(e) => return e.to_compile_error().into(),
-    };
+    let repr_attrs = repr_hints(&derive_input.attrs)?;
 
     let ctx = TypeInfoContext {
         name: &derive_input.ident,
@@ -337,12 +362,11 @@ pub(crate) fn type_info_derive_impl(
     };
 
     match &derive_input.data {
-        Data::Struct(s) => gen_struct_type_info_impl(ctx, s).into(),
-        Data::Enum(e) => gen_enum_type_info_impl(ctx, e).into(),
-        Data::Union(_) => {
-            syn::Error::new_spanned(&derive_input.ident, "Union types are not supported")
-                .to_compile_error()
-                .into()
-        }
+        Data::Struct(s) => Ok(gen_struct_type_info_impl(ctx, s)),
+        Data::Enum(e) => Ok(gen_enum_type_info_impl(ctx, e)),
+        Data::Union(_) => Err(syn::Error::new_spanned(
+            &derive_input.ident,
+            "Union types are not supported",
+        )),
     }
 }
