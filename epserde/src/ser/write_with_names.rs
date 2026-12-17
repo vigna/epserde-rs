@@ -58,7 +58,7 @@ pub trait WriteWithNames: WriteWithPos + Sized {
     ///
     /// See the documentation of [`Serialize`].
     ///
-    /// [`Serialize`]: super::Serialize
+    /// [`Serialize`]: super::Serialize#safety
     unsafe fn write<V: SerInner>(&mut self, _field_name: &str, value: &V) -> Result<()> {
         unsafe { value._ser_inner(self) }
     }
@@ -184,7 +184,7 @@ impl Schema {
         result
     }
 
-    /// Return a CSV representation of the schema, excluding data.
+    /// Returns a CSV representation of the schema, excluding data.
     pub fn to_csv(&self) -> String {
         let mut result = "field,offset,align,size,ty\n".to_string();
         for row in &self.0 {
@@ -225,7 +225,7 @@ pub struct SchemaWriter<'a, W> {
 }
 
 impl<'a, W: WriteWithPos> SchemaWriter<'a, W> {
-    /// Create a new empty [`SchemaWriter`] on top of a generic writer `W`.
+    /// Creates a new empty [`SchemaWriter`] on top of a generic writer `W`.
     pub fn new(backend: &'a mut W) -> Self {
         Self {
             writer: backend,

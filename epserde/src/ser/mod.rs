@@ -105,6 +105,10 @@ pub enum Error {
 /// [`serialize_with_schema_checked`] also returns a description of the data
 /// that has been written.
 ///
+/// ε-serde supports many [standard types]; you can make your own types
+/// serializable with the [`Epserde`] derive macro, which can be controlled by a
+/// number of [attributes](#attributes).
+///
 /// # Checked serialization
 ///
 /// The methods above are _checked_, that is, they are safe, as the
@@ -114,10 +118,10 @@ pub enum Error {
 /// types, and all types deriving [`Epserde`] whose fields have types
 /// implementing [`Checkable`].
 ///
-/// The checked methods also evaluate at compile time the assertions of the
-/// attributes of the types involved (see the [assertions] section of the
-/// [`checked`] module), so using them on an instantiation of a generic type
-/// violating its attributes is a compile-time error.
+/// The checked methods also evaluate at compile time the [assertions] made by
+/// the [attributes](#attributes) of the types involved, so using them on an
+/// instantiation of a generic type violating its attributes is a compile-time
+/// error.
 ///
 /// # Unchecked serialization
 ///
@@ -131,6 +135,24 @@ pub enum Error {
 ///
 /// The methods without a suffix (e.g., `serialize`) are deprecated aliases of
 /// the unchecked methods.
+///
+/// # Attributes
+///
+/// The following attributes of the [`Epserde`] derive macro are related to
+/// serialization (see the [complete list]):
+///
+/// - `#[epserde(zero_copy)]` declares that a type is [zero-copy], so its
+///   instances, and slices of them, are serialized as a sequence of bytes;
+///   `#[epserde(deep_copy)]` declares that a type is serialized field by field,
+///   even if it could be zero-copy;
+///
+/// - `#[epserde(no_padding)]` [asserts][assertions] that a type has no padding,
+///   so its values are serialized without copying them (see [below](#padding));
+///
+/// - `#[epserde(checkable)]` [asserts][assertions] that a type can be used with
+///   the checked methods;
+///
+/// - `#[epserde(bound(ser = "..."))]` adds [trait bounds] to the implementation.
 ///
 /// # Padding
 ///
@@ -195,6 +217,10 @@ pub enum Error {
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [assertions]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
 /// [padding]: https://docs.rs/epserde/latest/epserde/checked/index.html#structures-with-padding
+/// [standard types]: crate::impls
+/// [complete list]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#attributes
+/// [zero-copy]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#zero-copy-and-deep-copy-types
+/// [trait bounds]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-bound-type-level-attribute
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [`CopyType`]: crate::traits::CopyType
 /// [`CopyType::NO_PADDING`]: crate::traits::CopyType::NO_PADDING
@@ -320,7 +346,7 @@ pub trait Serialize {
     ///
     /// See the [trait documentation].
     ///
-    /// [trait documentation]: Serialize
+    /// [trait documentation]: Serialize#safety
     unsafe fn ser_on_field_write(&self, backend: &mut impl WriteWithNames) -> Result<()>;
 
     /// Deprecated alias of [`serialize_unchecked`].

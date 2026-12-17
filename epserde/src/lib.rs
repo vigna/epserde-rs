@@ -179,7 +179,7 @@ pub mod prelude {
     pub use {crate::Aligned16, crate::Aligned64};
 }
 
-/// (Major, Minor) version of the file format, this follows semantic versioning
+/// (Major, Minor) version of the file format, which follows semantic versioning.
 pub const VERSION: (u16, u16) = (2, 0);
 
 /// Magic cookie, also used as endianness marker.

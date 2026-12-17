@@ -92,6 +92,8 @@ The loading methods allocate more memory than the data needs (for alignment, and
 - **Generated identifiers**: private names the user never sees start with a double underscore and use double underscores as their only separators; the names in the exported macros (e.g., `check_covariance!`), which users invoke and read, follow the usual conventions (`__epserde__field__x`, `'__epserde__desertype`, `'__epserde__deser__eps`, `__Epserde__DiscrMirror`, `__Epserde__Tag`, `__EPSERDE__TAGS`), so they cannot clash with user names; as rustc's naming lints reject such names, an identifier located at user code must have the macro's hygiene (`Span::mixed_site().located_at(user_span)`), or users get `non_snake_case` warnings
 - Supports structs and enums (unit, named, unnamed variants)
 
+The section "Attributes" of the documentation of the `Epserde` macro is the complete list of the attributes, with links to their descriptions; the sections with the same name of `Serialize` and `Deserialize` list those relevant to each trait. All three must be updated when an attribute is added.
+
 ### Standard Type Implementations (`impls/`)
 
 Each file implements serialization for a category: `prim.rs` (primitives, Option), `vec.rs` (Vec with zero/deep-copy specialization), `boxed_slice.rs`, `string.rs`, `array.rs`, `tuple.rs` (up to 12 elements), `wrapper.rs` (`&T`/`&mut T` plus Box/Rc/Arc with erasure), `stdlib.rs` (Range, Bound, ControlFlow, Result, BuildHasherDefault), `slice.rs`, `iter.rs` (SerIter wrapper).

@@ -59,11 +59,8 @@ impl<'a> SerInner for S<'a> {
 impl DeserInner for S<'_> {
     type DeserType<'b> = S<'b>;
 
-    fn __check_covariance<'__long: '__short, '__short>(
-        proof: epserde::deser::CovariantProof<Self::DeserType<'__long>>,
-    ) -> epserde::deser::CovariantProof<Self::DeserType<'__short>> {
-        proof
-    }
+    // Checks that the deserialization type is covariant in its lifetime
+    epserde::check_covariance!();
 
     fn eps_align_of() -> usize {
         <Box<[u8]>>::eps_align_of()

@@ -9,7 +9,12 @@
 
 //! Derive procedural macros for the [`epserde`] crate.
 //!
-//! [`epserde`]: https://crates.io/crates/epserde
+//! The macro [`Epserde`] makes a type serializable and deserializable, and
+//! supports a number of [attributes]; the macro [`TypeInfo`] generates only part
+//! of the implementation.
+//!
+//! [`epserde`]: https://docs.rs/epserde/latest/epserde/
+//! [attributes]: macro@Epserde#attributes
 
 mod attrs;
 mod epserde;
@@ -18,57 +23,70 @@ mod utils;
 
 /// Generates an [ε-serde] implementation for custom types.
 ///
-/// It generates implementations for the traits `CopyType`, `TypeHash`,
-/// `AlignHash`, `SerInner`, and `DeserInner` (and `PadTo` for zero-copy
-/// types), and, with the feature `checked` of ε-serde, `Checkable`.
+/// It generates implementations for the traits [`CopyType`], [`TypeHash`],
+/// [`AlignHash`], [`SerInner`], and [`DeserInner`] (and [`PadTo`] for zero-copy
+/// types), and, with the feature `checked` of ε-serde, [`Checkable`]. The
+/// methods of [`Serialize`] and [`Deserialize`] are then available for the type.
 ///
 /// Presently we do not support unions, where clauses on the original type,
 /// and lifetime generics.
 ///
-/// The attribute `#[epserde(zero_copy)]` can be used to generate an
-/// implementation for a zero-copy type, but the type must be `repr(C)` and all
-/// fields must be zero-copy.
+/// # Attributes
 ///
-/// If you do not specify `#[epserde(zero_copy)]`, the macro assumes your
-/// structure is deep-copy. However, if you have a structure that could be
-/// zero-copy, but has no attribute, a compile-time error (a `const` assertion in
-/// the generated `_ser_inner`) will be raised when you serialize an instance of
-/// the type. The error can be silenced by adding the explicit attribute
-/// `#[epserde(deep_copy)]`.
+/// The generated implementation can be controlled by a number of attributes.
+/// The following ones apply to a type, and can be combined, as in
+/// `#[epserde(zero_copy, no_padding)]`:
 ///
-/// You can specify additional where-clause bounds for the generated
-/// (de)serialization implementations using `#[epserde(bound(deser = "...", ser
-/// = "..."))]`. This is useful when a field type involves an associated type
-/// of an ε-copy type parameter, as the associated type needs to be pinned
-/// to remain the same after replacement. For example:
-/// ```ignore
-/// #[derive(Epserde)]
-/// #[epserde(bound(
-///     deser = "for<'a> <B as DeserInner>::DeserType<'a>: WordType<Word = B::Word>"
-/// ))]
-/// pub struct BitFieldVec<B: WordType = Vec<usize>> {
-///     bits: B,
-///     mask: B::Word,
-/// }
-/// ```
+/// - `#[epserde(zero_copy)]` and `#[epserde(deep_copy)]` declare that the type
+///   is [zero-copy or deep-copy];
+///
+/// - `#[epserde(checkable)]`, `#[epserde(no_padding)]`,
+///   `#[epserde(no_bit_scan)]`, and `#[epserde(no_utf8_scan)]` [assert
+///   properties of the type] at compile time;
+///
+/// - `#[epserde(full_copy(T, ...))]` declares that the listed type parameters
+///   are [full-copy];
+///
+/// - `#[epserde(phantom(T, ...))]` declares that the listed type parameters are
+///   [phantom] throughout the type;
+///
+/// - `#[epserde(bound(ser = "...", deser = "..."))]` adds [trait bounds] to the
+///   generated implementations.
+///
+/// There is also an attribute that applies to a field:
+///
+/// - `#[epserde(force_full_copy)]` forces [full-copy deserialization of the
+///   field].
+///
+/// # Zero-copy and deep-copy types
+///
+/// The attribute `#[epserde(zero_copy)]` generates an implementation for a
+/// zero-copy type: the type must be `repr(C)`, it must implement [`Copy`], and
+/// the types of all its fields must be zero-copy. See the documentation of
+/// [`CopyType`] for more details.
+///
+/// Without this attribute, the type is deep-copy. However, if the types of all
+/// fields are zero-copy, a compile-time error (a `const` assertion in the
+/// generated `_ser_inner`) will be raised when you serialize an instance of the
+/// type, unless you add the explicit attribute `#[epserde(deep_copy)]`.
 ///
 /// # Checked serialization and deserialization
 ///
 /// With the feature `checked` of ε-serde (enabled by default), the macro
-/// implements the unsafe trait `Checkable`, which makes the safe [checked
-/// methods] of `Serialize` and `Deserialize` available. The implementation
-/// applies when the types of the fields implement `Checkable`, so no
+/// implements the unsafe trait [`Checkable`], which makes the safe [checked
+/// methods] of [`Serialize`] and [`Deserialize`] available. The implementation
+/// applies when the types of the fields implement [`Checkable`], so no
 /// annotation is necessary. For zero-copy types, the macro implements the
 /// validation of bit patterns used by checked deserialization (the items
-/// `ANY_BITS` and `is_valid_bits` of `CopyType`): the fields of
+/// `ANY_BITS` and `is_valid_bits` of [`CopyType`]): the fields of
 /// structures are validated, and the tags of enums, followed by the fields of
 /// the corresponding variant. Analogously, the macro implements the
 /// replacement of padding bytes with zeros used by serialization (the items
-/// `NO_PADDING` and `clear_padding` of `CopyType`).
+/// `NO_PADDING` and `clear_padding` of [`CopyType`]).
 ///
 /// Four attributes assert properties of the type at compile time:
 ///
-/// - `#[epserde(checkable)]`: the type implements `Checkable`, so it can be
+/// - `#[epserde(checkable)]`: the type implements [`Checkable`], so it can be
 ///   used with the checked methods;
 ///
 /// - `#[epserde(no_padding)]`: the type has no padding, and neither have the
@@ -87,6 +105,25 @@ mod utils;
 /// offending field. See the [assertions section] of the documentation of the
 /// module `checked` for the details, including the meaning of the attributes on
 /// zero-copy types and on generic types.
+///
+/// # The `bound(...)` type-level attribute
+///
+/// You can specify additional where-clause bounds for the generated
+/// (de)serialization implementations using `#[epserde(bound(deser = "...", ser
+/// = "..."))]`. This is useful when a field type involves an associated type
+/// of an ε-copy type parameter, as the associated type needs to be pinned
+/// to remain the same after replacement. For example:
+///
+/// ```ignore
+/// #[derive(Epserde)]
+/// #[epserde(bound(
+///     deser = "for<'a> <B as DeserInner>::DeserType<'a>: WordType<Word = B::Word>"
+/// ))]
+/// pub struct BitFieldVec<B: WordType = Vec<usize>> {
+///     bits: B,
+///     mask: B::Word,
+/// }
+/// ```
 ///
 /// # The `force_full_copy` field attribute
 ///
@@ -214,21 +251,47 @@ mod utils;
 /// }
 /// ```
 ///
-/// [ε-serde]: Epserde
-/// [checked methods]: https://docs.rs/epserde/latest/epserde/checked/
+/// [ε-serde]: https://docs.rs/epserde/latest/epserde/
+/// [zero-copy or deep-copy]: #zero-copy-and-deep-copy-types
+/// [assert properties of the type]: #checked-serialization-and-deserialization
+/// [full-copy]: #the-full_copy-type-level-attribute
+/// [phantom]: #the-phantom-type-level-attribute
+/// [trait bounds]: #the-bound-type-level-attribute
+/// [full-copy deserialization of the field]: #the-force_full_copy-field-attribute
+/// [`CopyType`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html
+/// [`TypeHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.TypeHash.html
+/// [`AlignHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.AlignHash.html
+/// [`PadTo`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.PadTo.html
+/// [`SerInner`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html
+/// [`DeserInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html
+/// [`Serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html
+/// [`Deserialize`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html
+/// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
+/// [checked methods]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [assertions section]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
 #[proc_macro_derive(Epserde, attributes(epserde))]
 pub fn epserde_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     expand(input, epserde::derive)
 }
 
-/// Generates a [partial ε-serde] implementation for custom types.
+/// Generates a partial [ε-serde] implementation for custom types.
 ///
-/// It generates implementations just for the traits `TypeHash` and `AlignHash`
-/// (plus `PadTo` for zero-copy types), but not for `CopyType`, `SerInner`, or
-/// `DeserInner`. See the documentation of [`Epserde`] for more information.
+/// It generates implementations just for the traits [`TypeHash`] and
+/// [`AlignHash`] (plus [`PadTo`] for zero-copy types), but not for [`CopyType`],
+/// [`SerInner`], or [`DeserInner`].
 ///
-/// [partial ε-serde]: TypeInfo
+/// The only [attributes] supported are `#[epserde(zero_copy)]` and
+/// `#[epserde(deep_copy)]`. See the documentation of [`Epserde`] for more
+/// information.
+///
+/// [ε-serde]: https://docs.rs/epserde/latest/epserde/
+/// [attributes]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#attributes
+/// [`CopyType`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html
+/// [`TypeHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.TypeHash.html
+/// [`AlignHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.AlignHash.html
+/// [`PadTo`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.PadTo.html
+/// [`SerInner`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html
+/// [`DeserInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html
 #[proc_macro_derive(TypeInfo, attributes(epserde))]
 pub fn type_info_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     expand(input, type_info::derive)

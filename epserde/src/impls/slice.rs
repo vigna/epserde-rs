@@ -12,12 +12,12 @@
 //! to slices as boxed slices.
 //!
 //! Note, however, that you must deserialize the slice as a vector or as a
-//! boxed slice, even when it appears as a type parameter; see the example in
-//! the [crate-level documentation].
+//! boxed slice, even when it appears as a type parameter; see the [example] in
+//! the crate documentation.
 //!
 //! We provide a type hash for `[T]` so that it can be used in [`PhantomData`].
 //!
-//! [crate-level documentation]: crate
+//! [example]: crate#example-structures-containing-references-to-slices
 //! [`PhantomData`]: core::marker::PhantomData
 
 use core::hash::Hash;

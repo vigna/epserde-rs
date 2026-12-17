@@ -72,7 +72,7 @@ pub(crate) fn check_zero_bits<T: CopyType>(bytes: &[u8]) -> deser::Result<()> {
     }
 }
 
-/// Full-copy deserialize a zero-copy structure.
+/// Full-copy deserializes a zero-copy structure.
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
 /// validated with [`CopyType::is_valid_bits`].
@@ -81,7 +81,7 @@ pub(crate) fn check_zero_bits<T: CopyType>(bytes: &[u8]) -> deser::Result<()> {
 ///
 /// See the documentation of [`Deserialize`].
 ///
-/// [`Deserialize`]: super::Deserialize
+/// [`Deserialize`]: super::Deserialize#safety
 pub unsafe fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<T> {
     backend.align::<T>()?;
     unsafe {
@@ -103,7 +103,7 @@ pub unsafe fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> de
     }
 }
 
-/// Full-copy deserialize a vector of zero-copy structures.
+/// Full-copy deserializes a vector of zero-copy structures.
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
 /// validated with [`CopyType::is_valid_bits`].
@@ -116,7 +116,7 @@ pub unsafe fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> de
 ///
 /// See the documentation of [`Deserialize`].
 ///
-/// [`Deserialize`]: super::Deserialize
+/// [`Deserialize`]: super::Deserialize#safety
 pub unsafe fn deser_full_vec_zero<T: ZeroCopy>(
     backend: &mut impl ReadWithPos,
 ) -> deser::Result<Vec<T>> {
@@ -196,13 +196,13 @@ pub unsafe fn deser_full_vec_zero<T: ZeroCopy>(
     Ok(res)
 }
 
-/// Full-copy deserialize a vector of deep-copy structures.
+/// Full-copy deserializes a vector of deep-copy structures.
 ///
 /// # Safety
 ///
 /// See the documentation of [`Deserialize`].
 ///
-/// [`Deserialize`]: super::Deserialize
+/// [`Deserialize`]: super::Deserialize#safety
 pub unsafe fn deser_full_vec_deep<T: DeepCopy + DeserInner>(
     backend: &mut impl ReadWithPos,
 ) -> deser::Result<Vec<T>> {
@@ -210,7 +210,7 @@ pub unsafe fn deser_full_vec_deep<T: DeepCopy + DeserInner>(
     unsafe { read_vec(backend, |backend| T::_deser_full_inner(backend)) }
 }
 
-/// ε-copy deserialize a reference to a zero-copy structure backed by the `data`
+/// ε-copy deserializes a reference to a zero-copy structure backed by the `data`
 /// field of `backend`.
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
@@ -220,7 +220,7 @@ pub unsafe fn deser_full_vec_deep<T: DeepCopy + DeserInner>(
 ///
 /// See the documentation of [`Deserialize`].
 ///
-/// [`Deserialize`]: super::Deserialize
+/// [`Deserialize`]: super::Deserialize#safety
 pub unsafe fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
     backend: &mut SliceWithPos<'a>,
 ) -> deser::Result<&'a T> {
@@ -231,7 +231,7 @@ pub unsafe fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
     Ok(unsafe { &eps_values(backend, 1)?[0] })
 }
 
-/// ε-copy deserialize a reference to a slice of zero-copy structures backed by
+/// ε-copy deserializes a reference to a slice of zero-copy structures backed by
 /// the `data` field of `backend`.
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
@@ -241,7 +241,7 @@ pub unsafe fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
 ///
 /// See the documentation of [`Deserialize`].
 ///
-/// [`Deserialize`]: super::Deserialize
+/// [`Deserialize`]: super::Deserialize#safety
 pub unsafe fn deser_eps_slice_zero<'a, T: ZeroCopy>(
     backend: &mut SliceWithPos<'a>,
 ) -> deser::Result<&'a [T]> {
@@ -251,13 +251,13 @@ pub unsafe fn deser_eps_slice_zero<'a, T: ZeroCopy>(
     unsafe { eps_values(backend, len) }
 }
 
-/// ε-copy deserialize a vector of deep-copy structures.
+/// ε-copy deserializes a vector of deep-copy structures.
 ///
 /// # Safety
 ///
 /// See the documentation of [`Deserialize`].
 ///
-/// [`Deserialize`]: super::Deserialize
+/// [`Deserialize`]: super::Deserialize#safety
 pub unsafe fn deser_eps_vec_deep<'a, T: DeepCopy + DeserInner>(
     backend: &mut SliceWithPos<'a>,
 ) -> deser::Result<Vec<DeserType<'a, T>>> {
@@ -273,7 +273,7 @@ pub unsafe fn deser_eps_vec_deep<'a, T: DeepCopy + DeserInner>(
 ///
 /// See the documentation of [`Deserialize`].
 ///
-/// [`Deserialize`]: super::Deserialize
+/// [`Deserialize`]: super::Deserialize#safety
 unsafe fn eps_values<'a, T: ZeroCopy>(
     backend: &mut SliceWithPos<'a>,
     len: usize,
@@ -308,7 +308,7 @@ unsafe fn eps_values<'a, T: ZeroCopy>(
 /// The data must start with a length written by the serialization of a sequence
 /// (see the documentation of [`Deserialize`]).
 ///
-/// [`Deserialize`]: super::Deserialize
+/// [`Deserialize`]: super::Deserialize#safety
 unsafe fn read_vec<B: ReadWithPos, U>(
     backend: &mut B,
     mut read: impl FnMut(&mut B) -> deser::Result<U>,

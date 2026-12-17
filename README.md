@@ -23,7 +23,7 @@ Rust structure. In particular, this approach makes it possible to map into
 memory an on-disk data structure, making it available instantly. It also makes
 it possible to load the data structure in a memory region with particular
 attributes, such as transparent huge pages on Linux. Even when using standard
-memory load and deserialization happen much faster as the entire structure can
+memory, load and deserialization happen much faster as the entire structure can
 be loaded with a single read operation.
 
 ε-serde has the same goals as the zero-copy frameworks above, but what you get
@@ -192,14 +192,14 @@ assert_eq!(s, **u.uncase());
 Note how we serialize an array, but we deserialize a reference. The reference
 points inside `b`, so there is no copy performed. The call to
 [`deserialize_full_checked`] creates a new array instead. The fourth call maps
-the data structure into memory and returns a [`MemCase`], whose [`uncase`] method
-yields a reference to the deserialized instance it contains (here, a reference
-to the array); moreover, the [`MemCase`] can be passed to other functions or
-stored in a structure field, as it contains both the structure and the
-memory-mapped region that supports it. Memory mapping is the only unsafe
-operation, as the file must not be modified while it is mapped: in the next
-examples we use instead [`load_mmap_checked`], which loads the file into
-`mmap()`-allocated memory.
+the data structure into memory, possibly using some [`Flags`], and returns a
+[`MemCase`], whose [`uncase`] method yields a reference to the deserialized
+instance it contains (here, a reference to the array); moreover, the [`MemCase`]
+can be passed to other functions or stored in a structure field, as it contains
+both the structure and the memory-mapped region that supports it. Memory mapping
+is the only unsafe operation, as the file must not be modified while it is
+mapped: in the next examples we use instead [`load_mmap_checked`], which loads
+the file into `mmap()`-allocated memory.
 
 The methods whose names end with `_checked` validate the data they deserialize,
 and they are those you should use by default; [another
@@ -282,9 +282,9 @@ as `AsRef<[usize]>`.
 
 You can define your types to be zero-copy, in which case they will work like
 `usize` in the previous examples. This requires the structure to be made of
-zero-copy fields, and to be annotated with `#[epserde(zero_copy)]` and `#[repr(C)]`
-(which means that you will lose the possibility that the compiler reorders the
-fields to optimize memory usage):
+zero-copy fields, to implement [`Copy`], and to be annotated with
+`#[epserde(zero_copy)]` and `#[repr(C)]` (which means that you will lose the
+possibility that the compiler reorders the fields to optimize memory usage):
 
 ```rust
 # use epserde::prelude::*;
@@ -327,8 +327,8 @@ assert_eq!(s, **u.uncase());
 If a type is not zero-copy, instead, vectors/boxed slices will be always
 deserialized into vectors/boxed slices.
 
-If you define a type that satisfies the requirements for being zero-copy, but
-has no annotation, ε-serde will cause a compilation error. You must annotate the
+If all the fields of a type are zero-copy, but the type has no annotation,
+serializing its instances will cause a compilation error. You must annotate the
 type with either `#[epserde(zero_copy)]` or `#[epserde(deep_copy)]` to silence the
 error.
 
@@ -380,14 +380,15 @@ assert_eq!(s.data, u.data.as_ref());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Note how the field originally containing a `Vec<isize>` now contains a
-`&[isize]` (this replacement is generated automatically). The reference points
-inside `b`, so there is no need to copy the field. Nonetheless, deserialization
-creates a new structure `MyStruct`, ε-copying the original data. The second call
-creates a full copy instead. We can write methods for our structure that will
-work for the ε-copied version: we just have to take care that they are defined
-in a way that will work both on the original type parameter and on its
-deserialization associated type; we can also use `type` to reduce the clutter:
+The convenience method [`store_checked`] serializes to a file. Note how the
+field originally containing a `Vec<isize>` now contains a `&[isize]` (this
+replacement is generated automatically). The reference points inside `b`, so
+there is no need to copy the field. Nonetheless, deserialization creates a new
+structure `MyStruct`, ε-copying the original data. The second call creates a
+full copy instead. We can write methods for our structure that will work for the
+ε-copied version: we just have to take care that they are defined in a way that
+will work both on the original type parameter and on its deserialization
+associated type; we can also use `type` to reduce the clutter:
 
 ```rust
 # use epserde::prelude::*;
@@ -736,6 +737,8 @@ The last three attributes assert also that the type can be used with the checked
 methods. If an assertion does not hold, the compiler will report an error at the
 definition of the type, pointing at the offending field, so a modification of
 the type (or of the types it contains) cannot invalidate a property by mistake.
+For generic types, what depends on the type parameters is checked when a checked
+method is used on an instantiation.
 
 The macros [`assert_checkable!`], [`assert_no_padding!`],
 [`assert_no_bit_scan!`], and [`assert_no_utf8_scan!`] make the same assertions
@@ -765,7 +768,8 @@ epserde::assert_no_bit_scan!(Shape<Vec<Point>>, Shape<Box<[u64]>>);
 ```
 
 The [assertions section] of the documentation of the [`checked`] module contains
-the details.
+the details, and the documentation of the procedural macro [`Epserde`] contains
+the [list of all attributes].
 
 ## Example: (Structures containing references to) slices
 
@@ -1069,7 +1073,8 @@ assert_eq!(w, u);
 ```
 
 The start of the memory region containing the data must be sufficiently aligned
-for all the structures, too. Note that ε-copy deserialization does not return
+for all the structures, too: here we use an [`AlignedCursor`], whose memory is
+aligned to 16 bytes by default. Note that ε-copy deserialization does not return
 the number of bytes it has read, so you must know where each structure starts:
 for example, you can store the starting positions separately.
 
@@ -1126,11 +1131,8 @@ impl<'a> SerInner for S<'a> {
 impl<'a> DeserInner for S<'a> {
     type DeserType<'b> = S<'b>;
 
-    fn __check_covariance<'__long: '__short, '__short>(
-        proof: epserde::deser::CovariantProof<Self::DeserType<'__long>>,
-    ) -> epserde::deser::CovariantProof<Self::DeserType<'__short>> {
-        proof
-    }
+    // Checks that the deserialization type is covariant in its lifetime
+    epserde::check_covariance!();
 
     fn eps_align_of() -> usize {
         <Box<[u8]>>::eps_align_of()
@@ -1172,17 +1174,19 @@ assert!(<S>::deserialize_full_checked(&mut b.as_slice()).is_err());
 
 The code above follows closely the derive-generated implementation you could
 obtain if the inner type was `Vec<u8>`, just replacing the inner type where
-necessary, and returning an error on full-copy deserialization, as there is
-no type with an owned inner field to return. Implementing by hand the unsafe
+necessary, and returning an error on full-copy deserialization, as there is no
+type with an owned inner field to return. The macro [`check_covariance!`] checks
+at compile time that the deserialization type is covariant in its lifetime,
+which is necessary to store it in a [`MemCase`]. Implementing by hand the unsafe
 trait [`Checkable`] makes the checked methods available: this is possible
 because the code is sound on every input, as it only references a slice of
 bytes, and returns an error when it cannot deserialize. The constants of the
-trait are defined by the macro [`checkable_constants!`], given the type the
-code relies upon.
+trait are defined by the macro [`checkable_constants!`], given the type the code
+relies upon.
 
 ## More examples
 
-The standard `examples` directory contains many worked-out examples. The
+The [`examples` directory] contains many worked-out examples. The
 [`sux-rs`] crate contains several data structures that use ε-serde.
 
 ## References and wrappers
@@ -1300,9 +1304,9 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
 
 - `derive` (default): the procedural macros [`Epserde`] and [`TypeInfo`].
 
-- `mem_dbg` (default): implementations of [`MemDbg`] and [`MemSize`] for all
-  ε-serde structures; `std` and `mem_dbg` enable each other, as the `mem_dbg`
-  derive macros require the standard library.
+- `mem_dbg` (default): implementations of [`MemDbg`] and [`MemSize`] for the
+  ε-serde structures containing data; `std` and `mem_dbg` enable each other, as
+  the `mem_dbg` derive macros require the standard library.
 
 - `checked` (default): the safe [checked
   methods](#example-checked-and-unchecked-methods) for types implementing [`Checkable`],
@@ -1314,7 +1318,8 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
 
 ## MemDbg / MemSize
 
-All ε-serde structures implement the [`MemDbg`] and [`MemSize`] traits if the
+The ε-serde structures containing data, such as [`MemCase`] and
+[`AlignedCursor`], implement the [`MemDbg`] and [`MemSize`] traits if the
 `mem_dbg` feature is enabled (which is the default).
 
 ## Design
@@ -1458,8 +1463,9 @@ zeros; a reference to the sequence is then a valid reference to an instance of
 the type. This happens because `repr(C)` guarantees a fixed memory layout, and
 because the type does not contain any reference to other data.
 
-Note that all fields of a type you want to (de)serialize must implement
-[`CopyType`] for the derive code to work.
+Note that the elements of sequences (vectors, boxed slices, slices, arrays, and
+iterators) must implement [`CopyType`], whereas the fields of a deep-copy type
+can be of a type without such an implementation, such as `Rc<Vec<usize>>`.
 
 ### ε-copy / full-copy fields and parameters
 
@@ -1737,8 +1743,10 @@ For standard types, we have:
   is `Box<str>`; the deserialization type of [`String`] and `Box<str>` is `&str`,
   whereas `&str` is not deserializable;
 
-- ranges other than `RangeFull` and `ControlFlow<B, C>` behave like user-defined
-  deep-copy types;
+- `Bound<T>`, `ControlFlow<B, C>`, `Result<T, E>`, and ranges other than
+  `RangeFull` behave like user-defined deep-copy types;
+
+- `BuildHasherDefault<H>` is deep-copy and its (de)serialization type is itself;
 
 - `Box<T>`, `Rc<T>`, and `Arc<T>`, for sized `T`, have no copy type; their
   serialization type is that of `T` (they are erased), whereas their
@@ -1801,7 +1809,8 @@ evaluated.
 
 We strongly suggest using the procedural macro [`Epserde`] to make your own
 types serializable and deserializable. Just invoking the macro on your structure
-will make it fully functional with ε-serde. The attribute
+will make it fully functional with ε-serde. The behavior of the macro can be
+controlled by a [number of attributes][list of all attributes]. The attribute
 `#[epserde(zero_copy)]` can be used to make a structure zero-copy, albeit it
 must satisfy [a few prerequisites].
 
@@ -1831,6 +1840,12 @@ necessarily reflect those of the European Union or the Italian MUR. Neither the
 European Union nor the Italian MUR can be held responsible for them.
 
 [`MemCase`]: https://docs.rs/epserde/latest/epserde/deser/mem_case/struct.MemCase.html
+[`store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
+[`Flags`]: https://docs.rs/epserde/latest/epserde/deser/mem_case/struct.Flags.html
+[`AlignedCursor`]: https://docs.rs/epserde/latest/epserde/utils/struct.AlignedCursor.html
+[`check_covariance!`]: https://docs.rs/epserde/latest/epserde/macro.check_covariance.html
+[list of all attributes]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#attributes
+[`examples` directory]: https://github.com/vigna/epserde-rs/tree/main/epserde/examples
 [`uncase`]: https://docs.rs/epserde/latest/epserde/deser/mem_case/struct.MemCase.html#method.uncase
 [`ZeroCopy`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html
 [`DeepCopy`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.DeepCopy.html

@@ -5,10 +5,11 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-//! Implementation for structures from the standard library.
+//! Implementations for ranges, [`Bound`], [`ControlFlow`], [`Result`], and
+//! [`BuildHasherDefault`].
 //!
-//! Note that none of these types can be zero-copy (unless they are empty, as in
-//! the case of [`RangeFull`]), because they are not `repr(C)`.
+//! Note that none of these types is zero-copy, except for [`RangeFull`], which
+//! is empty, because they are not `repr(C)`.
 
 use ser::WriteWithNames;
 

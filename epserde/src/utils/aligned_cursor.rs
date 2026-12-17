@@ -42,8 +42,6 @@ pub struct AlignedCursor<T: AlignmentBlock = Aligned16> {
 /// as raw bytes and gap-fills with `T::default()`, so `T` must be a plain block
 /// of bytes with no drop glue, for which every bit pattern is valid and whose
 /// [`Default`] is all-zero.
-///
-/// [`Aligned64`]: crate::Aligned64
 #[sealed]
 pub trait AlignmentBlock: Default + Clone {}
 
@@ -90,12 +88,10 @@ impl<T: AlignmentBlock> AlignedCursor<T> {
         (self.vec, self.len)
     }
 
-    /// Returns a reference to the underlying storage as bytes.
+    /// Returns a reference to the data in this cursor as bytes.
     ///
-    /// Only the first [len] bytes are valid.
-    ///
-    /// Note that the reference is always to the whole storage, independently of
-    /// the current [position].
+    /// The length of the returned slice is [len], independently of the current
+    /// [position].
     ///
     /// [len]: AlignedCursor::len
     /// [position]: AlignedCursor::position
@@ -107,12 +103,10 @@ impl<T: AlignmentBlock> AlignedCursor<T> {
         unsafe { slice::from_raw_parts(ptr, self.len) }
     }
 
-    /// Returns a mutable reference to the underlying storage as bytes.
+    /// Returns a mutable reference to the data in this cursor as bytes.
     ///
-    /// Only the first [len] bytes are valid.
-    ///
-    /// Note that the reference is always to the whole storage, independently of
-    /// the current [position].
+    /// The length of the returned slice is [len], independently of the current
+    /// [position].
     ///
     /// [len]: AlignedCursor::len
     /// [position]: AlignedCursor::position

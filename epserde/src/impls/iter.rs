@@ -16,13 +16,12 @@
 //! convenience.
 //!
 //! Note, however, that you must deserialize the iterator as a vector or a
-//! boxed slice; see the
-//! example in the [crate-level documentation].
+//! boxed slice; see the [example] in the crate documentation.
 //!
 //! [exact-size iterators]: core::iter::ExactSizeIterator
 //! [`Borrow<T>`]: core::borrow::Borrow
 //! [wraps]: SerIter::new
-//! [crate-level documentation]: crate
+//! [example]: crate#example-structures-containing-iterators
 use core::{borrow::Borrow, cell::RefCell, ops::DerefMut};
 
 use crate::prelude::*;

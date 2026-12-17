@@ -5,7 +5,7 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-//! Deserialization traits and types
+//! Deserialization traits and types.
 //!
 //! [`Deserialize`] is the main deserialization trait. The method
 //! [`deserialize_eps_checked`] implements ε-copy deserialization, whereas
@@ -217,14 +217,20 @@ architecture with incompatible alignment requirements."#
     },
 }
 
-/// A zero-sized type covariant in `T` whose private field prevents construction
-/// outside this crate, making it impossible to implement
-/// [`DeserInner::__check_covariance`] with a returning body without `unsafe`.
-#[doc(hidden)]
+/// A zero-sized type covariant in `T`, used by
+/// [`DeserInner::__check_covariance`] to prove that a deserialization type is
+/// covariant in its lifetime parameter.
+///
+/// Instances cannot be created outside this crate, so a safe implementation of
+/// [`DeserInner::__check_covariance`] can return only its argument, which is
+/// possible only if the deserialization type is covariant. Usually, the method
+/// is implemented with the macro [`check_covariance!`], so there is no need to
+/// mention this type.
+///
+/// [`check_covariance!`]: crate::check_covariance
 pub struct CovariantProof<T>(core::marker::PhantomData<fn() -> T>);
 
 impl<T> CovariantProof<T> {
-    #[doc(hidden)]
     pub(crate) const fn new() -> Self {
         CovariantProof(core::marker::PhantomData)
     }
@@ -509,13 +515,17 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// | [`load_mmap_checked`]        | ε-copy          | file       | `mmap()`-allocated  |
 /// | [`mmap_checked`]             | ε-copy          | file       | memory-mapped file  |
 ///
+/// ε-serde supports many [standard types]; you can make your own types
+/// deserializable with the [`Epserde`] derive macro, which can be controlled by
+/// a number of [attributes](#attributes).
+///
 /// # Checked deserialization
 ///
 /// The methods above are _checked_: they validate the deserialized values, so
 /// they are safe whatever the input (except for [`mmap_checked`], as the file
 /// might be modified while it is mapped). They are available with the feature
 /// `checked`, which is enabled by default, for types implementing
-/// [`Checkable`]: all standard types, and all types deriving `Epserde` whose
+/// [`Checkable`]: all standard types, and all types deriving [`Epserde`] whose
 /// fields have types implementing [`Checkable`].
 ///
 /// Validation takes [linear time] on strings, and on sequences of zero-copy
@@ -523,10 +533,10 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// usage] is proportional to the length of the input, also when the input
 /// contains corrupted lengths (apart from a few pathological cases).
 ///
-/// The checked methods also evaluate at compile time the assertions of the
-/// attributes of the types involved (see the [assertions] section of the
-/// [`checked`] module), so using them on an instantiation of a generic type
-/// violating its attributes is a compile-time error.
+/// The checked methods also evaluate at compile time the [assertions] made by
+/// the [attributes](#attributes) of the types involved, so using them on an
+/// instantiation of a generic type violating its attributes is a compile-time
+/// error. See the [`checked`] module for more details.
 ///
 /// # Unchecked deserialization
 ///
@@ -539,6 +549,31 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 ///
 /// The methods without a suffix (e.g., `deserialize_eps`) are deprecated
 /// aliases of the unchecked methods.
+///
+/// # Attributes
+///
+/// The following attributes of the [`Epserde`] derive macro are related to
+/// deserialization (see the [complete list]):
+///
+/// - `#[epserde(zero_copy)]` declares that a type is [zero-copy], so its
+///   instances, and slices of them, are ε-copy deserialized as references;
+///   `#[epserde(deep_copy)]` declares that a type is deserialized field by
+///   field, even if it could be zero-copy;
+///
+/// - `#[epserde(force_full_copy)]`, applied to a field, forces its [full-copy
+///   deserialization]; `#[epserde(full_copy(T, ...))]` and
+///   `#[epserde(phantom(T, ...))]` declare that the listed type parameters are
+///   [full-copy] or [phantom];
+///
+/// - `#[epserde(no_bit_scan)]` and `#[epserde(no_utf8_scan)]`
+///   [assert][assertions] that checked deserialization does not validate in
+///   linear time sequences of zero-copy values, or strings, respectively;
+///
+/// - `#[epserde(checkable)]` [asserts][assertions] that a type can be used with
+///   the checked methods;
+///
+/// - `#[epserde(bound(deser = "..."))]` adds [trait bounds] to the
+///   implementation.
 ///
 /// # Alignment
 ///
@@ -567,14 +602,6 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// If you serialize several structures one after the other, the requirement
 /// applies to the address of the first byte of each structure, so you must add
 /// padding between them: see the [example] in the crate documentation.
-///
-/// More precisely, ε-copy deserialization requires an alignment to the maximum
-/// of [`PadTo::pad_to`] over the zero-copy types stored in the serialized data,
-/// including those in full-copy fields, but excluding primitive types that are
-/// not part of other zero-copy data or of a sequence, as they are copied.
-/// Padding is computed from the start of the serialized data, so this alignment
-/// places every referenced zero-copy value at an address that is a multiple of
-/// its [`PadTo::pad_to`], and thus of its [`align_of`].
 ///
 /// # Safety
 ///
@@ -627,10 +654,17 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// [assertions]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
 /// [linear time]: https://docs.rs/epserde/latest/epserde/checked/index.html#linear-time-validation
 /// [memory usage]: https://docs.rs/epserde/latest/epserde/checked/index.html#memory-usage
+/// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
+/// [standard types]: crate::impls
+/// [complete list]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#attributes
+/// [zero-copy]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#zero-copy-and-deep-copy-types
+/// [full-copy deserialization]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-force_full_copy-field-attribute
+/// [full-copy]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-full_copy-type-level-attribute
+/// [phantom]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-phantom-type-level-attribute
+/// [trait bounds]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-bound-type-level-attribute
 /// [`DeserInner::eps_align_of`]: crate::deser::DeserInner::eps_align_of
 /// [`AlignedCursor`]: crate::utils::AlignedCursor
 /// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
-/// [`align_of`]: core::mem::align_of
 /// [`NonZeroUsize`]: core::num::NonZeroUsize
 /// [`read_exact`]: ReadNoStd::read_exact
 /// [`MaybeUninit`]: core::mem::MaybeUninit

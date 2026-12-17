@@ -14,6 +14,10 @@
 //! deriving [`Epserde`] implement whenever the types of their fields do: no
 //! annotation is necessary.
 //!
+//! This module, the checked methods, and the [attributes and macros asserting
+//! properties of types](#assertions) require the feature `checked`, which is
+//! enabled by default.
+//!
 //! In checked mode, deserialization validates the data it reads:
 //!
 //! - some zero-copy types have _invalid bit patterns_, that is, sequences of
@@ -238,7 +242,7 @@
 //!
 //! # Assertions
 //!
-//! Four attributes of the [`Epserde`] derive macro, and four corresponding
+//! Four [attributes] of the [`Epserde`] derive macro, and four corresponding
 //! macros, assert properties of types at compile time:
 //!
 //! - `#[epserde(checkable)]` and [`assert_checkable!`] assert that the type can
@@ -328,6 +332,7 @@
 //! [`assert_no_bit_scan!`]: crate::assert_no_bit_scan
 //! [`assert_no_utf8_scan!`]: crate::assert_no_utf8_scan
 //! [assertions]: #assertions
+//! [attributes]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#attributes
 //! [type hash]: crate::traits::TypeHash
 
 mod impls;
@@ -338,6 +343,8 @@ mod impls;
 /// See the [module documentation] for the guarantees this trait provides.
 /// The [`Epserde`] derive macro implements this trait automatically whenever
 /// the types of the fields implement it.
+///
+/// This trait requires the feature `checked`, which is enabled by default.
 ///
 /// Types with hand-written (de)serialization code can implement this trait
 /// if their code satisfies the requirements of the [Safety] section. The
@@ -495,6 +502,8 @@ pub const fn __chain_assertions<T: Checkable + ?Sized>() {
 /// those of the types when it is evaluated. With no types, the constants are
 /// `true` and assert nothing.
 ///
+/// This macro requires the feature `checked`, which is enabled by default.
+///
 /// After a semicolon, you can add one or more of the following options,
 /// separated by commas:
 ///
@@ -638,6 +647,8 @@ macro_rules! __checkable_constants {
 /// `#[epserde(no_utf8_scan)]` are verified. If a type is not [`Checkable`],
 /// the compiler reports which of the types it contains is the culprit.
 ///
+/// This macro requires the feature `checked`, which is enabled by default.
+///
 /// # Examples
 ///
 /// ```
@@ -690,6 +701,8 @@ macro_rules! __assert_checkable_constant {
 /// The assertion is checked by `cargo check`, too, so it is useful to check
 /// specific instantiations of generic types.
 ///
+/// This macro requires the feature `checked`, which is enabled by default.
+///
 /// # Examples
 ///
 /// ```
@@ -729,6 +742,8 @@ macro_rules! assert_no_padding {
 /// The assertion is checked by `cargo check`, too, so it is useful to check
 /// specific instantiations of generic types.
 ///
+/// This macro requires the feature `checked`, which is enabled by default.
+///
 /// # Examples
 ///
 /// ```
@@ -764,6 +779,8 @@ macro_rules! assert_no_bit_scan {
 ///
 /// The assertion is checked by `cargo check`, too, so it is useful to check
 /// specific instantiations of generic types.
+///
+/// This macro requires the feature `checked`, which is enabled by default.
 ///
 /// # Examples
 ///

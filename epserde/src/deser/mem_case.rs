@@ -106,6 +106,7 @@ pub enum MemBackend {
     /// conflicts with those aliasing references under the stricter aliasing
     /// models checked by Miri.
     ///
+    /// [`AliasableBox`]: https://docs.rs/aliasable/latest/aliasable/boxed/struct.AliasableBox.html
     /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
     /// [`read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_checked
     Memory(AliasableBox<[MemoryAlignment]>),

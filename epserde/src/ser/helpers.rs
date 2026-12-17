@@ -33,7 +33,7 @@ pub fn check_zero_copy<V: SerInner>() {
     }
 }
 
-/// Serialize a zero-copy structure checking [that the type is actually
+/// Serializes a zero-copy structure checking [that the type is actually
 /// zero-copy] and [aligning the stream beforehand].
 ///
 /// This function makes the appropriate checks, writes the necessary padding and
@@ -45,7 +45,7 @@ pub fn check_zero_copy<V: SerInner>() {
 ///
 /// [that the type is actually zero-copy]: SerInner::IS_ZERO_COPY
 /// [aligning the stream beforehand]: WriteWithNames::align
-/// [`Serialize`]: super::Serialize
+/// [`Serialize`]: super::Serialize#safety
 #[inline]
 pub unsafe fn ser_zero<V: ZeroCopy>(
     backend: &mut impl WriteWithNames,
@@ -56,7 +56,7 @@ pub unsafe fn ser_zero<V: ZeroCopy>(
     unsafe { ser_zero_unchecked(backend, value) }
 }
 
-/// Serialize a zero-copy structure without checking [that the type is actually
+/// Serializes a zero-copy structure without checking [that the type is actually
 /// zero-copy] and without [aligning the stream].
 ///
 /// The structure is written by [`WriteWithNames::write_values`]: padding bytes
@@ -68,7 +68,7 @@ pub unsafe fn ser_zero<V: ZeroCopy>(
 ///
 /// [that the type is actually zero-copy]: SerInner::IS_ZERO_COPY
 /// [aligning the stream]: WriteWithNames::align
-/// [`Serialize`]: super::Serialize
+/// [`Serialize`]: super::Serialize#safety
 #[inline]
 pub unsafe fn ser_zero_unchecked<V: ZeroCopy>(
     backend: &mut impl WriteWithNames,
@@ -77,7 +77,7 @@ pub unsafe fn ser_zero_unchecked<V: ZeroCopy>(
     backend.write_values(core::slice::from_ref(value))
 }
 
-/// Serialize a slice of zero-copy structures by encoding its length first, and
+/// Serializes a slice of zero-copy structures by encoding its length first, and
 /// then its bytes properly [aligned].
 ///
 /// The slice is written by [`WriteWithNames::write_values`]: if the type has no
@@ -92,7 +92,7 @@ pub unsafe fn ser_zero_unchecked<V: ZeroCopy>(
 ///
 /// [aligned]: WriteWithNames::align
 /// [that the type is actually zero-copy]: SerInner::IS_ZERO_COPY
-/// [`Serialize`]: super::Serialize
+/// [`Serialize`]: super::Serialize#safety
 #[inline]
 pub unsafe fn ser_slice_zero<V: ZeroCopy>(
     backend: &mut impl WriteWithNames,
@@ -554,14 +554,14 @@ pub unsafe fn __clear_packed_field<F: CopyType>(field: *const F, bytes: &mut [Ma
     }
 }
 
-/// Serialize a slice of deep-copy structures by encoding
+/// Serializes a slice of deep-copy structures by encoding
 /// its length first, and then the contents item by item.
 ///
 /// # Safety
 ///
 /// See the documentation of [`Serialize`].
 ///
-/// [`Serialize`]: super::Serialize
+/// [`Serialize`]: super::Serialize#safety
 #[inline]
 pub unsafe fn ser_slice_deep<V: SerInner>(
     backend: &mut impl WriteWithNames,

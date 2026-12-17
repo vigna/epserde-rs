@@ -15,10 +15,12 @@ use crate::prelude::*;
 /// In an [`std`] context, the user does not need to use directly this trait as
 /// we provide a blanket implementation that implements [`ReadNoStd`] for all
 /// types that implement [`std::io::Read`]. In particular, in such a context you
-/// can use [`AlignedCursor`] for ε-copy deserialization.
+/// can use [`std::io::Cursor`] or [`AlignedCursor`] for full-copy
+/// deserialization from memory.
 ///
 /// [`std::io::Read`]: https://doc.rust-lang.org/std/io/trait.Read.html
 /// [`std`]: https://doc.rust-lang.org/std/
+/// [`std::io::Cursor`]: https://doc.rust-lang.org/std/io/struct.Cursor.html
 pub trait ReadNoStd {
     /// See [`read_exact`] for more details.
     ///
@@ -92,9 +94,11 @@ pub trait ReadWithPos: ReadNoStd + Sized {
     /// validates data in checked mode. Likewise, hand-written deserialization
     /// code that, while deserializing in checked mode, creates a backend
     /// (e.g., for part of its input) must create it in checked mode, with
-    /// `SliceWithPos::new_checked` or `ReaderWithPos::new_checked` (with the
-    /// feature `checked`).
+    /// [`SliceWithPos::new_checked`] or [`ReaderWithPos::new_checked`] (with
+    /// the feature `checked`).
     ///
+    /// [`SliceWithPos::new_checked`]: https://docs.rs/epserde/latest/epserde/deser/slice_with_pos/struct.SliceWithPos.html#method.new_checked
+    /// [`ReaderWithPos::new_checked`]: https://docs.rs/epserde/latest/epserde/deser/reader_with_pos/struct.ReaderWithPos.html#method.new_checked
     /// [`Deserialize`]: crate::deser::Deserialize
     /// [`CopyType::is_valid_bits`]: crate::traits::CopyType::is_valid_bits
     #[inline(always)]

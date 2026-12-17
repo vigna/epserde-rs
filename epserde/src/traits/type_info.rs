@@ -26,7 +26,7 @@ use super::ZeroCopy;
 /// [`finish`]: core::hash::Hasher::finish
 /// [`write`]: core::hash::Hasher::write
 /// [hashes stored in the header]: crate::ser::write_header
-/// [SHA-256]: https://docs.rs/sha2/latest/sha2/type.Sha256.html
+/// [SHA-256]: https://docs.rs/sha2/0.10/sha2/type.Sha256.html
 #[derive(Clone)]
 pub struct CryptoHasher(Sha256);
 
@@ -71,7 +71,7 @@ impl core::hash::Hasher for CryptoHasher {
     }
 }
 
-/// Recursively compute a type hash for a type.
+/// Recursively computes a type hash for a type.
 ///
 /// [`type_hash`] is a recursive function that computes information about a
 /// type. It is used to check that the serialization type of the data being
@@ -104,7 +104,7 @@ pub trait TypeHash {
     }
 }
 
-/// Recursively compute an alignment hash for a zero-copy type.
+/// Recursively computes an alignment hash for a zero-copy type.
 ///
 /// [`align_hash`] is a recursive function that computes alignment information
 /// about zero-copy types. It is used to check that the alignment (and thus
@@ -177,17 +177,12 @@ pub(crate) fn std_align_hash<T: ZeroCopy>(
 /// By maximizing with [`core::mem::align_of`] we ensure that we provide
 /// sufficient alignment in case the attribute `repr(align(N))` was specified.
 ///
-/// The maximum of [`PadTo::pad_to`] over the zero-copy types stored in
-/// serialized data is the alignment required for the byte slice passed to
-/// ε-copy deserialization: see the [alignment section] of the documentation of
-/// [`Deserialize`]. The method [`DeserInner::eps_align_of`] returns a sufficient
-/// alignment for a type.
+/// To know the alignment necessary to ε-copy deserialize a type, use the method
+/// [`DeserInner::eps_align_of`].
 ///
 /// Deep-copy types do not need to implement [`PadTo`].
 ///
 /// [`DeserInner::eps_align_of`]: crate::deser::DeserInner::eps_align_of
-/// [alignment section]: crate::deser::Deserialize#alignment
-/// [`Deserialize`]: crate::deser::Deserialize
 pub trait PadTo: Sized {
     /// Returns the alignment (in bytes) to which this type must be padded in
     /// serialized data; the value `0` (used by zero-sized types such as
@@ -196,6 +191,5 @@ pub trait PadTo: Sized {
     /// The returned value must be zero or a power of two.
     ///
     /// [`PhantomData`]: core::marker::PhantomData
-    /// [`pad_align_to`]: crate::pad_align_to
     fn pad_to() -> usize;
 }
