@@ -1,5 +1,12 @@
 # Change Log
 
+## [0.13.4] - 2026-12-17
+
+### Improved
+
+- The trait `PadTo` has a custom diagnostic, so a field of a zero-copy type
+  whose type is not zero-copy yields a readable error.
+
 ## [0.13.3] - 2026-12-17
 
 ### New

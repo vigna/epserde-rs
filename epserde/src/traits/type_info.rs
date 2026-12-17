@@ -183,6 +183,13 @@ pub(crate) fn std_align_hash<T: ZeroCopy>(
 /// Deep-copy types do not need to implement [`PadTo`].
 ///
 /// [`DeserInner::eps_align_of`]: crate::deser::DeserInner::eps_align_of
+#[diagnostic::on_unimplemented(
+    message = "`{Self}` is not zero-copy, as it does not implement `PadTo`, so it cannot be the type of a field of a zero-copy type",
+    label = "`{Self}` does not implement `PadTo`",
+    note = "types deriving `Epserde` are zero-copy only if they are declared as such with `#[epserde(zero_copy)]`; `Option`, `Vec`, and `String` are always deep-copy",
+    note = "if `{Self}` is deep-copy, a type with a field of type `{Self}` must be deep-copy, too",
+    note = "if `{Self}` is a type parameter, restrict it with `ZeroCopy`"
+)]
 pub trait PadTo: Sized {
     /// Returns the alignment (in bytes) to which this type must be padded in
     /// serialized data; the value `0` (used by zero-sized types such as
