@@ -12,10 +12,10 @@
   integers, and enums) are validated, also when they are zero-copy data
   referenced in place by ε-copy deserialization, and strings are validated as
   UTF-8. Memory usage is proportional to the length of the input, also when the
-  input contains corrupted lengths. Memory mapping a file remains unsafe, but
-  its only safety requirement is that the file is not modified while it is
-  mapped. The methods require the new feature `checked`, which is enabled by
-  default.
+  input contains corrupted lengths (apart from a few pathological cases). Memory
+  mapping a file remains unsafe, but its only safety requirement is that the file
+  is not modified while it is mapped. The methods require the new feature
+  `checked`, which is enabled by default.
 
 - The unsafe methods of `Serialize` and `Deserialize` have new names ending with
   `_unchecked` (e.g., `deserialize_eps_unchecked`); the names without suffix are
@@ -92,6 +92,14 @@
   standard types containing them (e.g., ranges and options), is faster.
 
 ### Fixed
+
+- The methods reading or loading data into memory (e.g., `read_mem` and
+  `load_mmap`, in their checked and unchecked variants) report an error if the
+  data is truncated; previously, if just the last few bytes were missing, they
+  were replaced by zeros, yielding a wrong value.
+
+- ε-serde can be compiled without the `std` feature for targets without atomic
+  pointers (e.g., `thumbv6m-none-eabi`), on which `Arc` is not available.
 
 - Serializing zero-copy types with padding no longer reads the padding bytes,
   which are uninitialized: this was undefined behavior, and the previous content

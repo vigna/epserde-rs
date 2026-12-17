@@ -156,6 +156,21 @@ fn test_read_mmap() -> anyhow::Result<()> {
     Ok(())
 }
 
+// The memory allocated by the loading methods is longer than the data, but the
+// excess bytes must not be read as part of the data
+#[test]
+fn test_truncated() -> anyhow::Result<()> {
+    let mut buffer = Vec::new();
+    unsafe { u64::MAX.serialize_unchecked(&mut buffer)? };
+    for len in buffer.len() - 8..buffer.len() {
+        let prefix = &buffer[..len];
+        assert!(unsafe { u64::read_mem_unchecked(prefix, len) }.is_err());
+        #[cfg(feature = "mmap")]
+        assert!(unsafe { u64::read_mmap_unchecked(prefix, len, Flags::empty()) }.is_err());
+    }
+    Ok(())
+}
+
 #[test]
 fn test_into_iter() -> anyhow::Result<()> {
     let data = vec![10, 20, 30, 40, 50];

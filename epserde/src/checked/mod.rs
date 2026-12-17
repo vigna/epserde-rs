@@ -150,7 +150,9 @@
 //!
 //! Checked deserialization uses memory proportional to the length of the
 //! input, with a constant depending on the types involved, also when the input
-//! contains corrupted lengths of vectors, boxed slices, or strings: a vector
+//! contains corrupted lengths of vectors, boxed slices, or strings (apart from a
+//! few pathological cases, such as ε-copy deserialization of vectors whose
+//! deep-copy elements contain only zero-sized zero-copy values): a vector
 //! is allocated at once only if it is small, or if it fits in the length of
 //! the input, when the length is available; otherwise, the memory of the
 //! vector grows as its elements are read.

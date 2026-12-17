@@ -303,6 +303,20 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
     if let Some(pred) = attrs.deser_bounds.first().or(attrs.ser_bounds.first()) {
         return Err(no_effect(pred, "bound", "impls"));
     }
+    for attr in &derive_input.attrs {
+        if attr.path().is_ident("epserde") {
+            // The attributes with arguments have been rejected above
+            attr.parse_nested_meta(|meta| {
+                match ["checkable", "no_padding", "no_bit_scan", "no_utf8_scan"]
+                    .into_iter()
+                    .find(|name| meta.path.is_ident(name))
+                {
+                    Some(name) => Err(no_effect(&meta.path, name, "assertions")),
+                    None => Ok(()),
+                }
+            })?;
+        }
+    }
     const FIELD_ATTR_MSG: &str = "field-level #[epserde(...)] attributes have no effect on \
          derive(TypeInfo); they only affect derive(Epserde)";
     const VARIANT_ATTR_MSG: &str = "#[epserde(...)] attributes are not supported on enum \

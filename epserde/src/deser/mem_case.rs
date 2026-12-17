@@ -9,7 +9,7 @@
 //!
 //! Please refer to the documentation of [`MemCase`] for details.
 //!
-//! [ε-copy deserialized]: crate::deser::Deserialize::deserialize_eps_unchecked
+//! [ε-copy deserialized]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked
 
 use crate::{DeserInner, deser::DeserType, ser::SerInner};
 use aliasable::boxed::AliasableBox;
@@ -19,15 +19,11 @@ use maybe_dangling::MaybeDangling;
 
 bitflags! {
     /// Flags for [`mmap_checked`], [`load_mmap_checked`],
-    /// [`read_mmap_checked`], [`mmap_unchecked`], [`load_mmap_unchecked`], and
-    /// [`read_mmap_unchecked`].
+    /// [`read_mmap_checked`], and their unchecked versions.
     ///
     /// [`mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
     /// [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
     /// [`read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_checked
-    /// [`mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_unchecked
-    /// [`load_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_unchecked
-    /// [`read_mmap_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_unchecked
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct Flags: u32 {
         /// Suggest to map a region using transparent huge pages. This flag

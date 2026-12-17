@@ -73,7 +73,7 @@ This distinction drives specialization throughout the crate via `SerHelper<Zero>
 - `Deserialize` — user-facing (provides `deserialize_full_unchecked()`, `deserialize_eps_unchecked()`, `load_full_unchecked()`, `mmap_unchecked()`)
 - `DeserInner` — derived/implemented (has `DeserType<'a>` associated type for lifetime-dependent deserialized form, `_deser_full_inner()`, `_deser_eps_inner()`, and `eps_align_of()`, a power of two sufficient as alignment for ε-copy deserialization: one for primitive types, which are copied; the maximum between `align_of` and `PadTo::pad_to` for the other zero-copy types, which are referenced; the same maximum on the element type for sequences of zero-copy elements, through `DeserHelper::_eps_align_of_impl` (so never use `T::eps_align_of()` for data referenced as `&[T]`); the maximum of the values of the fields or elements for the other deep-copy types (whose own `align_of` is irrelevant, as it does not concern the serialized data); wrappers forward to the content. The default implementation returns `align_of`, which might be insufficient, and exists only for semver compatibility: every implementation in the crate must define the method explicitly. The methods loading data into memory use it: as the blocks of `MemBackend::Memory` are aligned to 64 bytes, and mappings to the page size, for larger alignments they store the data at an offset inside a slightly larger region)
 
-Each user-facing method comes in an unsafe `*_unchecked` form and a safe `*_checked` form (see the `checked` feature). The unsuffixed names (`serialize()`, `deserialize_eps()`, `load_full()`, `mmap()`, ...) are deprecated aliases of the `*_unchecked` methods, which in turn have default implementations delegating to them (so `deserialize_full`/`deserialize_eps` stay the required methods implemented by the blanket impl, and adding the aliases is not semver-breaking); internal code must call the `*_unchecked` names. The plan for the next breaking release is to make the unsuffixed names the checked methods and deprecate the `*_checked` names.
+Each user-facing method comes in an unsafe `*_unchecked` form and a safe `*_checked` form (see the `checked` feature). The unsuffixed names (`serialize()`, `deserialize_eps()`, `load_full()`, `mmap()`, ...) are deprecated aliases of the `*_unchecked` methods, which in turn have default implementations delegating to them (so `deserialize_full`/`deserialize_eps` stay the required methods implemented by the blanket impl, and adding the aliases is not semver-breaking); internal code must call the `*_unchecked` names. The documentation (of traits, modules, examples) is written in terms of the checked methods, which come first in the source, as rustdoc follows its order; the unchecked ones are introduced once, afterwards, and their documentation refers to that of the checked ones. The plan for the next breaking release is to make the unsuffixed names the checked methods and deprecate the `*_checked` names.
 
 **Type identity** (`traits/`):
 - `TypeHash`, `AlignHash` — compute hashes for type/alignment validation during deserialization; `PadTo` — the power-of-two boundary serialized zero-copy data is padded to (size-based for primitives; distinct from `align_of`, which governs reference validity)
@@ -81,6 +81,8 @@ Each user-facing method comes in an unsafe `*_unchecked` form and a safe `*_chec
 ### MemCase & Backends
 
 `MemCase<T>` couples a deserialized instance with its memory backend (`MemBackend`), which can be `None` (owned), `Memory` (heap-allocated aligned buffer), or `Mmap` (memory-mapped file). This ensures the backing memory outlives borrowed references.
+
+The loading methods allocate more memory than the data needs (for alignment, and to have zeros after the data), but only the data is passed to the deserialization code (`deser_from_backend` takes a range), or truncated data would be completed with zeros.
 
 ### Derive Macros (`epserde-derive/src/lib.rs`)
 
@@ -202,6 +204,8 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   zero-sized values.
 
 Every feature must compile in isolation with `--no-default-features`.
+
+Without `std`, the crate must compile also on targets without atomic pointers, so everything concerning `Arc` is conditional on `target_has_atomic = "ptr"`; CI builds it for `thumbv6m-none-eabi` (locally, use `RUSTFLAGS=""`, as `target-cpu=native` does not apply to other targets).
 
 ## Key Invariants
 

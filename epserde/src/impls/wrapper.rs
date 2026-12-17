@@ -9,7 +9,7 @@
 //! This module provides implementations of serialization traits for (mutable)
 //! references. Moreover, it provides (de)serialization support for [`Box`],
 //! [`Rc`] and [`Arc`] (with the `std` feature, or through the `alloc` crate in
-//! `no_std` builds).
+//! `no_std` builds; [`Arc`] requires a target with atomic pointers).
 //!
 //! While references have the obvious semantics (we serialize the referred
 //! value), wrappers are supported by erasure: if a type parameter has value
@@ -44,20 +44,22 @@
 //! # use epserde::prelude::*;
 //! # use std::rc::Rc;
 //! # use std::sync::Arc;
+//! # #[cfg(feature = "checked")]
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let v = vec![1, 2, 3, 4, 5];
 //! let mut cursor = <AlignedCursor<Aligned16>>::new();
-//! unsafe { Rc::new(v).serialize_unchecked(&mut cursor)?; }
+//! Rc::new(v).serialize_checked(&mut cursor)?;
 //! // Rc is erased
 //! cursor.set_position(0);
-//! let _no_rc: Vec<i32> = unsafe { <Vec<i32>>::deserialize_full_unchecked(&mut cursor)? };
+//! let _no_rc = <Vec<i32>>::deserialize_full_checked(&mut cursor)?;
 //!
 //! // In fact, we can deserialize wrapping in any smart pointer
 //! cursor.set_position(0);
-//! let _no_rc_but_arc: Arc<Vec<i32>> =
-//!     unsafe { <Arc<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
+//! let _no_rc_but_arc = <Arc<Vec<i32>>>::deserialize_full_checked(&mut cursor)?;
 //! # Ok(())
 //! # }
+//! # #[cfg(not(feature = "checked"))]
+//! # fn main() {}
 //! ```
 //!
 //! The same is true of fields, provided that their type is a type parameter:
@@ -65,22 +67,24 @@
 //! # use epserde::prelude::*;
 //! # use std::rc::Rc;
 //! # use std::sync::Arc;
+//! # #[cfg(all(feature = "checked", feature = "derive"))]
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! #[derive(Epserde)]
 //! struct Data<A>(A);
 //! let data = Data(Rc::new(vec![1, 2, 3, 4, 5]));
 //! let mut cursor = <AlignedCursor<Aligned16>>::new();
-//! unsafe { data.serialize_unchecked(&mut cursor)?; }
+//! data.serialize_checked(&mut cursor)?;
 //! // Rc is erased
 //! cursor.set_position(0);
-//! let _no_rc: Data<Vec<i32>> = unsafe { <Data<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
+//! let _no_rc = <Data<Vec<i32>>>::deserialize_full_checked(&mut cursor)?;
 //!
 //! // In fact, we can deserialize wrapping in any smart pointer
 //! cursor.set_position(0);
-//! let _no_rc_but_arc: Data<Arc<Vec<i32>>> =
-//!     unsafe { <Data<Arc<Vec<i32>>>>::deserialize_full_unchecked(&mut cursor)? };
+//! let _no_rc_but_arc = <Data<Arc<Vec<i32>>>>::deserialize_full_checked(&mut cursor)?;
 //! # Ok(())
 //! # }
+//! # #[cfg(not(all(feature = "checked", feature = "derive")))]
+//! # fn main() {}
 //! ```
 //!
 //! [`boxed_slice`]: crate::impls::boxed_slice
@@ -123,6 +127,7 @@ impl_ser!(&mut T);
 mod imports {
     pub use alloc::boxed::Box;
     pub use alloc::rc::Rc;
+    #[cfg(target_has_atomic = "ptr")]
     pub use alloc::sync::Arc;
 }
 #[cfg(feature = "std")]
@@ -162,5 +167,7 @@ macro_rules! impl_all {
 }
 
 impl_all!(Box);
+// Arc does not exist on targets without atomic pointers (e.g., thumbv6m)
+#[cfg(target_has_atomic = "ptr")]
 impl_all!(Arc);
 impl_all!(Rc);

@@ -7,18 +7,16 @@
 
 //! Serialization traits and types.
 //!
-//! [`Serialize`] is the main serialization trait, providing the safe method
-//! [`serialize_checked`] and the unsafe method [`serialize_unchecked`], which
-//! serialize the type into a generic [`WriteNoStd`] backend. The methods
-//! [`serialize_with_schema_checked`] and [`serialize_with_schema_unchecked`]
-//! additionally return a [`Schema`] describing the data that has been written.
-//! The implementation of this trait is based on [`SerInner`], which is
-//! automatically derived with `#[derive(Epserde)]`.
+//! [`Serialize`] is the main serialization trait. The method
+//! [`serialize_checked`] serializes the type into a generic [`WriteNoStd`]
+//! backend, and the method [`serialize_with_schema_checked`] additionally
+//! returns a [`Schema`] describing the data that has been written; both have an
+//! [unchecked version]. The implementation of this trait is based on
+//! [`SerInner`], which is automatically derived with `#[derive(Epserde)]`.
 //!
 //! [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
-//! [`serialize_unchecked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_unchecked
 //! [`serialize_with_schema_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema_checked
-//! [`serialize_with_schema_unchecked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema_unchecked
+//! [unchecked version]: Serialize#unchecked-serialization
 
 use crate::traits::*;
 use crate::*;
@@ -48,8 +46,8 @@ pub type SerType<T> = <T as SerInner>::SerType;
 #[non_exhaustive]
 /// Errors that can happen during serialization.
 pub enum Error {
-    /// [`Serialize::store_checked`] or [`Serialize::store_unchecked`] could not
-    /// open the provided file.
+    /// A convenience method (e.g., [`Serialize::store_checked`]) could not open
+    /// the provided file.
     ///
     /// [`Serialize::store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
     #[cfg(feature = "std")]
@@ -102,26 +100,72 @@ pub enum Error {
 /// Main serialization trait. It is separated from [`SerInner`] to prevent users
 /// from modifying its behavior, and to hide internal serialization methods.
 ///
-/// Serialization methods come in two families, which use the same format:
+/// The main method is [`serialize_checked`], which serializes to a backend. The
+/// convenience method [`store_checked`] serializes to a file, and
+/// [`serialize_with_schema_checked`] also returns a description of the data
+/// that has been written.
 ///
-/// - the _checked_ methods, whose names end with `_checked`, are safe, and are
-///   available with the feature `checked` for types implementing [`Checkable`]
-///   (see the [`checked`] module);
+/// # Checked serialization
 ///
-/// - the _unchecked_ methods, whose names end with `_unchecked`, are available
-///   for all types, but they are unsafe.
+/// The methods above are _checked_, that is, they are safe, as the
+/// implementation of the trait [`Checkable`] guarantees that the serialization
+/// code is sound. They are available with the feature `checked`, which is
+/// enabled by default, for types implementing [`Checkable`]: all standard
+/// types, and all types deriving [`Epserde`] whose fields have types
+/// implementing [`Checkable`].
 ///
-/// A checked method and its unchecked version perform the same operations, so
-/// they write the same bytes, at the same speed: there is nothing to validate
-/// during serialization. The checked methods are safe because the
-/// implementation of [`Checkable`] guarantees that the serialization code is
-/// sound; moreover, they check at compile time the assertions of the attributes
-/// of the types involved (see the [assertions] section of the [`checked`]
-/// module). The unchecked methods are useful for types not implementing
-/// [`Checkable`], or when the feature `checked` is not enabled.
+/// The checked methods also evaluate at compile time the assertions of the
+/// attributes of the types involved (see the [assertions] section of the
+/// [`checked`] module), so using them on an instantiation of a generic type
+/// violating its attributes is a compile-time error.
 ///
-/// For example, [`serialize_checked`] serializes to a backend, and the
-/// convenience method [`store_checked`] serializes to a file.
+/// # Unchecked serialization
+///
+/// Each checked method has an _unchecked_ version, whose name ends with
+/// `_unchecked` (e.g., [`serialize_unchecked`]), which is available for all
+/// types, but it is unsafe (see [below](#safety)). As there is nothing to
+/// validate during serialization, a checked method and its unchecked version
+/// write the same bytes, at the same speed: the unchecked methods are useful
+/// for types not implementing [`Checkable`], or when the feature `checked` is
+/// not enabled.
+///
+/// The methods without a suffix (e.g., `serialize`) are deprecated aliases of
+/// the unchecked methods.
+///
+/// # Padding
+///
+/// The padding bytes of zero-copy types, which are uninitialized, are written
+/// as zeros:
+///
+/// ```
+/// # #[cfg(all(feature = "checked", feature = "derive"))]
+/// # fn main() -> Result<(), Box<dyn std::error::Error>> {
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[repr(align(8))]
+/// #[epserde(zero_copy)]
+/// struct Example(u8);
+///
+/// let value = [Example(1), Example(2)];
+///
+/// let mut cursor = <AlignedCursor>::new();
+/// value.serialize_checked(&mut cursor)?;
+///
+/// assert!(
+///     cursor
+///         .as_bytes()
+///         .ends_with(&[1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0])
+/// );
+/// # Ok(())
+/// # }
+/// # #[cfg(not(all(feature = "checked", feature = "derive")))]
+/// # fn main() {}
+/// ```
+///
+/// Copying the values of types with padding makes their serialization slower:
+/// see the [padding] section of the [`checked`] module.
 ///
 /// # Serializing several structures
 ///
@@ -141,122 +185,36 @@ pub enum Error {
 /// behavior.
 ///
 /// The standard types, and the types deriving [`Epserde`] whose fields are of
-/// such types, contain no such code. In particular, the padding bytes of
-/// zero-copy types, which are uninitialized, are written as zeros:
+/// such types, contain no such code.
 ///
-/// ```
-/// use epserde::{ser::Serialize, Epserde};
-///
-/// #[derive(Clone,Copy,Epserde)]
-/// #[repr(C)]
-/// #[repr(align(8))]
-/// #[epserde(zero_copy)]
-/// struct Example(u8);
-///
-/// let value = [Example(1), Example(2)];
-///
-/// let mut bytes = vec![];
-/// // SAFETY: the type has a derived implementation
-/// unsafe { value.serialize_unchecked(&mut bytes).unwrap(); }
-///
-/// assert!(bytes.ends_with(&[1, 0, 0, 0, 0, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0]));
-/// ```
-///
-/// Types implementing [`Checkable`] can be serialized safely using the checked
-/// methods.
-///
-/// Copying the values of types with padding makes their serialization slower:
-/// see the [padding] section of the [`checked`] module.
-///
-/// [`CopyType`]: crate::traits::CopyType
-/// [`CopyType::NO_PADDING`]: crate::traits::CopyType::NO_PADDING
-/// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
-/// [padding]: https://docs.rs/epserde/latest/epserde/checked/index.html#structures-with-padding
+/// [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
+/// [`store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
+/// [`serialize_with_schema_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema_checked
+/// [`serialize_unchecked`]: Self::serialize_unchecked
 /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [assertions]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
+/// [padding]: https://docs.rs/epserde/latest/epserde/checked/index.html#structures-with-padding
+/// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
+/// [`CopyType`]: crate::traits::CopyType
+/// [`CopyType::NO_PADDING`]: crate::traits::CopyType::NO_PADDING
 /// [`eps_align_of`]: crate::deser::DeserInner::eps_align_of
 /// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
-/// [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
-/// [`store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
-/// [`Serialize::store_unchecked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_unchecked
 pub trait Serialize {
     /// Serializes the type using the given backend, returning the number of
     /// bytes written.
     ///
-    /// This method writes the same bytes as [`serialize_checked`], at the same
-    /// speed, but it can be used also with types not implementing
-    /// [`Checkable`].
+    /// This method is safe, as the implementation of [`Checkable`] guarantees
+    /// that the serialization code is sound. Moreover, it checks at compile
+    /// time the [assertions] of the attributes of the types involved. See the
+    /// [`checked`] module for more details.
     ///
-    /// # Safety
+    /// There is also an [unchecked version] of this method for types not
+    /// implementing [`Checkable`].
     ///
-    /// See the [trait documentation].
-    ///
-    /// [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
-    /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
-    /// [trait documentation]: Serialize
-    #[allow(deprecated)]
-    unsafe fn serialize_unchecked(&self, backend: &mut impl WriteNoStd) -> Result<usize> {
-        // SAFETY: the caller guarantees the safety requirements
-        unsafe { self.serialize(backend) }
-    }
-
-    /// Serializes the type using the given backend and return a [schema]
-    /// describing the data that has been written.
-    ///
-    /// This method is mainly useful for debugging and to check cross-language
-    /// interoperability.
-    ///
-    /// # Safety
-    ///
-    /// See the [trait documentation].
-    ///
-    /// [schema]: Schema
-    /// [trait documentation]: Serialize
-    #[allow(deprecated)]
-    unsafe fn serialize_with_schema_unchecked(
-        &self,
-        backend: &mut impl WriteNoStd,
-    ) -> Result<Schema> {
-        // SAFETY: the caller guarantees the safety requirements
-        unsafe { self.serialize_with_schema(backend) }
-    }
-
-    /// Serializes the type using the given [`WriteWithNames`].
-    ///
-    /// # Safety
-    ///
-    /// See the [trait documentation].
-    ///
-    /// [trait documentation]: Serialize
-    unsafe fn ser_on_field_write(&self, backend: &mut impl WriteWithNames) -> Result<()>;
-
-    /// Convenience method to serialize to a file.
-    ///
-    /// # Safety
-    ///
-    /// See the [trait documentation].
-    ///
-    /// [trait documentation]: Serialize
-    #[cfg(feature = "std")]
-    #[allow(deprecated)]
-    unsafe fn store_unchecked(&self, path: impl AsRef<Path>) -> Result<()> {
-        // SAFETY: the caller guarantees the safety requirements
-        unsafe { self.store(path) }
-    }
-
-    /// Safely serializes the type using the given backend, returning the
-    /// number of bytes written.
-    ///
-    /// This is the checked version of [`serialize_unchecked`]: it writes the
-    /// same bytes, at the same speed, but it is safe, as the implementation of
-    /// [`Checkable`] guarantees that the serialization code is sound. Moreover,
-    /// it checks at compile time the [assertions] of the attributes of the
-    /// types involved. See the [`checked`] module for more details.
-    ///
-    /// [`serialize_unchecked`]: Self::serialize_unchecked
     /// [assertions]: crate::checked#assertions
     /// [`checked`]: crate::checked
+    /// [unchecked version]: Self::serialize_unchecked
     #[cfg(feature = "checked")]
     fn serialize_checked(&self, backend: &mut impl WriteNoStd) -> Result<usize>
     where
@@ -267,15 +225,13 @@ pub trait Serialize {
         unsafe { self.serialize_unchecked(backend) }
     }
 
-    /// Safely serializes the type using the given backend and returns a
-    /// [schema] describing the data that has been written.
+    /// Serializes the type using the given backend and returns a [schema]
+    /// describing the data that has been written.
     ///
-    /// This is the checked version of [`serialize_with_schema_unchecked`]: see
-    /// the [`checked`] module.
+    /// This method is mainly useful for debugging and to check cross-language
+    /// interoperability.
     ///
     /// [schema]: Schema
-    /// [`serialize_with_schema_unchecked`]: Self::serialize_with_schema_unchecked
-    /// [`checked`]: crate::checked
     #[cfg(feature = "checked")]
     fn serialize_with_schema_checked(&self, backend: &mut impl WriteNoStd) -> Result<Schema>
     where
@@ -286,13 +242,7 @@ pub trait Serialize {
         unsafe { self.serialize_with_schema_unchecked(backend) }
     }
 
-    /// Convenience method to safely serialize to a file.
-    ///
-    /// This is the checked version of [`store_unchecked`]: see the [`checked`]
-    /// module.
-    ///
-    /// [`store_unchecked`]: Self::store_unchecked
-    /// [`checked`]: crate::checked
+    /// Convenience method to serialize to a file.
     #[cfg(all(feature = "checked", feature = "std"))]
     fn store_checked(&self, path: impl AsRef<Path>) -> Result<()>
     where
@@ -305,6 +255,73 @@ pub trait Serialize {
         // writer, and a hand-written implementation might not flush
         WriteNoStd::flush(&mut buf_writer)
     }
+
+    /// Unchecked version of [`serialize_checked`].
+    ///
+    /// This method writes the same bytes, at the same speed, but it can be used
+    /// also with types not implementing [`Checkable`].
+    ///
+    /// # Safety
+    ///
+    /// See the [trait documentation].
+    ///
+    /// [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
+    /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
+    /// [trait documentation]: Serialize#safety
+    #[allow(deprecated)]
+    unsafe fn serialize_unchecked(&self, backend: &mut impl WriteNoStd) -> Result<usize> {
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { self.serialize(backend) }
+    }
+
+    /// Unchecked version of [`serialize_with_schema_checked`].
+    ///
+    /// This method writes the same bytes, at the same speed, but it can be used
+    /// also with types not implementing [`Checkable`].
+    ///
+    /// # Safety
+    ///
+    /// See the [trait documentation].
+    ///
+    /// [`serialize_with_schema_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema_checked
+    /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
+    /// [trait documentation]: Serialize#safety
+    #[allow(deprecated)]
+    unsafe fn serialize_with_schema_unchecked(
+        &self,
+        backend: &mut impl WriteNoStd,
+    ) -> Result<Schema> {
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { self.serialize_with_schema(backend) }
+    }
+
+    /// Unchecked version of [`store_checked`].
+    ///
+    /// This method writes the same bytes, at the same speed, but it can be used
+    /// also with types not implementing [`Checkable`].
+    ///
+    /// # Safety
+    ///
+    /// See the [trait documentation].
+    ///
+    /// [`store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
+    /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
+    /// [trait documentation]: Serialize#safety
+    #[cfg(feature = "std")]
+    #[allow(deprecated)]
+    unsafe fn store_unchecked(&self, path: impl AsRef<Path>) -> Result<()> {
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { self.store(path) }
+    }
+
+    /// Serializes the type using the given [`WriteWithNames`].
+    ///
+    /// # Safety
+    ///
+    /// See the [trait documentation].
+    ///
+    /// [trait documentation]: Serialize
+    unsafe fn ser_on_field_write(&self, backend: &mut impl WriteWithNames) -> Result<()>;
 
     /// Deprecated alias of [`serialize_unchecked`].
     ///
@@ -384,8 +401,8 @@ pub trait SerInner {
     /// whether the type satisfies the conditions for being zero-copy. It is
     /// checked at runtime against the trait implemented by the type, and if a
     /// [`ZeroCopy`] type has this constant set to `false` serialization will
-    /// panic. It is also used by the derive macros to decide whether to suggest
-    /// declaring a struct as zero-copy.
+    /// panic. It is also used by the derive macros to report at compile time
+    /// types that could be zero-copy, but have not been declared as such.
     const IS_ZERO_COPY: bool;
 
     /// Serializes this structure using the given backend.

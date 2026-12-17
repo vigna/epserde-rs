@@ -120,8 +120,8 @@ mod utils;
 /// sequence of raw bytes with no field-level choice between
 /// `_deser_full_inner` and `_deser_eps_inner`, so the marker has no
 /// operational meaning there. On a deep-copy field whose type mentions no type
-/// parameter the marker is a silent no-op: the field is already full-copy
-/// by default, since there is nothing to substitute.
+/// parameter the marker has no effect, as the field is already full-copy by
+/// default, and a warning is printed during compilation.
 ///
 /// Example:
 ///

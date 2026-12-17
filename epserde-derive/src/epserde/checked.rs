@@ -207,9 +207,11 @@ pub(crate) fn gen_checkable_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     for (_, trait_, constant, msg) in assertions.iter().filter(|(present, ..)| *present) {
         for ty in &assertable {
             let msg = msg(&format!("field type {}", type_string(ty)), &name_str);
+            // The message is an argument, and not the format string, as the type
+            // might contain braces
             push_assert(
                 ty,
-                quote_spanned! {ty.span()=> ::core::assert!(<#ty as #trait_>::#constant, #msg) },
+                quote_spanned! {ty.span()=> ::core::assert!(<#ty as #trait_>::#constant, "{}", #msg) },
             );
         }
         if !params.is_empty() {

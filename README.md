@@ -630,12 +630,13 @@ The checked methods can be used with the standard types, and with the types
 deriving [`Epserde`] if they can be used with the types of their fields.
 
 The checked methods validate the data they deserialize, so corrupted or
-malicious data yields an error. Strings are checked to be valid UTF-8; moreover,
-some types have _invalid bit patterns_, that is, sequences of bytes that do not
-represent a value (e.g., the only valid bytes for a `bool` are zero and one):
-the values of such types, which are `bool`, `char`, nonzero integers, enums, and
-the types containing them, are validated, also when they are part of zero-copy
-data.
+malicious data yields an error or a valid value, which might be different from
+the one that was serialized (e.g., every sequence of four bytes is a valid
+`u32`). Strings are checked to be valid UTF-8; moreover, some types have
+_invalid bit patterns_, that is, sequences of bytes that do not represent a
+value (e.g., the only valid bytes for a `bool` are zero and one): the values of
+such types, which are `bool`, `char`, nonzero integers, enums, and the types
+containing them, are validated, also when they are part of zero-copy data.
 
 In this example, we corrupt a Boolean field:
 
@@ -678,7 +679,8 @@ takes time linear in its length, also when it is ε-copy deserialized: this
 happens, for example, for the field `points` of a `Shape<Vec<bool>>`. On the
 contrary, ε-copy deserialization of a `Vec<Point>` takes constant time, as a
 `Point` accepts every bit pattern. In any case, memory usage is proportional to
-the length of the input, also when the input contains corrupted lengths.
+the length of the input, also when the input contains corrupted lengths (apart
+from a few pathological cases).
 
 If the data comes from a correct serialization, you can avoid the cost of
 validation using the unchecked methods:
@@ -855,7 +857,7 @@ assert_eq!(s.0.0, t.0.0);
 `force_full_copy` takes no arguments and affects only deserialization. It is
 rejected if it appears anywhere inside a type marked `#[epserde(zero_copy)]`, as
 the marker has no meaning there. On a field whose type contains no type
-parameter the marker is a silent no-op.
+parameter the marker has no effect, and a warning is printed during compilation.
 
 Marking a field whose type contains a parameter that also appears in another
 unmarked field is inconsistent: we use a helper trait and the `#[diagnostic]`
@@ -1580,12 +1582,12 @@ vector for an ε-copy parameter, or creating wrapper types such as [`Rc`] on the
 fly.
 
 The deserialization type, instead, is the main technical novelty of ε-serde: it
-is a reference, instead of an instance, for zero-copy types, and a reference to
-a slice, rather than owned data, for vectors, boxed slices, and arrays of such
-types. For vectors, boxed slices, and arrays of deep-copy types it is obtained
-by replacing their type parameter with its deserialization type. For more
-complex types, it is obtained by replacing ε-copy parameters with
-their deserialization type.
+is a reference, instead of an instance, for zero-copy types (except for
+primitive types, which are copied), and a reference to a slice, rather than
+owned data, for vectors, boxed slices, and arrays of such types. For vectors,
+boxed slices, and arrays of deep-copy types it is obtained by replacing their
+type parameter with its deserialization type. For more complex types, it is
+obtained by replacing ε-copy parameters with their deserialization type.
 
 Note that the deserialization type is an _actual associated type_ [`DeserType`],
 contrary to the serialization type, of which [`SerType`] is only an
@@ -1593,39 +1595,42 @@ approximation.
 
 For example:
 
-- `T::DeserType<'_>` is `&T` if `T` is zero-copy, but
-  `T` if `T` is deep-copy;
+- `T::DeserType<'_>` is `&T` if `T` is zero-copy, unless `T` is a primitive type,
+  in which case it is `T`;
 
 - `<Vec<T>>::DeserType<'_>` is `&[T]` if `T` is zero-copy, but
-  `Vec<T>` if `T` is deep-copy;
+  `Vec<T::DeserType<'_>>` if `T` is deep-copy: for example,
+  `<Vec<u64>>::DeserType<'_>` is `&[u64]`, and `<Vec<String>>::DeserType<'_>` is
+  `Vec<&str>`;
 
-- `<Good<T>>::DeserType<'_>` is `Good<&T>` if `T` is zero-copy, but
-  `Good<T>` if `T` is deep-copy;
+- `<Good<T>>::DeserType<'_>` is `Good<T::DeserType<'_>>`: for example,
+  `<Good<u64>>::DeserType<'_>` is `Good<u64>`, and `<Good<String>>::DeserType<'_>`
+  is `Good<&str>`;
 
-- `Good<Vec<T>>::DeserType<'_>` is `Good<&[T]>` if `T` is zero-copy, but
-  `Good<Vec<T>>` if `T` is deep-copy;
+- `<Good<Vec<T>>>::DeserType<'_>` is `Good<&[T]>` if `T` is zero-copy, but
+  `Good<Vec<T::DeserType<'_>>>` if `T` is deep-copy;
 
-- `Good<Vec<Vec<T>>>::DeserType<'_>` is `Good<Vec<&[T]>>` if `T` is zero-copy,
-  but again `Good<Vec<Vec<T>>>` if `T` is deep-copy.
+- `<Good<Vec<Vec<T>>>>::DeserType<'_>` is `Good<Vec<&[T]>>` if `T` is zero-copy,
+  but `Good<Vec<Vec<T::DeserType<'_>>>>` if `T` is deep-copy.
 
 There are now two types of deserialization, to which two different _deserialized
 types_ correspond:
 
-- _Full-copy deserialization_, performed by [`deserialize_full_checked`] and
-  [`deserialize_full_unchecked`], recursively full-copy deserializes the
-  serialized data from a [`Read`] and builds an instance of `D`. This is
-  basically a standard deserialization, except that it is usually much faster if
-  you have large sequences of zero-copy types, as they are deserialized in a
-  single [`read_exact`], or in large chunks.
+- _Full-copy deserialization_, performed by [`deserialize_full_checked`],
+  recursively full-copy deserializes the serialized data from a [`Read`] and
+  builds an instance of `D`. This is basically a standard deserialization,
+  except that it is usually much faster if you have large sequences of zero-copy
+  types, as they are deserialized in a single [`read_exact`], or in large
+  chunks.
 
-- _ε-copy deserialization_, performed by [`deserialize_eps_checked`] and
-  [`deserialize_eps_unchecked`], accesses the serialized data as a byte slice,
-  and builds an instance of `D::DeserType<'_>` that refers to the data inside
-  the byte slice. In this case, if the deserializing type is zero-copy, the
-  result is just a reference to the data; if it is a sequence of zero-copy types
-  (e.g., a vector), the result is a reference to a slice; if it is a deep-copy
-  type, the ε-copy fields are recursively ε-copy deserialized, and the full-copy
-  fields are full-copy deserialized.
+- _ε-copy deserialization_, performed by [`deserialize_eps_checked`], accesses
+  the serialized data as a byte slice, and builds an instance of
+  `D::DeserType<'_>` that refers to the data inside the byte slice. In this
+  case, if the deserializing type is zero-copy, the result is just a reference
+  to the data; if it is a sequence of zero-copy types (e.g., a vector), the
+  result is a reference to a slice; if it is a deep-copy type, the ε-copy fields
+  are recursively ε-copy deserialized, and the full-copy fields are full-copy
+  deserialized.
 
 For the standard types and for types deriving [`Epserde`] (except for those
 containing the deprecated `PhantomDeserData`), deserialization never changes the
@@ -1696,10 +1701,10 @@ Given a user-defined type `T`:
   `T₀`, `T₁`, `T₂`, …, then the serialization type is obtained by resolving each
   parameter `Pᵢ` with the serialization type of `Tᵢ`; the deserialization type
   is obtained instead by resolving each ε-copy type parameter `Pᵢ` with the
-  deserialization type of `Tᵢ`. (Note that the first rule still applies,
-  so if `Tᵢ` is zero-copy its deserialization type is `&Tᵢ`.) See [ε-copy and
-  full-copy parameters](#ε-copy--full-copy-fields-and-parameters) for the definition of
-  ε-copy parameters.
+  deserialization type of `Tᵢ`. (Note that the first rule still applies, so if
+  `Tᵢ` is zero-copy, but not primitive, its deserialization type is `&Tᵢ`.) See
+  [ε-copy and full-copy parameters](#ε-copy--full-copy-fields-and-parameters)
+  for the definition of ε-copy parameters.
 
 For standard types, we have:
 
@@ -1735,14 +1740,16 @@ For standard types, we have:
 - ranges other than `RangeFull` and `ControlFlow<B, C>` behave like user-defined
   deep-copy types;
 
-- `Box<T>`, `Rc<T>`, and `Arc<T>`, for sized `T`, have no copy type, and their
-  serialization/deserialization types are the same as those of `T` (they are
-  erased).
+- `Box<T>`, `Rc<T>`, and `Arc<T>`, for sized `T`, have no copy type; their
+  serialization type is that of `T` (they are erased), whereas their
+  deserialization type is `Box<T::DeserType<'_>>`, `Rc<T::DeserType<'_>>`, and
+  `Arc<T::DeserType<'_>>`, respectively: for example, the deserialization type of
+  `Arc<Vec<u64>>` is `Arc<&[u64]>`.
 
 Note that the normalization and erasure rules give some latitude in the choice of
 the deserializing type: for example, if you serialized a `Vec<T>`, you can
 deserialize it fully as a `Box<[T]>`, or an `Rc<Box<[T]>>`, or ε-copy
-deserialize it as an `Arc<&[T]>`.
+deserialize it as an `Arc<Vec<T>>`, obtaining an `Arc<&[T]>` if `T` is zero-copy.
 
 ### Checked serialization and deserialization
 
@@ -1840,8 +1847,6 @@ European Union nor the Italian MUR can be held responsible for them.
 [`TypeInfo`]: https://docs.rs/epserde/latest/epserde/derive.TypeInfo.html
 [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 [`Deserialize::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
-[`deserialize_full_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_full_unchecked
-[`deserialize_eps_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_unchecked
 [`DeserType`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html
 [`Deserialize::load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
 [`Deserialize::load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
@@ -1858,7 +1863,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [rkyv]: https://crates.io/crates/rkyv/
 [zerovec]: https://crates.io/crates/zerovec
 [mmap_rs]: https://crates.io/crates/mmap-rs
-[schema]: https://docs.rs/epserde/latest/epserde/ser/struct.Schema.html
+[schema]: https://docs.rs/epserde/latest/epserde/ser/write_with_names/struct.Schema.html
 [`MemDbg`]: https://docs.rs/mem_dbg/latest/mem_dbg/trait.MemDbg.html
 [`MemSize`]: https://docs.rs/mem_dbg/latest/mem_dbg/trait.MemSize.html
 [`PhantomData`]: https://doc.rust-lang.org/std/marker/struct.PhantomData.html

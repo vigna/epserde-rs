@@ -793,6 +793,48 @@ fn test_mem_case() -> Result<()> {
     Ok(())
 }
 
+// All proper prefixes of a serialized value must be rejected: in particular, the
+// zeros following the data in the memory allocated by the loading methods must
+// not be read as part of the data.
+fn assert_truncated<T: Serialize + Deserialize + Checkable>(value: &T) -> Result<()> {
+    let cursor = ser(value)?;
+    let bytes = cursor.as_bytes();
+    let dir = std::env::temp_dir().join(format!("epserde_test_truncated_{}", std::process::id()));
+    std::fs::create_dir_all(&dir)?;
+    let path = dir.join("data");
+    for len in 0..bytes.len() {
+        let prefix = &bytes[..len];
+        assert!(T::deserialize_full_checked(&mut &*prefix).is_err());
+        assert!(T::deserialize_eps_checked(prefix).is_err());
+        assert!(T::read_mem_checked(prefix, len).is_err());
+        #[cfg(feature = "mmap")]
+        assert!(T::read_mmap_checked(prefix, len, Flags::empty()).is_err());
+        // Files are slower, so we test just the last few prefixes
+        if len + 20 > bytes.len() {
+            std::fs::write(&path, prefix)?;
+            assert!(T::load_full_checked(&path).is_err());
+            assert!(T::load_mem_checked(&path).is_err());
+            #[cfg(feature = "mmap")]
+            {
+                assert!(T::load_mmap_checked(&path, Flags::empty()).is_err());
+                assert!(unsafe { T::mmap_checked(&path, Flags::empty()) }.is_err());
+            }
+        }
+    }
+    std::fs::remove_dir_all(&dir)?;
+    Ok(())
+}
+
+#[test]
+#[cfg_attr(miri, ignore = "slow, and mmap_checked is not supported")]
+fn test_truncated() -> Result<()> {
+    assert_truncated(&u64::MAX)?;
+    assert_truncated(&vec![7_u8; 100])?;
+    assert_truncated(&vec!["a".to_string(), "bc".to_string()])?;
+    // The data is stored at an offset inside the allocated memory
+    assert_truncated(&vec![Aligned128([1; 128]), Aligned128([2; 128])])
+}
+
 #[test]
 fn test_files() -> Result<()> {
     let dir = std::env::temp_dir().join(format!("epserde_test_checked_{}", std::process::id()));
@@ -814,6 +856,11 @@ fn test_files() -> Result<()> {
     std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
+
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C, align(128))]
+#[epserde(zero_copy)]
+struct Aligned128([u8; 128]);
 
 // Types containing a structure with padding can be used with all methods (see
 // also test_padding.rs)
@@ -1187,6 +1234,58 @@ fn test_validated_self_discriminants() -> Result<()> {
         assert_invalid::<Vec<SelfDiscriminants>>(&corrupt_tail(&cursor, &tail));
     }
     Ok(())
+}
+
+// In a generic enum a discriminant can contain the token Self only if it does not
+// denote the enum (e.g., in the input of a macro)
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C, u8)]
+#[epserde(zero_copy)]
+enum GenericSelfDiscriminants<const N: usize> {
+    A([bool; N]) = 2 * stringify!(Self).len() as u8,
+    B([u8; N]),
+}
+
+#[test]
+fn test_validated_generic_self_discriminants() -> Result<()> {
+    type E = GenericSelfDiscriminants<1>;
+    let v = vec![E::A([true]), E::B([2])];
+    round_trip_full(v.clone())?;
+    let cursor = ser(&v)?;
+    assert_eq!(
+        <Vec<E>>::deserialize_eps_checked(cursor.as_bytes())?,
+        v.as_slice()
+    );
+    assert_eq!(with_tail::<Vec<E>>(&cursor, &[8, 0])?[1], E::A([false]));
+    for tail in [[8, 2], [7, 0], [10, 0]] {
+        assert_invalid::<Vec<E>>(&corrupt_tail(&cursor, &tail));
+    }
+    Ok(())
+}
+
+// The messages of the assertions contain the types of the fields, whose braces
+// must not be interpreted as format specifiers
+#[derive(Epserde, Debug, PartialEq, Clone)]
+#[epserde(no_padding, no_bit_scan, no_utf8_scan)]
+struct BracesInFields {
+    a: [u8; {
+        let n = 2;
+        n + 1
+    }],
+    b: Vec<
+        [u16; {
+            let n = 2;
+            n * 2
+        }],
+    >,
+}
+
+#[test]
+fn test_braces_in_fields() -> Result<()> {
+    round_trip_full(BracesInFields {
+        a: [1, 2, 3],
+        b: vec![[1, 2, 3, 4]],
+    })
 }
 
 #[test]

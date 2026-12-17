@@ -40,8 +40,12 @@ pub(crate) fn tag_name() -> syn::Ident {
 /// The discriminant expressions mentioning `Self`, which in the definition of
 /// the tag would denote the tag itself, are evaluated in the implementation for
 /// the enum of a local trait, where `Self` has its original meaning also when
-/// it is in the input of a macro or in a nested item. An enum with such
-/// expressions has no parameters, so it is denoted by its name.
+/// it is in the input of a macro or in a nested item.
+///
+/// Rust does not permit the discriminants of an enum with parameters to depend
+/// on `Self`, so in this case the token can appear only where it does not denote
+/// the enum (e.g., in `stringify!(Self)`), and the expressions are copied
+/// verbatim.
 pub(crate) fn gen_tag_def(ctx: &EpserdeContext, e: &DataEnum) -> proc_macro2::TokenStream {
     let tag = tag_name();
     // Zero-copy types are checked to be repr(C) before we get here, so the
@@ -49,8 +53,10 @@ pub(crate) fn gen_tag_def(ctx: &EpserdeContext, e: &DataEnum) -> proc_macro2::To
     let hints = repr_hints(&ctx.derive_input.attrs).unwrap_or_default();
     let name = &ctx.derive_input.ident;
     let discr_name = |i: usize| format_ident!("__EPSERDE__DISCR__{i}");
+    let depends_on_self =
+        |expr: &syn::Expr| ctx.type_const_params.is_empty() && mentions_self(quote!(#expr));
     let mirror = gen_tag_mirror(&hints, e, &tag, |i, expr| {
-        if mentions_self(quote!(#expr)) {
+        if depends_on_self(expr) {
             let discr = discr_name(i);
             quote!(<#name as __Epserde__Discr>::#discr)
         } else {
@@ -64,7 +70,7 @@ pub(crate) fn gen_tag_def(ctx: &EpserdeContext, e: &DataEnum) -> proc_macro2::To
         .iter()
         .enumerate()
         .filter_map(|(i, v)| v.discriminant.as_ref().map(|(_, expr)| (i, expr)))
-        .filter(|(_, expr)| mentions_self(quote!(#expr)))
+        .filter(|(_, expr)| depends_on_self(expr))
         .map(|(i, expr)| (discr_name(i), expr))
         .unzip();
     let discr_def = (!discrs.is_empty()).then(|| {

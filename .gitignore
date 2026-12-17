@@ -7,4 +7,6 @@ lcov.info
 test.bin
 docs
 CLAUDE.md
+AGENTS.md
 .cargo
+epserde/tests/fuzz/corpus/

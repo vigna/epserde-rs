@@ -33,6 +33,12 @@ jobs:
           for feature in "" std mmap derive checked mem_dbg schema; do
             cargo build -p epserde --no-default-features --features "$feature"
           done
+      - name: Documentation tests (checked methods without the procedural macros)
+        run: cargo test -p epserde --doc --no-default-features --features std,checked
+      - name: Target without std and atomic pointers
+        run: |
+          rustup target add thumbv6m-none-eabi
+          cargo build -p epserde --no-default-features --features checked,derive --target thumbv6m-none-eabi
 
   build:
     runs-on: ubuntu-latest

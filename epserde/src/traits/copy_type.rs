@@ -71,8 +71,10 @@ impl CopySelector for Deep {
 ///
 /// You can make zero-copy your own types, but you must ensure that they do not
 /// contain references and that they have a fixed memory layout; for structures,
-/// this requires `repr(C)`. ε-serde will track these conditions at compile time
-/// and check them at runtime: in case of failure, serialization will panic.
+/// this requires `repr(C)`. The derive macros check these conditions at compile
+/// time; for manual implementations, they are tracked by the constant
+/// [`SerInner::IS_ZERO_COPY`], and serialization will panic if it is false for a
+/// zero-copy type.
 ///
 /// Since we cannot use negative trait bounds, every type that is used as a
 /// parameter of an array, vector or boxed slice must implement either
@@ -97,6 +99,7 @@ impl CopySelector for Deep {
 /// [`ANY_BITS`]: CopyType::ANY_BITS
 /// [`NO_PADDING`]: CopyType::NO_PADDING
 /// [`clear_padding`]: CopyType::clear_padding
+/// [`SerInner::IS_ZERO_COPY`]: crate::ser::SerInner::IS_ZERO_COPY
 /// [derive macro]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [working around the bug that prevents the compiler from understanding that implementations for the two flavors of `CopySelector` are mutually exclusive]: https://github.com/rust-lang/rfcs/pull/1672#issuecomment-1405377983
 /// [copy type]: Copy

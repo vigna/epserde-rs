@@ -31,8 +31,10 @@ use core::ops::{
     Bound, ControlFlow, Range, RangeFrom, RangeFull, RangeInclusive, RangeTo, RangeToInclusive,
 };
 
+#[cfg(all(not(feature = "std"), target_has_atomic = "ptr"))]
+use alloc::sync::Arc;
 #[cfg(not(feature = "std"))]
-use alloc::{boxed::Box, rc::Rc, string::String, sync::Arc, vec::Vec};
+use alloc::{boxed::Box, rc::Rc, string::String, vec::Vec};
 #[cfg(feature = "std")]
 use std::{rc::Rc, sync::Arc};
 
@@ -191,8 +193,11 @@ impl_checkable_generic!(
     &mut T => T;
     Box<T> => T;
     Rc<T> => T;
-    Arc<T> => T;
 );
+
+// Arc does not exist on targets without atomic pointers (e.g., thumbv6m)
+#[cfg(target_has_atomic = "ptr")]
+impl_checkable_generic!(Arc<T> => T);
 
 // Standard library types; tags are validated
 
