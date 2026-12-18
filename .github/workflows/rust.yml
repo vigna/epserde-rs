@@ -26,19 +26,19 @@ jobs:
         run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --all-features
       - name: Documentation (no default features)
         run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --no-default-features --features std
-      - name: Documentation (no_std, checked)
-        run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --no-default-features --features checked,derive
+      - name: Documentation (no_std)
+        run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --no-default-features --features derive
       - name: Features in isolation
         run: |
-          for feature in "" std mmap derive checked mem_dbg schema; do
+          for feature in "" std mmap derive mem_dbg schema; do
             cargo build -p epserde --no-default-features --features "$feature"
           done
-      - name: Documentation tests (checked methods without the procedural macros)
-        run: cargo test -p epserde --doc --no-default-features --features std,checked
+      - name: Documentation tests (without the procedural macros)
+        run: cargo test -p epserde --doc --no-default-features --features std
       - name: Target without std and atomic pointers
         run: |
           rustup target add thumbv6m-none-eabi
-          cargo build -p epserde --no-default-features --features checked,derive --target thumbv6m-none-eabi
+          cargo build -p epserde --no-default-features --features derive --target thumbv6m-none-eabi
 
   build:
     runs-on: ubuntu-latest
@@ -54,16 +54,6 @@ jobs:
           - ""
           - "--no-default-features --features 'derive'"
           - "--all-features"
-        # Interactions between features not covered by the combinations above:
-        # the checked methods without std, and the unchecked ones without the
-        # checked ones
-        include:
-          - rust: 1.85.0
-            features: "--no-default-features --features 'checked,derive'"
-          - rust: stable
-            features: "--no-default-features --features 'checked,derive'"
-          - rust: stable
-            features: "--no-default-features --features 'std,mmap,derive'"
 
     steps:
       - name: Install rust (${{ matrix.rust }})
@@ -103,9 +93,9 @@ jobs:
         with:
           components: miri
       - name: Run Miri tests (Tree Borrows)
-        run: MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test --no-default-features --features std,derive,checked
+        run: MIRIFLAGS="-Zmiri-disable-isolation -Zmiri-tree-borrows" cargo +nightly miri test --no-default-features --features std,derive
       - name: Run Miri tests (Stacked Borrows)
-        run: MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test --no-default-features --features std,derive,checked
+        run: MIRIFLAGS="-Zmiri-disable-isolation" cargo +nightly miri test --no-default-features --features std,derive
 
   fuzz:
     runs-on: ubuntu-latest

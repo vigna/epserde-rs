@@ -31,7 +31,6 @@ pub use write::*;
 #[cfg(feature = "std")]
 use std::{io::BufWriter, path::Path};
 
-#[cfg(feature = "checked")]
 use crate::checked::Checkable;
 
 /// The result type for serialization, using the serialization [`Error`].
@@ -113,9 +112,8 @@ pub enum Error {
 ///
 /// The methods above are _checked_, that is, they are safe, as the
 /// implementation of the trait [`Checkable`] guarantees that the serialization
-/// code is sound. They are available with the feature `checked`, which is
-/// enabled by default, for types implementing [`Checkable`]: all standard
-/// types, and all types deriving [`Epserde`] whose fields have types
+/// code is sound. They are available for types implementing [`Checkable`]: all
+/// standard types, and all types deriving [`Epserde`] whose fields have types
 /// implementing [`Checkable`].
 ///
 /// The checked methods also evaluate at compile time the [assertions] made by
@@ -130,8 +128,7 @@ pub enum Error {
 /// types, but it is unsafe (see [below](#safety)). As there is nothing to
 /// validate during serialization, a checked method and its unchecked version
 /// write the same bytes, at the same speed: the unchecked methods are useful
-/// for types not implementing [`Checkable`], or when the feature `checked` is
-/// not enabled.
+/// for types not implementing [`Checkable`].
 ///
 /// The methods without a suffix (e.g., `serialize`) are deprecated aliases of
 /// the unchecked methods.
@@ -160,7 +157,7 @@ pub enum Error {
 /// as zeros:
 ///
 /// ```
-/// # #[cfg(all(feature = "checked", feature = "derive"))]
+/// # #[cfg(feature = "derive")]
 /// # fn main() -> Result<(), Box<dyn std::error::Error>> {
 /// use epserde::prelude::*;
 ///
@@ -182,7 +179,7 @@ pub enum Error {
 /// );
 /// # Ok(())
 /// # }
-/// # #[cfg(not(all(feature = "checked", feature = "derive")))]
+/// # #[cfg(not(feature = "derive"))]
 /// # fn main() {}
 /// ```
 ///
@@ -241,7 +238,6 @@ pub trait Serialize {
     /// [assertions]: crate::checked#assertions
     /// [`checked`]: crate::checked
     /// [unchecked version]: Self::serialize_unchecked
-    #[cfg(feature = "checked")]
     fn serialize_checked(&self, backend: &mut impl WriteNoStd) -> Result<usize>
     where
         Self: Checkable,
@@ -258,7 +254,6 @@ pub trait Serialize {
     /// interoperability.
     ///
     /// [schema]: Schema
-    #[cfg(feature = "checked")]
     fn serialize_with_schema_checked(&self, backend: &mut impl WriteNoStd) -> Result<Schema>
     where
         Self: Checkable,
@@ -269,7 +264,7 @@ pub trait Serialize {
     }
 
     /// Convenience method to serialize to a file.
-    #[cfg(all(feature = "checked", feature = "std"))]
+    #[cfg(feature = "std")]
     fn store_checked(&self, path: impl AsRef<Path>) -> Result<()>
     where
         Self: Checkable,

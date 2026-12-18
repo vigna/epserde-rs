@@ -44,7 +44,6 @@
 //! # use epserde::prelude::*;
 //! # use std::rc::Rc;
 //! # use std::sync::Arc;
-//! # #[cfg(feature = "checked")]
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! let v = vec![1, 2, 3, 4, 5];
 //! let mut cursor = <AlignedCursor<Aligned16>>::new();
@@ -58,8 +57,6 @@
 //! let _no_rc_but_arc = <Arc<Vec<i32>>>::deserialize_full_checked(&mut cursor)?;
 //! # Ok(())
 //! # }
-//! # #[cfg(not(feature = "checked"))]
-//! # fn main() {}
 //! ```
 //!
 //! The same is true of fields, provided that their type is a type parameter:
@@ -67,7 +64,7 @@
 //! # use epserde::prelude::*;
 //! # use std::rc::Rc;
 //! # use std::sync::Arc;
-//! # #[cfg(all(feature = "checked", feature = "derive"))]
+//! # #[cfg(feature = "derive")]
 //! # fn main() -> Result<(), Box<dyn std::error::Error>> {
 //! #[derive(Epserde)]
 //! struct Data<A>(A);
@@ -83,7 +80,7 @@
 //! let _no_rc_but_arc = <Data<Arc<Vec<i32>>>>::deserialize_full_checked(&mut cursor)?;
 //! # Ok(())
 //! # }
-//! # #[cfg(not(all(feature = "checked", feature = "derive")))]
+//! # #[cfg(not(feature = "derive"))]
 //! # fn main() {}
 //! ```
 //!

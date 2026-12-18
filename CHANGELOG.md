@@ -1,5 +1,13 @@
 # Change Log
 
+## [1.0.0]
+
+### Changed
+
+- The feature `checked` does not exist: the module `checked`, the safe
+  methods, and the attributes and macros asserting properties of types are
+  always available. Remove `checked` from the features you enable.
+
 ## [0.13.4] - 2026-12-17
 
 ### Improved

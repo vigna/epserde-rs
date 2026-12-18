@@ -6,7 +6,7 @@
 
 //! Checked methods available without the feature std.
 
-#![cfg(all(feature = "checked", feature = "derive"))]
+#![cfg(feature = "derive")]
 
 use anyhow::Result;
 use epserde::deser::Error;

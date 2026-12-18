@@ -1308,11 +1308,6 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
   ε-serde structures containing data; `std` and `mem_dbg` enable each other, as
   the `mem_dbg` derive macros require the standard library.
 
-- `checked` (default): the safe [checked
-  methods](#example-checked-and-unchecked-methods) for types implementing [`Checkable`],
-  and the attributes and macros [asserting properties of
-  types](#example-asserting-properties-of-types).
-
 - `schema`: used only by the examples to print the [schema] of the serialized
   data.
 

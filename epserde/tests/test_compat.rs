@@ -13,7 +13,6 @@
 //! crate named test_compat, as this one.
 
 #![cfg(all(
-    feature = "checked",
     feature = "derive",
     feature = "std",
     target_pointer_width = "64",

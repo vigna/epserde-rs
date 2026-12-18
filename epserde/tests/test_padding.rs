@@ -107,7 +107,6 @@ struct Zst;
 macro_rules! assert_no_padding_is {
     ($value:literal: $($ty:ty),* $(,)?) => {$(
         const _: () = assert!(<$ty as CopyType>::NO_PADDING == $value);
-        #[cfg(feature = "checked")]
         const _: () = assert!(<$ty as Checkable>::NO_PADDING == $value);
     )*};
 }
@@ -344,7 +343,6 @@ fn test_deep() -> Result<()> {
     // An ε-copy deserialized value is serialized as the original one
     assert_eq!(ser(&eps)?, bytes);
 
-    #[cfg(feature = "checked")]
     {
         let mut cursor = <AlignedCursor>::new();
         value.serialize_checked(&mut cursor)?;

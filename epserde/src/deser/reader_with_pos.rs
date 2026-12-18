@@ -47,7 +47,6 @@ impl<'a, F: ReadNoStd> ReaderWithPos<'a, F> {
     /// mode, creates a backend (e.g., for part of its input) must create it in
     /// checked mode: see [`ReadWithPos::is_checked`].
     #[inline(always)]
-    #[cfg(feature = "checked")]
     pub const fn new_checked(backend: &'a mut F) -> Self {
         Self::new_checked_with_hint(backend, None)
     }
@@ -56,7 +55,6 @@ impl<'a, F: ReadNoStd> ReaderWithPos<'a, F> {
     /// [`ReadNoStd`] containing about `len` bytes, if available (see
     /// [`ReadWithPos::__remaining_hint`]).
     #[inline(always)]
-    #[cfg(feature = "checked")]
     pub(crate) const fn new_checked_with_hint(backend: &'a mut F, len: Option<usize>) -> Self {
         Self {
             backend,

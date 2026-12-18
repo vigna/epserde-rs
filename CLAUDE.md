@@ -48,7 +48,7 @@ The fuzz crate `epserde/fuzz` is standalone (its own `[workspace]`, not publishe
 
 Checked deserialization allocates memory proportional to the input: every vector (zero-copy or deep-copy) preallocates at most the maximum between 64 KiB and the hidden `ReadWithPos::__remaining_hint()` (the rest of a slice, or the file length in `load_full_checked`), and grows as elements are read beyond it. The hint is never a reason to reject input (FIFOs and procfs files report length 0). Hand-written code creating a backend while deserializing in checked mode must use the public `SliceWithPos::new_checked`/`ReaderWithPos::new_checked`.
 
-CI tests against Rust 1.85.0, stable, beta, and nightly, with three feature combinations: default, `--no-default-features --features 'derive'`, and `--all-features`.
+CI tests against Rust 1.85.0, stable, beta, and nightly, with three feature combinations: default, `--no-default-features --features 'derive'`, and `--all-features`. With Rust 1.85.0 `tests/test_checked.rs` yields three warnings about type aliases used only in constant items, which newer compilers do not report.
 
 **Compile-fail (`trybuild`) tests run on only one CI job — the `build` matrix entry with `rust: stable` and default features** (every other entry, plus `build-i686`, passes `--skip fail`). The committed `tests/fail/*.stderr` snapshots are tied to the compiler's diagnostic rendering, which changes between toolchains (e.g. 1.85.0 abbreviates long type arguments with `...` in some labels where newer rustc prints them in full). They must therefore match the **current stable** compiler — the one a developer runs `cargo test` with — so regenerate them with the default toolchain, never an old pinned one. The MSRV/`i686` job deliberately skips these tests for this reason. The rendering of these particular diagnostics is architecture-independent.
 
@@ -118,7 +118,7 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
 
 ## Features
 
-- `default = ["std", "mmap", "derive", "checked"]`; README examples use the safe `*_checked` methods (only `mmap_checked` is unsafe), so keep new README examples checked and keep `unsafe` for the dedicated unchecked example
+- `default = ["std", "mmap", "derive"]`; README examples use the safe `*_checked` methods (only `mmap_checked` is unsafe), so keep new README examples checked and keep `unsafe` for the dedicated unchecked example
 - `derive`: Procedural macros
 - `std`: Standard library support (crate supports `no_std` with `alloc`); also
   enables the `std` features of `anyhow` and `thiserror`, and `mem_dbg`
@@ -127,7 +127,9 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   each other, as the `mem_dbg` derive macros emit code that needs the standard
   library
 - `schema`: Schema output for debugging (used only by the examples)
-- `checked`: safe (de)serialization via the `*_checked` methods of
+- There is no feature for checked mode (the feature `checked` of 0.13 was
+  removed in 1.0.0, and what it enabled is always available): safe
+  (de)serialization goes through the `*_checked` methods of
   `Serialize`/`Deserialize` (bounded `where Self: Checkable`) for types
   implementing the unsafe trait `Checkable` (`epserde::checked`), which
   certifies that deserialization in checked mode (`ReadWithPos::is_checked`)
@@ -136,7 +138,7 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   `for<'__epserde__checked> F: Checkable`, so an impl whose field bound does not
   hold, e.g. for a hand-written field type without `Checkable`, silently does
   not apply; the output goes through `epserde::__checkable_impls!`, which
-  expands to nothing without the feature). Zero-copy values are validated in
+  expands to its input). Zero-copy values are validated in
   checked mode by the zero-copy helpers (`deser_full_zero`,
   `deser_full_vec_zero`, `deser_eps_zero`, `deser_eps_slice_zero`,
   and the array helpers) through the defaulted items
@@ -162,7 +164,7 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   conjunctions of the fields' constants, so they can be chained directly. The
   attributes `#[epserde(checkable)]`, `#[epserde(no_padding)]`,
   `#[epserde(no_bit_scan)]`, and `#[epserde(no_utf8_scan)]` (through
-  `epserde::__checkable_assert!`, an error without the feature) emit, for each
+  `epserde::__checkable_assert!`, which expands to its input) emit, for each
   field type not mentioning type/const parameters, a free constant (or, if the
   field type mentions `Self` in a type without parameters, a statement in the
   implementation of a local trait, evaluated by a free constant) spanned at the
@@ -185,10 +187,7 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
   `; no_padding = e, no_bit_scan = e, no_utf8_scan = e`, in any order, are ANDed
   in, for zero-copy types with padding and for code validating in linear time
   itself; the chaining functions are hidden, so the macro is the
-  only documented way). Without the feature, all
-  five macros exist as hidden fallbacks expanding to `compile_error!`, like
-  the attributes (tested by the doctests of `CompileChecksWithoutChecked` in
-  `lib.rs`). A fourth constant, `ASSERTIONS: ()`,
+  only documented way). A fourth constant, `ASSERTIONS: ()`,
   is evaluated by every checked method (serialization and deserialization):
   std generic impls and derived impls chain it through
   `checked::__chain_assertions::<F>()` (rustc evaluates eagerly, even in `cargo

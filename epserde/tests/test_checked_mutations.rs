@@ -9,7 +9,7 @@
 //! fuzz). This test must have the same name of the fuzz target: see
 //! Cargo.toml.
 
-#![cfg(all(feature = "checked", feature = "derive", feature = "std"))]
+#![cfg(all(feature = "derive", feature = "std"))]
 
 use anyhow::Result;
 

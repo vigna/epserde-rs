@@ -25,8 +25,8 @@ mod utils;
 ///
 /// It generates implementations for the traits [`CopyType`], [`TypeHash`],
 /// [`AlignHash`], [`SerInner`], and [`DeserInner`] (and [`PadTo`] for zero-copy
-/// types), and, with the feature `checked` of ε-serde, [`Checkable`]. The
-/// methods of [`Serialize`] and [`Deserialize`] are then available for the type.
+/// types), and [`Checkable`]. The methods of [`Serialize`] and [`Deserialize`]
+/// are then available for the type.
 ///
 /// Presently we do not support unions, where clauses on the original type,
 /// and lifetime generics.
@@ -72,9 +72,8 @@ mod utils;
 ///
 /// # Checked serialization and deserialization
 ///
-/// With the feature `checked` of ε-serde (enabled by default), the macro
-/// implements the unsafe trait [`Checkable`], which makes the safe [checked
-/// methods] of [`Serialize`] and [`Deserialize`] available. The implementation
+/// The macro implements the unsafe trait [`Checkable`], which makes the safe
+/// [checked methods] of [`Serialize`] and [`Deserialize`] available. The implementation
 /// applies when the types of the fields implement [`Checkable`], so no
 /// annotation is necessary. For zero-copy types, the macro implements the
 /// validation of bit patterns used by checked deserialization (the items

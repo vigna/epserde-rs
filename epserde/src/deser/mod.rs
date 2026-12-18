@@ -43,7 +43,6 @@ use alloc::{
 #[cfg(feature = "std")]
 use std::{io::BufReader, path::Path};
 
-#[cfg(feature = "checked")]
 use crate::checked::Checkable;
 
 /// The result type for deserialization, using the deserialization [`Error`].
@@ -523,10 +522,9 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 ///
 /// The methods above are _checked_: they validate the deserialized values, so
 /// they are safe whatever the input (except for [`mmap_checked`], as the file
-/// might be modified while it is mapped). They are available with the feature
-/// `checked`, which is enabled by default, for types implementing
-/// [`Checkable`]: all standard types, and all types deriving [`Epserde`] whose
-/// fields have types implementing [`Checkable`].
+/// might be modified while it is mapped). They are available for types
+/// implementing [`Checkable`]: all standard types, and all types deriving
+/// [`Epserde`] whose fields have types implementing [`Checkable`].
 ///
 /// Validation takes [linear time] on strings, and on sequences of zero-copy
 /// values whose type has invalid bit patterns (e.g., `bool`). Moreover, [memory
@@ -688,7 +686,6 @@ pub trait Deserialize: DeserInner {
     /// [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
     /// [`checked`]: crate::checked
     /// [unchecked version]: Self::deserialize_full_unchecked
-    #[cfg(feature = "checked")]
     fn deserialize_full_checked(backend: &mut impl ReadNoStd) -> Result<Self>
     where
         Self: Checkable,
@@ -768,7 +765,6 @@ pub trait Deserialize: DeserInner {
     /// [linear time]: crate::checked#linear-time-validation
     /// [`checked`]: crate::checked
     /// [unchecked version]: Self::deserialize_eps_unchecked
-    #[cfg(feature = "checked")]
     fn deserialize_eps_checked(backend: &'_ [u8]) -> Result<Self::DeserType<'_>>
     where
         Self: Checkable,
@@ -785,7 +781,7 @@ pub trait Deserialize: DeserInner {
     /// The content of the file is validated as in [`deserialize_full_checked`].
     ///
     /// [`deserialize_full_checked`]: Self::deserialize_full_checked
-    #[cfg(all(feature = "checked", feature = "std"))]
+    #[cfg(feature = "std")]
     fn load_full_checked(path: impl AsRef<Path>) -> anyhow::Result<Self>
     where
         Self: Checkable,
@@ -833,7 +829,6 @@ pub trait Deserialize: DeserInner {
     /// [sufficient alignment]: Deserialize#alignment
     /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
     /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
-    #[cfg(feature = "checked")]
     fn read_mem_checked(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>>
     where
         Self: Checkable,
@@ -862,7 +857,7 @@ pub trait Deserialize: DeserInner {
     /// [sufficient alignment]: Deserialize#alignment
     /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
     /// [`read_mem_checked`]: Self::read_mem_checked
-    #[cfg(all(feature = "checked", feature = "std"))]
+    #[cfg(feature = "std")]
     fn load_mem_checked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>>
     where
         Self: Checkable,
@@ -903,7 +898,7 @@ pub trait Deserialize: DeserInner {
     /// [sufficient alignment]: Deserialize#alignment
     /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
     /// [`load_mmap_checked`]: Self::load_mmap_checked
-    #[cfg(all(feature = "checked", feature = "mmap"))]
+    #[cfg(feature = "mmap")]
     fn read_mmap_checked(
         read: impl ReadNoStd,
         size: usize,
@@ -941,7 +936,7 @@ pub trait Deserialize: DeserInner {
     /// [sufficient alignment]: Deserialize#alignment
     /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
     /// [`read_mmap_checked`]: Self::read_mmap_checked
-    #[cfg(all(feature = "checked", feature = "mmap", feature = "std"))]
+    #[cfg(all(feature = "mmap", feature = "std"))]
     fn load_mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>>
     where
         Self: Checkable,
@@ -974,7 +969,7 @@ pub trait Deserialize: DeserInner {
     /// [`load_mmap_checked`]: Self::load_mmap_checked
     /// [`load_mem_checked`]: Self::load_mem_checked
     /// [mmap's `with_file`'s documentation]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapOptions.html#method.with_file
-    #[cfg(all(feature = "checked", feature = "mmap", feature = "std"))]
+    #[cfg(all(feature = "mmap", feature = "std"))]
     unsafe fn mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>>
     where
         Self: Checkable,

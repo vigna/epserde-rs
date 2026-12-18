@@ -94,8 +94,7 @@ pub trait ReadWithPos: ReadNoStd + Sized {
     /// validates data in checked mode. Likewise, hand-written deserialization
     /// code that, while deserializing in checked mode, creates a backend
     /// (e.g., for part of its input) must create it in checked mode, with
-    /// [`SliceWithPos::new_checked`] or [`ReaderWithPos::new_checked`] (with
-    /// the feature `checked`).
+    /// [`SliceWithPos::new_checked`] or [`ReaderWithPos::new_checked`].
     ///
     /// [`SliceWithPos::new_checked`]: https://docs.rs/epserde/latest/epserde/deser/slice_with_pos/struct.SliceWithPos.html#method.new_checked
     /// [`ReaderWithPos::new_checked`]: https://docs.rs/epserde/latest/epserde/deser/reader_with_pos/struct.ReaderWithPos.html#method.new_checked

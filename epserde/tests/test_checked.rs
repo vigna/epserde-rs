@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-#![cfg(all(feature = "checked", feature = "derive", feature = "std"))]
+#![cfg(all(feature = "derive", feature = "std"))]
 
 use anyhow::Result;
 use core::fmt::Debug;

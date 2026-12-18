@@ -118,7 +118,6 @@ fn test_ser_iter_len_under_reported() -> anyhow::Result<()> {
 }
 
 // The checked serialization methods report a length mismatch, too
-#[cfg(feature = "checked")]
 #[test]
 fn test_ser_iter_len_mismatch_checked() -> anyhow::Result<()> {
     let data = [true, false, true];
