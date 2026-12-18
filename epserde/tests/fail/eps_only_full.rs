@@ -53,5 +53,5 @@ impl DeserEpsInner for EpsOnly<'_> {
 // A type supporting ε-copy deserialization only has no full-copy methods
 
 fn main() {
-    let _ = EpsOnly::deserialize_full_checked(&mut &[][..]);
+    let _ = EpsOnly::deserialize_full(&mut &[][..]);
 }

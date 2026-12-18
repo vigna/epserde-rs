@@ -2,10 +2,10 @@ error[E0599]: `Pair<FullOnly>` does not support ε-copy deserialization
   --> tests/fail/derived_full_only_eps.rs:54:31
    |
 45 | struct Pair<T> {
-   | -------------- associated function or constant `deserialize_eps_checked` not found for this struct because it doesn't satisfy `Pair<FullOnly>: DeserEpsInner` or `Pair<FullOnly>: epserde::deser::DeserializeEps`
+   | -------------- associated function or constant `deserialize_eps` not found for this struct because it doesn't satisfy `Pair<FullOnly>: DeserEpsInner` or `Pair<FullOnly>: epserde::deser::DeserializeEps`
 ...
-54 |     let _ = <Pair<FullOnly>>::deserialize_eps_checked(&[]);
-   |                               ^^^^^^^^^^^^^^^^^^^^^^^ associated function or constant cannot be called on `Pair<FullOnly>` due to unsatisfied trait bounds
+54 |     let _ = <Pair<FullOnly>>::deserialize_eps(&[]);
+   |                               ^^^^^^^^^^^^^^^ associated function or constant cannot be called on `Pair<FullOnly>` due to unsatisfied trait bounds
    |
    = note: the following trait bounds were not satisfied:
            `Pair<FullOnly>: DeserEpsInner`
@@ -20,5 +20,5 @@ note: the trait `DeserEpsInner` must be implemented
    | pub trait DeserEpsInner: HasDeserType {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: items from traits can only be used if the trait is implemented and in scope
-   = note: the following trait defines an item `deserialize_eps_checked`, perhaps you need to implement it:
+   = note: the following trait defines an item `deserialize_eps`, perhaps you need to implement it:
            candidate #1: `epserde::deser::DeserializeEps`

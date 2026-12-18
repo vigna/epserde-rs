@@ -109,10 +109,38 @@
   `SerInner::NO_PADDING` of a zero-copy type must be equal, which is checked
   at compile time where its values are serialized.
 
-- The deprecated deserialization methods without suffix (`deserialize_full`,
-  `deserialize_eps`, `load_full`, `read_mem`, `load_mem`, `read_mmap`,
-  `load_mmap`, `mmap`) do not exist: use the `_checked` or `_unchecked`
-  methods.
+- The safe methods have no suffix, and serialization has safe methods only:
+
+  | 0.13 | 1.0.0 |
+  |---|---|
+  | `serialize_checked`, `serialize_with_schema_checked`, `store_checked` | `serialize`, `serialize_with_schema`, `store` |
+  | `serialize_unchecked`, `serialize_with_schema_unchecked`, `store_unchecked` | `serialize`, `serialize_with_schema`, `store` (remove the `unsafe` block) |
+  | `deserialize_full_checked`, `load_full_checked` | `deserialize_full`, `load_full` |
+  | `deserialize_eps_checked`, `read_mem_checked`, `load_mem_checked`, `read_mmap_checked`, `load_mmap_checked` | `deserialize_eps`, `read_mem`, `load_mem`, `read_mmap`, `load_mmap` |
+  | `mmap_checked` | `mmap` (unsafe: the file must not be modified while it is mapped) |
+  | the eight deserialization methods ending with `_unchecked` | unchanged |
+
+  The names ending with `_checked` do not exist. For such a name the compiler
+  suggests the method with the most similar name, which is the unsafe one
+  (e.g., `deserialize_eps_unchecked` for `deserialize_eps_checked`): remove
+  the suffix instead.
+
+  In 0.13 the names without suffix were deprecated aliases of the unsafe
+  unchecked methods. Code invoking them compiles, with a warning for the
+  unnecessary `unsafe` block, but it deserializes in checked mode, which takes
+  linear time on strings and on sequences of zero-copy values whose type has
+  invalid bit patterns (e.g., `Vec<bool>`). If the data comes from a correct
+  serialization, the methods ending with `_unchecked` avoid that cost.
+
+- All methods of `Serialize` are provided, and its only implementation is the
+  blanket one: the required method `ser_on_field_write` does not exist. The
+  methods evaluate the assertions made by the attributes of the types involved
+  (in 0.13, the checked methods only), so serializing an instantiation of a
+  generic type that violates an attribute is a compile-time error.
+
+- `PhantomDeserData`, deprecated since 0.13.0, does not exist: use
+  `PhantomData`. The type hash of a type changes with the replacement, so data
+  serialized with `PhantomDeserData` must be serialized again.
 
 - `deser::Error::FullCopyUnsupported` does not exist: a type that does not
   support full-copy deserialization does not implement `DeserFullInner`, and

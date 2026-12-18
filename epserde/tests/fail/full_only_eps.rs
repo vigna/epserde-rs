@@ -44,5 +44,5 @@ impl DeserFullInner for FullOnly {
 // A type supporting full-copy deserialization only has no ε-copy methods
 
 fn main() {
-    let _ = FullOnly::deserialize_eps_checked(&[]);
+    let _ = FullOnly::deserialize_eps(&[]);
 }

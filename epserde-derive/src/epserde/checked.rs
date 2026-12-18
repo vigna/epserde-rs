@@ -119,7 +119,7 @@ fn assertions(ctx: &EpserdeContext) -> Vec<Assertion> {
 ///
 /// The constants chain those of the types of the fields. Moreover, for a type
 /// with parameters the constant `ASSERTIONS` checks the attributes on the
-/// instantiations used with a checked method; types without parameters are
+/// instantiations used with a safe method; types without parameters are
 /// completely checked by the assertions on the types of the fields (see
 /// [`gen_attribute_assertions`]), and repeating the assertions would duplicate
 /// the errors.
@@ -166,7 +166,7 @@ pub(crate) fn gen_assertion_constants(ctx: &EpserdeContext) -> proc_macro2::Toke
 /// If one of the attributes is present, the output contains free constants
 /// that check it, also with `cargo check`, on the types of the fields not
 /// involving type or const parameters. What depends on the parameters is
-/// checked on the instantiations used with a checked method, by the constant
+/// checked on the instantiations used with a safe method, by the constant
 /// `SerInner::ASSERTIONS` (see [`gen_assertion_constants`]).
 pub(crate) fn gen_attribute_assertions(ctx: &EpserdeContext) -> proc_macro2::TokenStream {
     let input = ctx.derive_input;

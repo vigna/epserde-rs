@@ -110,11 +110,8 @@ const DATA: &[u8] = include_bytes!("compat/data.eps");
 fn test_read_padded() -> Result<()> {
     let cursor = <AlignedCursor>::from_slice(PADDED);
     let bytes = cursor.as_bytes();
-    assert_eq!(
-        <Vec<Padded>>::deserialize_full_checked(&mut &bytes[..])?,
-        padded()
-    );
-    assert_eq!(<Vec<Padded>>::deserialize_eps_checked(bytes)?, padded());
+    assert_eq!(<Vec<Padded>>::deserialize_full(&mut &bytes[..])?, padded());
+    assert_eq!(<Vec<Padded>>::deserialize_eps(bytes)?, padded());
     Ok(())
 }
 
@@ -123,7 +120,7 @@ fn test_read_padded() -> Result<()> {
 #[test]
 fn test_write_padded() -> Result<()> {
     let mut cursor = <AlignedCursor>::new();
-    padded().serialize_checked(&mut cursor)?;
+    padded().serialize(&mut cursor)?;
     let mut expected = PADDED.to_vec();
     let start = expected.len() - size_of::<[Padded; 2]>();
     for element in expected[start..].chunks_mut(size_of::<Padded>()) {
@@ -138,11 +135,11 @@ fn test_read_data() -> Result<()> {
     type D = Data<Vec<Point>>;
     let cursor = <AlignedCursor>::from_slice(DATA);
     let bytes = cursor.as_bytes();
-    assert_eq!(D::deserialize_full_checked(&mut &bytes[..])?, data());
-    // SAFETY: the data has been written by the unchecked methods
+    assert_eq!(D::deserialize_full(&mut &bytes[..])?, data());
+    // SAFETY: the data comes from a correct serialization
     let full = unsafe { D::deserialize_full_unchecked(&mut &bytes[..])? };
     assert_eq!(full, data());
-    let eps = D::deserialize_eps_checked(bytes)?;
+    let eps = D::deserialize_eps(bytes)?;
     assert_eq!(eps.points, data().points);
     assert_eq!(eps.tagged, data().tagged);
     assert_eq!(eps.name, data().name);
@@ -153,7 +150,7 @@ fn test_read_data() -> Result<()> {
 #[test]
 fn test_write_data() -> Result<()> {
     let mut cursor = <AlignedCursor>::new();
-    data().serialize_checked(&mut cursor)?;
+    data().serialize(&mut cursor)?;
     assert_eq!(cursor.as_bytes(), DATA);
     Ok(())
 }

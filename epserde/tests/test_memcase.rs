@@ -45,7 +45,7 @@ fn test_mem_case() -> anyhow::Result<()> {
     // Serialize to a unique file in the system temporary directory
     let path = std::env::temp_dir().join(format!("epserde-test-memcase-{}", std::process::id()));
     let result = (|| -> anyhow::Result<()> {
-        unsafe { person.store_unchecked(&path)? };
+        person.store(&path)?;
 
         let res = unsafe { Person::load_mem_unchecked(&path)? };
         let res = res.uncase();
@@ -125,7 +125,7 @@ fn test_read_mem() -> anyhow::Result<()> {
     };
 
     let mut buffer = Vec::new();
-    unsafe { data.serialize_unchecked(&mut buffer)? };
+    data.serialize(&mut buffer)?;
     let cursor = <AlignedCursor>::from_slice(&buffer);
     let mem_case = unsafe { TestData::read_mem_unchecked(cursor, buffer.len())? };
     let deserialized = mem_case.uncase();
@@ -146,7 +146,7 @@ fn test_read_mmap() -> anyhow::Result<()> {
     };
 
     let mut buffer = Vec::new();
-    unsafe { data.serialize_unchecked(&mut buffer)? };
+    data.serialize(&mut buffer)?;
     let cursor = <AlignedCursor>::from_slice(&buffer);
     let mmap_case = unsafe { TestData::read_mmap_unchecked(cursor, buffer.len(), Flags::empty())? };
     let deserialized = mmap_case.uncase();
@@ -161,7 +161,7 @@ fn test_read_mmap() -> anyhow::Result<()> {
 #[test]
 fn test_truncated() -> anyhow::Result<()> {
     let mut buffer = Vec::new();
-    unsafe { u64::MAX.serialize_unchecked(&mut buffer)? };
+    u64::MAX.serialize(&mut buffer)?;
     for len in buffer.len() - 8..buffer.len() {
         let prefix = &buffer[..len];
         assert!(unsafe { u64::read_mem_unchecked(prefix, len) }.is_err());
@@ -176,7 +176,7 @@ fn test_into_iter() -> anyhow::Result<()> {
     let data = vec![10, 20, 30, 40, 50];
 
     let mut buffer = Vec::new();
-    unsafe { data.serialize_unchecked(&mut buffer)? };
+    data.serialize(&mut buffer)?;
     let cursor = <AlignedCursor>::from_slice(&buffer);
     let mem_case = unsafe { Vec::<i32>::read_mem_unchecked(cursor, buffer.len())? };
     let deserialized = *mem_case.uncase();
@@ -192,7 +192,7 @@ fn test_deref() -> anyhow::Result<()> {
     let data = vec![100, 200, 300, 400, 500];
 
     let mut buffer = Vec::new();
-    unsafe { data.serialize_unchecked(&mut buffer)? };
+    data.serialize(&mut buffer)?;
     let cursor = <AlignedCursor>::from_slice(&buffer);
     let mem_case: MemCase<Vec<i32>> =
         unsafe { Vec::<i32>::read_mem_unchecked(cursor, buffer.len())? };

@@ -1,8 +1,8 @@
-error[E0599]: the associated function or constant `deserialize_eps_checked` exists for struct `epserde::deser::Owned<Vec<u8>>`, but its trait bounds were not satisfied
+error[E0599]: the associated function or constant `deserialize_eps` exists for struct `epserde::deser::Owned<Vec<u8>>`, but its trait bounds were not satisfied
   --> tests/fail/owned_deserialize.rs:12:47
    |
-12 |     let _ = <epserde::deser::Owned<Vec<u8>>>::deserialize_eps_checked(&[]);
-   |                                               ^^^^^^^^^^^^^^^^^^^^^^^ associated function or constant cannot be called on `epserde::deser::Owned<Vec<u8>>` due to unsatisfied trait bounds
+12 |     let _ = <epserde::deser::Owned<Vec<u8>>>::deserialize_eps(&[]);
+   |                                               ^^^^^^^^^^^^^^^ associated function or constant cannot be called on `epserde::deser::Owned<Vec<u8>>` due to unsatisfied trait bounds
    |
   ::: src/deser/mem_case.rs
    |

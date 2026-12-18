@@ -10,7 +10,7 @@ fn main() {
     let vec = vec!["foo".to_string(), "bar".to_string(), "baz".to_string()];
 
     let mut buffer = Vec::new();
-    unsafe { vec.serialize_unchecked(&mut buffer).unwrap() };
+    vec.serialize(&mut buffer).unwrap();
     let cursor = <AlignedCursor>::from_slice(&buffer);
     let mem_case = unsafe { <Vec<String>>::read_mem_unchecked(cursor, buffer.len()).unwrap() };
 

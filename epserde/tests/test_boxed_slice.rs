@@ -17,7 +17,7 @@ struct Data<A: PartialEq = usize, const Q: usize = 3> {
 fn test_boxed_slices() -> Result<()> {
     let a = vec![1, 2, 3, 4].into_boxed_slice();
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { a.serialize_unchecked(&mut cursor)? };
+    a.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let b = unsafe { Box::<[i32]>::deserialize_full_unchecked(&mut cursor)? };
@@ -34,7 +34,7 @@ fn test_boxed_slices() -> Result<()> {
         a: vec![0, 1, 2, 3].into_boxed_slice(),
         b: [1, 2, 3],
     };
-    unsafe { d.serialize_unchecked(&mut cursor)? };
+    d.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let e = unsafe { Data::<Box<[i32]>>::deserialize_full_unchecked(&mut cursor)? };
@@ -45,7 +45,7 @@ fn test_boxed_slices() -> Result<()> {
 
     cursor.set_position(0);
     let d = Data { a, b: [1, 2, 3] };
-    unsafe { d.serialize_unchecked(&mut cursor)? };
+    d.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let e = unsafe { Data::<Box<[i32]>>::deserialize_eps_unchecked(cursor.as_bytes())? };

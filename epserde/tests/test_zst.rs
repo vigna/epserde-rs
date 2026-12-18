@@ -12,7 +12,7 @@ use epserde::prelude::*;
 fn test_vec_unit() -> Result<()> {
     let data = vec![(); 3];
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { data.serialize_unchecked(&mut cursor)? };
+    data.serialize(&mut cursor)?;
     cursor.set_position(0);
     let full = unsafe { <Vec<()>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, data);
@@ -25,7 +25,7 @@ fn test_vec_unit() -> Result<()> {
 fn test_vec_phantom() -> Result<()> {
     let data = vec![PhantomData::<usize>; 3];
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { data.serialize_unchecked(&mut cursor)? };
+    data.serialize(&mut cursor)?;
     cursor.set_position(0);
     let full = unsafe { <Vec<PhantomData<usize>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, data);
@@ -59,7 +59,7 @@ macro_rules! test_aligned_zst {
             value: 0xDEAD_BEEF_DEAD_F00D,
         };
         let mut cursor = <AlignedCursor<Aligned64>>::new();
-        unsafe { data.serialize_unchecked(&mut cursor)? };
+        data.serialize(&mut cursor)?;
         cursor.set_position(0);
         let full = unsafe { <FollowedBy<$ty>>::deserialize_full_unchecked(&mut cursor)? };
         assert_eq!(full.value, data.value);

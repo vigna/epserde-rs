@@ -37,7 +37,7 @@ fn test_full_copy_param_round_trip() -> anyhow::Result<()> {
         },
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize_unchecked(&mut cursor)? };
+    original.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <Outer<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
@@ -70,7 +70,7 @@ fn test_full_copy_param_mixed() -> anyhow::Result<()> {
         y: vec![10u32, 20, 30],
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize_unchecked(&mut cursor)? };
+    original.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <Mixed<Vec<i32>, Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
@@ -113,7 +113,7 @@ fn test_full_copy_param_same_field() -> anyhow::Result<()> {
         },
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize_unchecked(&mut cursor)? };
+    original.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <OuterSame<Vec<i32>, Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };

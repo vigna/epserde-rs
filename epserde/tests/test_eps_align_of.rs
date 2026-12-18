@@ -20,8 +20,7 @@ struct Block([u8; 64]);
 /// aligned to a given power of two, but not to the next one.
 fn deser_at<T: Serialize + Deserialize>(value: &T, align: usize) -> Result<bool> {
     let mut cursor = <AlignedCursor>::new();
-    // SAFETY: the types of the tests have standard or derived implementations
-    unsafe { value.serialize_unchecked(&mut cursor)? };
+    value.serialize(&mut cursor)?;
     let data = cursor.as_bytes();
 
     let mut mem = vec![Block([0; 64]); data.len().div_ceil(64) + 8];
@@ -40,7 +39,7 @@ fn deser_at<T: Serialize + Deserialize>(value: &T, align: usize) -> Result<bool>
         Err(e) => return Err(e.into()),
     };
     // The safe method accepts exactly the same addresses
-    let checked = match T::deserialize_eps_checked(data) {
+    let checked = match T::deserialize_eps(data) {
         Ok(_) => true,
         Err(deser::Error::AlignmentError) => false,
         Err(e) => return Err(e.into()),
@@ -346,8 +345,7 @@ where
     for<'a> DeserType<'a, T>: PartialEq<T> + core::fmt::Debug,
 {
     let file = std::env::temp_dir().join(format!("epserde_align_{name}_{}", std::process::id()));
-    // SAFETY: the types of the tests have standard or derived implementations
-    unsafe { value.store_unchecked(&file)? };
+    value.store(&file)?;
     let data = std::fs::read(&file)?;
 
     // Keeping the instances forces the allocator to return different addresses
@@ -490,7 +488,7 @@ where
     for start in 0..16 {
         mem[start..start + data.len()].copy_from_slice(data);
         let data = &mem[start..start + data.len()];
-        let checked = T::deserialize_eps_checked(data);
+        let checked = T::deserialize_eps(data);
         // SAFETY: the data has been just serialized
         let unchecked = unsafe { T::deserialize_eps_unchecked(data) };
         match (checked, unchecked) {
@@ -517,17 +515,17 @@ fn test_too_small_alignment_is_detected() -> Result<()> {
 
     let value = TooSmall(core::array::from_fn(|i| i as u8));
     let mut data = vec![];
-    value.serialize_checked(&mut data)?;
+    value.serialize(&mut data)?;
     assert_eq!(count_successes::<TooSmall, _>(&data, &&value)?, 1);
 
     let values = vec![value; 3];
     let mut data = vec![];
-    values.serialize_checked(&mut data)?;
+    values.serialize(&mut data)?;
     assert_eq!(count_successes::<Vec<TooSmall>, _>(&data, &values)?, 1);
 
     let array = [value; 2];
     let mut data = vec![];
-    array.serialize_checked(&mut data)?;
+    array.serialize(&mut data)?;
     assert_eq!(count_successes::<[TooSmall; 2], _>(&data, &&array)?, 1);
     Ok(())
 }

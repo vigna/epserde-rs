@@ -6,11 +6,11 @@
 
 //! Safe serialization and deserialization.
 //!
-//! The _checked_ methods of [`Serialize`] and [`Deserialize`] (whose names end
-//! with `_checked`) are safe: arbitrary input bytes cannot cause undefined
-//! behavior, but at most an error, a panic, or a value different from the one
-//! that was serialized. They are available for all types: no annotation is
-//! necessary.
+//! The methods of [`Serialize`] and the _checked_ methods of [`Deserialize`]
+//! (e.g., [`DeserializeEps::deserialize_eps`]) are safe: arbitrary input bytes
+//! cannot cause undefined behavior, but at most an error, a panic, or a value
+//! different from the one that was serialized. They are available for all types:
+//! no annotation is necessary.
 //!
 //! In checked mode, deserialization validates the data it reads:
 //!
@@ -27,15 +27,11 @@
 //! structures containing only such types, accept every bit pattern, so their
 //! values are not inspected.
 //!
-//! The _unchecked_ methods of [`Serialize`] and [`Deserialize`] (whose names
-//! end with `_unchecked`) are unsafe, as they perform no validation. The two
-//! families of methods use the same format,
-//! so data serialized by either can be deserialized by the other. Their speed
-//! can differ only in deserialization: in serialization there is nothing to
-//! validate, and the checked methods perform the same operations as the
-//! unchecked ones.
+//! The _unchecked_ methods of [`Deserialize`] (whose names end with
+//! `_unchecked`) are unsafe, as they perform no validation. The two families of
+//! methods read the same format. In serialization there is nothing to validate.
 //!
-//! Memory mapping a file ([`DeserializeEps::mmap_checked`]) is still unsafe, as
+//! Memory mapping a file ([`DeserializeEps::mmap`]) is still unsafe, as
 //! the file might be modified while it is mapped; its only safety requirement
 //! is that this does not happen. The other methods loading from a file copy it
 //! into private memory, and are safe.
@@ -69,11 +65,11 @@
 //! };
 //!
 //! let mut cursor = <AlignedCursor>::new();
-//! shape.serialize_checked(&mut cursor)?;
+//! shape.serialize(&mut cursor)?;
 //!
 //! // No unsafe code: points is ε-copy deserialized as a &[Point], and
 //! // flags as a &[bool], whose elements are validated
-//! let eps = <Shape<Vec<Point>>>::deserialize_eps_checked(cursor.as_bytes())?;
+//! let eps = <Shape<Vec<Point>>>::deserialize_eps(cursor.as_bytes())?;
 //! assert_eq!(eps.points, shape.points.as_slice());
 //! assert_eq!(eps.name, "segment");
 //! assert_eq!(eps.flags, &[true, false]);
@@ -82,7 +78,7 @@
 //! let mut bytes = cursor.as_bytes().to_vec();
 //! *bytes.last_mut().unwrap() = 2;
 //! let mut reader = std::io::Cursor::new(&bytes);
-//! assert!(<Shape<Vec<Point>>>::deserialize_full_checked(&mut reader).is_err());
+//! assert!(<Shape<Vec<Point>>>::deserialize_full(&mut reader).is_err());
 //! # Ok(())
 //! # }
 //! # #[cfg(not(all(feature = "derive", feature = "std")))]
@@ -157,7 +153,7 @@
 //!
 //! The length of the input is available to ε-copy deserialization (and thus
 //! to the methods returning a [`MemCase`]) and to
-//! [`DeserializeFull::load_full_checked`] (as the length of the file). In these
+//! [`DeserializeFull::load_full`] (as the length of the file). In these
 //! cases, a vector of zero-copy values is allocated at once, and read with a
 //! single operation, so its checked full-copy deserialization is about as fast
 //! as the unchecked one, if its values are not validated. A vector of deep-copy
@@ -166,10 +162,10 @@
 //! deep-copy value can be shorter than the value (e.g., that of `None` is a
 //! single byte): in this case, the vector grows as its elements are read.
 //!
-//! [`DeserializeFull::deserialize_full_checked`] reads from a generic reader, whose
+//! [`DeserializeFull::deserialize_full`] reads from a generic reader, whose
 //! length is not available, so it reads vectors of zero-copy values in chunks,
 //! which is slower: to deserialize the content of a file, use
-//! [`DeserializeFull::load_full_checked`].
+//! [`DeserializeFull::load_full`].
 //!
 //! # Structures with padding
 //!
@@ -178,9 +174,9 @@
 //! uninitialized, so they cannot be written by serialization: accessing them is
 //! undefined behavior, and they might contain the previous content of the
 //! memory holding the structure (e.g., a password or a key). Thus, when
-//! serializing a zero-copy type with padding, both the checked and the
-//! unchecked methods replace padding bytes with zeros; in particular,
-//! serializing the same value always yields the same bytes:
+//! serializing a zero-copy type with padding, padding bytes are replaced with
+//! zeros; in particular, serializing the same value always yields the same
+//! bytes:
 //!
 //! ```rust
 //! # #[cfg(all(feature = "derive", feature = "std"))]
@@ -197,11 +193,11 @@
 //!
 //! let v = vec![Padded { a: 1, b: u32::MAX }];
 //! let mut cursor = <AlignedCursor>::new();
-//! v.serialize_checked(&mut cursor)?;
+//! v.serialize(&mut cursor)?;
 //! // The padding bytes are zero
 //! assert!(cursor.as_bytes().ends_with(&[1, 0, 0, 0, 255, 255, 255, 255]));
 //!
-//! let eps = <Vec<Padded>>::deserialize_eps_checked(cursor.as_bytes())?;
+//! let eps = <Vec<Padded>>::deserialize_eps(cursor.as_bytes())?;
 //! assert_eq!(eps, v.as_slice());
 //! # Ok(())
 //! # }
@@ -267,10 +263,11 @@
 //! The attributes are checked when the type is defined, also by `cargo check`,
 //! on the types of the fields not involving type or const parameters. What
 //! depends on such parameters is checked on the instantiations used with a
-//! checked method, also when the type is contained in another type: since this
-//! happens after monomorphization, the error is reported by `cargo build`, and
-//! not by `cargo check`. The macros are always checked by `cargo check`, too,
-//! so they are useful to check specific instantiations of generic types.
+//! serialization method or a checked deserialization method, also when the type
+//! is contained in another type: since this happens after monomorphization, the
+//! error is reported by `cargo build`, and not by `cargo check`. The macros are
+//! always checked by `cargo check`, too, so they are useful to check specific
+//! instantiations of generic types.
 //!
 //! The attributes of the types involved are checked, too (see
 //! [`SerInner::ASSERTIONS`]): for example, if a type `Holder<T>` containing a
@@ -280,9 +277,7 @@
 //! # Reserialization
 //!
 //! A value ε-copy deserialized from the output of a serialization can be
-//! serialized again with the checked methods, yielding the same bytes (except
-//! for types containing the deprecated [`PhantomDeserData`], as replacing its
-//! type parameter changes the serialization type).
+//! serialized again, yielding the same bytes.
 //!
 //! # Hand-written code
 //!
@@ -312,12 +307,12 @@
 //!
 //! [`Serialize`]: crate::ser::Serialize
 //! [`Deserialize`]: crate::deser::Deserialize
-//! [`DeserializeEps::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap_checked
-//! [`DeserializeFull::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full_checked
-//! [`DeserializeFull::deserialize_full_checked`]: crate::deser::DeserializeFull::deserialize_full_checked
+//! [`DeserializeEps::deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
+//! [`DeserializeEps::mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap
+//! [`DeserializeFull::load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
+//! [`DeserializeFull::deserialize_full`]: crate::deser::DeserializeFull::deserialize_full
 //! [`MemCase`]: crate::deser::MemCase
 //! [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
-//! [`PhantomDeserData`]: crate::PhantomDeserData
 //! [`ZeroCopy`]: crate::traits::ZeroCopy
 //! [`ZeroCopy::is_valid_bits`]: crate::traits::ZeroCopy::is_valid_bits
 //! [`ZeroCopy::ANY_BITS`]: crate::traits::ZeroCopy::ANY_BITS
@@ -349,7 +344,7 @@ use crate::ser::SerInner;
 /// SerInner>::ASSERTIONS`, evaluates it at the definition of the calling
 /// constant; a call to this function, instead, is evaluated only when the
 /// calling constant is, so a type violating the assertions is reported only
-/// when the type containing it is used with a checked method.
+/// when the type containing it is used with a safe method.
 ///
 /// [`chain_constants!`]: crate::chain_constants
 #[doc(hidden)]
@@ -651,7 +646,7 @@ macro_rules! assert_no_utf8_scan {
 /// rustdoc does not check error codes, every `compile_fail` doctest is paired
 /// with a compiling twin that differs only in the property being tested.
 ///
-/// A structure with padding can be used with the checked serialization methods,
+/// A structure with padding can be used with the serialization methods,
 /// but not with `assert_no_padding!`:
 ///
 /// ```
@@ -667,7 +662,7 @@ macro_rules! assert_no_utf8_scan {
 /// #[epserde(zero_copy)]
 /// struct Padding { a: u8, b: u32 }
 ///
-/// let _ = [Padding { a: 0, b: 0 }].serialize_checked(&mut <AlignedCursor>::new());
+/// let _ = [Padding { a: 0, b: 0 }].serialize(&mut <AlignedCursor>::new());
 /// epserde::assert_no_padding!([NoPadding; 1]);
 /// ```
 ///
@@ -771,7 +766,7 @@ macro_rules! assert_no_utf8_scan {
 /// struct Holder<P> { p: P }
 ///
 /// let h = Holder { p: vec![Pair { a: 1_u32, b: 2_u32 }] };
-/// let _ = h.serialize_checked(&mut <AlignedCursor>::new());
+/// let _ = h.serialize(&mut <AlignedCursor>::new());
 /// ```
 ///
 /// ```compile_fail
@@ -787,7 +782,7 @@ macro_rules! assert_no_utf8_scan {
 /// struct Holder<P> { p: P }
 ///
 /// let h = Holder { p: vec![Pair { a: 1_u8, b: 2_u32 }] };
-/// let _ = h.serialize_checked(&mut <AlignedCursor>::new());
+/// let _ = h.serialize(&mut <AlignedCursor>::new());
 /// ```
 ///
 /// The same happens when it is deserialized:
@@ -805,7 +800,7 @@ macro_rules! assert_no_utf8_scan {
 /// struct Holder<P> { p: P }
 ///
 /// type T = Holder<Pair<u32, u32>>;
-/// let _ = T::deserialize_full_checked(&mut &[0_u8; 0][..]);
+/// let _ = T::deserialize_full(&mut &[0_u8; 0][..]);
 /// ```
 ///
 /// ```compile_fail
@@ -821,7 +816,7 @@ macro_rules! assert_no_utf8_scan {
 /// struct Holder<P> { p: P }
 ///
 /// type T = Holder<Pair<u8, u32>>;
-/// let _ = T::deserialize_full_checked(&mut &[0_u8; 0][..]);
+/// let _ = T::deserialize_full(&mut &[0_u8; 0][..]);
 /// ```
 ///
 /// The padding is found also in the elements of a boxed slice, or of an array
@@ -1008,8 +1003,9 @@ macro_rules! assert_no_utf8_scan {
 /// struct Entry { flag: u8, value: [bool; 3] }
 /// ```
 ///
-/// The instantiations of a generic type used with a checked method are
-/// checked against the attributes, also when nested in another type:
+/// The instantiations of a generic type used with a serialization method or a
+/// checked deserialization method are checked against the attributes, also
+/// when nested in another type:
 ///
 /// ```
 /// use epserde::prelude::*;
@@ -1024,7 +1020,7 @@ macro_rules! assert_no_utf8_scan {
 /// #[derive(Epserde)]
 /// struct Outer { h: Holder<u8> }
 ///
-/// let _ = Outer::deserialize_full_checked(&mut &[0_u8; 0][..]);
+/// let _ = Outer::deserialize_full(&mut &[0_u8; 0][..]);
 /// ```
 ///
 /// ```compile_fail
@@ -1040,7 +1036,7 @@ macro_rules! assert_no_utf8_scan {
 /// #[derive(Epserde)]
 /// struct Outer { h: Holder<bool> }
 ///
-/// let _ = Outer::deserialize_full_checked(&mut &[0_u8; 0][..]);
+/// let _ = Outer::deserialize_full(&mut &[0_u8; 0][..]);
 /// ```
 ///
 /// The chaining goes through the implementations for standard types, too:
@@ -1055,7 +1051,7 @@ macro_rules! assert_no_utf8_scan {
 ///     v: Vec<T>,
 /// }
 ///
-/// let _ = <Vec<Option<Holder<u8>>>>::deserialize_full_checked(&mut &[0_u8; 0][..]);
+/// let _ = <Vec<Option<Holder<u8>>>>::deserialize_full(&mut &[0_u8; 0][..]);
 /// ```
 ///
 /// ```compile_fail
@@ -1068,7 +1064,7 @@ macro_rules! assert_no_utf8_scan {
 ///     v: Vec<T>,
 /// }
 ///
-/// let _ = <Vec<Option<Holder<bool>>>>::deserialize_full_checked(&mut &[0_u8; 0][..]);
+/// let _ = <Vec<Option<Holder<bool>>>>::deserialize_full(&mut &[0_u8; 0][..]);
 /// ```
 ///
 /// For generic types, the field types not involving parameters are checked
@@ -1201,7 +1197,7 @@ macro_rules! assert_no_utf8_scan {
 ///     }
 /// }
 ///
-/// let _ = HandWritten::read_mem_checked(&[][..], 0);
+/// let _ = HandWritten::read_mem(&[][..], 0);
 /// ```
 ///
 /// ```compile_fail
@@ -1239,7 +1235,7 @@ macro_rules! assert_no_utf8_scan {
 ///     }
 /// }
 ///
-/// let _ = HandWritten::read_mem_checked(&[][..], 0);
+/// let _ = HandWritten::read_mem(&[][..], 0);
 /// ```
 ///
 /// The constants `ZeroCopy::NO_PADDING_BYTES` and `SerInner::NO_PADDING` of a
@@ -1304,7 +1300,7 @@ macro_rules! assert_no_utf8_scan {
 ///     }
 /// }
 ///
-/// let _ = HandWritten(0).serialize_checked(&mut <AlignedCursor>::new());
+/// let _ = HandWritten(0).serialize(&mut <AlignedCursor>::new());
 /// ```
 ///
 /// ```compile_fail
@@ -1366,7 +1362,7 @@ macro_rules! assert_no_utf8_scan {
 ///     }
 /// }
 ///
-/// let _ = HandWritten(0).serialize_checked(&mut <AlignedCursor>::new());
+/// let _ = HandWritten(0).serialize(&mut <AlignedCursor>::new());
 /// ```
 ///
 /// [`assert_no_padding!`]: crate::assert_no_padding

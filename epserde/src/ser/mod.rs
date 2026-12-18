@@ -8,15 +8,14 @@
 //! Serialization traits and types.
 //!
 //! [`Serialize`] is the main serialization trait. The method
-//! [`serialize_checked`] serializes the type into a generic [`WriteNoStd`]
-//! backend, and the method [`serialize_with_schema_checked`] additionally
-//! returns a [`Schema`] describing the data that has been written; both have an
-//! [unchecked version]. The implementation of this trait is based on
-//! [`SerInner`], which is automatically derived with `#[derive(Epserde)]`.
+//! [`serialize`] serializes the type into a generic [`WriteNoStd`]
+//! backend, and the method [`serialize_with_schema`] additionally
+//! returns a [`Schema`] describing the data that has been written. The
+//! implementation of this trait is based on [`SerInner`], which is
+//! automatically derived with `#[derive(Epserde)]`.
 //!
-//! [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
-//! [`serialize_with_schema_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema_checked
-//! [unchecked version]: Serialize#unchecked-serialization
+//! [`serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize
+//! [`serialize_with_schema`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema
 
 use crate::traits::*;
 use crate::*;
@@ -43,10 +42,10 @@ pub type SerType<T> = <T as SerInner>::SerType;
 #[non_exhaustive]
 /// Errors that can happen during serialization.
 pub enum Error {
-    /// A convenience method (e.g., [`Serialize::store_checked`]) could not open
+    /// A convenience method (e.g., [`Serialize::store`]) could not open
     /// the provided file.
     ///
-    /// [`Serialize::store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
+    /// [`Serialize::store`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store
     #[cfg(feature = "std")]
     #[error("Error opening file during ε-serde serialization: {0}")]
     FileOpenError(#[source] std::io::Error),
@@ -95,37 +94,23 @@ pub enum Error {
 }
 
 /// Main serialization trait. It is separated from [`SerInner`] to prevent users
-/// from modifying its behavior, and to hide internal serialization methods.
+/// from modifying its behavior, and to hide internal serialization methods: all
+/// its methods are provided, and its only implementation is a blanket one.
 ///
-/// The main method is [`serialize_checked`], which serializes to a backend. The
-/// convenience method [`store_checked`] serializes to a file, and
-/// [`serialize_with_schema_checked`] also returns a description of the data
-/// that has been written.
+/// The main method is [`serialize`], which serializes to a backend. The
+/// convenience method [`store`] serializes to a file, and
+/// [`serialize_with_schema`] also returns a description of the data that has
+/// been written.
 ///
 /// ε-serde supports many [standard types]; you can make your own types
 /// serializable with the [`Epserde`] derive macro, which can be controlled by a
 /// number of [attributes](#attributes).
 ///
-/// # Checked serialization
-///
-/// The methods above are _checked_, that is, they are safe: the serialization
-/// code of ε-serde writes only initialized bytes (see [below](#padding)).
-///
-/// The checked methods also evaluate at compile time the [assertions] made by
-/// the [attributes](#attributes) of the types involved, so using them on an
-/// instantiation of a generic type violating its attributes is a compile-time
-/// error.
-///
-/// # Unchecked serialization
-///
-/// Each checked method has an _unchecked_ version, whose name ends with
-/// `_unchecked` (e.g., [`serialize_unchecked`]), which is unsafe (see
-/// [below](#safety)). As there is nothing to validate during serialization, a
-/// checked method and its unchecked version write the same bytes, at the same
-/// speed.
-///
-/// The methods without a suffix (e.g., `serialize`) are deprecated aliases of
-/// the unchecked methods.
+/// The methods are safe: the serialization code of ε-serde writes only
+/// initialized bytes (see [below](#padding)). They also evaluate at compile
+/// time the [assertions] made by the [attributes](#attributes) of the types
+/// involved, so using them on an instantiation of a generic type violating its
+/// attributes is a compile-time error.
 ///
 /// # Attributes
 ///
@@ -161,7 +146,7 @@ pub enum Error {
 /// let value = [Example(1), Example(2)];
 ///
 /// let mut cursor = <AlignedCursor>::new();
-/// value.serialize_checked(&mut cursor)?;
+/// value.serialize(&mut cursor)?;
 ///
 /// assert!(
 ///     cursor
@@ -185,21 +170,9 @@ pub enum Error {
 /// structure you must pad the backend to a multiple of the constant
 /// [`EPS_ALIGN_OF`] of its type: see the [example] in the crate documentation.
 ///
-/// # Safety
-///
-/// The unchecked methods are unsafe, as they can be used also on types with a
-/// hand-written implementation of this trait: if its code
-/// is not sound, or if it writes uninitialized bytes (e.g., because the
-/// constant [`ZeroCopy::NO_PADDING_BYTES`] of a hand-written zero-copy type with
-/// padding is `true`), the result is undefined behavior.
-///
-/// The standard types, and the types deriving [`Epserde`] whose fields are of
-/// such types, contain no such code.
-///
-/// [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
-/// [`store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
-/// [`serialize_with_schema_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema_checked
-/// [`serialize_unchecked`]: Self::serialize_unchecked
+/// [`serialize`]: Self::serialize
+/// [`store`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store
+/// [`serialize_with_schema`]: Self::serialize_with_schema
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [assertions]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
 /// [padding]: https://docs.rs/epserde/latest/epserde/checked/index.html#structures-with-padding
@@ -208,25 +181,22 @@ pub enum Error {
 /// [zero-copy]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#zero-copy-and-deep-copy-types
 /// [trait bounds]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-bound-type-level-attribute
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
-/// [`ZeroCopy::NO_PADDING_BYTES`]: crate::traits::ZeroCopy::NO_PADDING_BYTES
 /// [`EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
 /// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
-pub trait Serialize: SerInner {
+pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
     /// Serializes the type using the given backend, returning the number of
     /// bytes written.
     ///
     /// This method checks at compile time the [assertions] of the attributes
     /// of the types involved. See the [`checked`] module for more details.
     ///
-    /// There is also an [unchecked version] of this method.
-    ///
     /// [assertions]: crate::checked#assertions
     /// [`checked`]: crate::checked
-    /// [unchecked version]: Self::serialize_unchecked
-    fn serialize_checked(&self, backend: &mut impl WriteNoStd) -> Result<usize> {
+    fn serialize(&self, backend: &mut impl WriteNoStd) -> Result<usize> {
         const { <Self as SerInner>::ASSERTIONS };
-        // SAFETY: the serialization code writes only initialized bytes
-        unsafe { self.serialize_unchecked(backend) }
+        let mut write_with_pos = WriterWithPos::new(backend);
+        ser_on_field_write(self, &mut write_with_pos)?;
+        Ok(write_with_pos.pos())
     }
 
     /// Serializes the type using the given backend and returns a [schema]
@@ -236,148 +206,26 @@ pub trait Serialize: SerInner {
     /// interoperability.
     ///
     /// [schema]: Schema
-    fn serialize_with_schema_checked(&self, backend: &mut impl WriteNoStd) -> Result<Schema> {
+    fn serialize_with_schema(&self, backend: &mut impl WriteNoStd) -> Result<Schema> {
         const { <Self as SerInner>::ASSERTIONS };
-        // SAFETY: the serialization code writes only initialized bytes
-        unsafe { self.serialize_with_schema_unchecked(backend) }
+        let mut writer_with_pos = WriterWithPos::new(backend);
+        let mut schema_writer = SchemaWriter::new(&mut writer_with_pos);
+        ser_on_field_write(self, &mut schema_writer)?;
+        Ok(schema_writer.schema)
     }
 
     /// Convenience method to serialize to a file.
     #[cfg(feature = "std")]
-    fn store_checked(&self, path: impl AsRef<Path>) -> Result<()> {
+    fn store(&self, path: impl AsRef<Path>) -> Result<()> {
         let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
         let mut buf_writer = BufWriter::new(file);
-        self.serialize_checked(&mut buf_writer)?;
+        self.serialize(&mut buf_writer)?;
         // The errors of the last write would be ignored when dropping the
-        // writer, and a hand-written implementation might not flush
-        WriteNoStd::flush(&mut buf_writer)
-    }
-
-    /// Unchecked version of [`serialize_checked`].
-    ///
-    /// This method writes the same bytes, at the same speed.
-    ///
-    /// # Safety
-    ///
-    /// See the [trait documentation].
-    ///
-    /// [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
-    /// [trait documentation]: Serialize#safety
-    #[allow(deprecated)]
-    unsafe fn serialize_unchecked(&self, backend: &mut impl WriteNoStd) -> Result<usize> {
-        // SAFETY: the caller guarantees the safety requirements
-        unsafe { self.serialize(backend) }
-    }
-
-    /// Unchecked version of [`serialize_with_schema_checked`].
-    ///
-    /// This method writes the same bytes, at the same speed.
-    ///
-    /// # Safety
-    ///
-    /// See the [trait documentation].
-    ///
-    /// [`serialize_with_schema_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema_checked
-    /// [trait documentation]: Serialize#safety
-    #[allow(deprecated)]
-    unsafe fn serialize_with_schema_unchecked(
-        &self,
-        backend: &mut impl WriteNoStd,
-    ) -> Result<Schema> {
-        // SAFETY: the caller guarantees the safety requirements
-        unsafe { self.serialize_with_schema(backend) }
-    }
-
-    /// Unchecked version of [`store_checked`].
-    ///
-    /// This method writes the same bytes, at the same speed.
-    ///
-    /// # Safety
-    ///
-    /// See the [trait documentation].
-    ///
-    /// [`store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
-    /// [trait documentation]: Serialize#safety
-    #[cfg(feature = "std")]
-    #[allow(deprecated)]
-    unsafe fn store_unchecked(&self, path: impl AsRef<Path>) -> Result<()> {
-        // SAFETY: the caller guarantees the safety requirements
-        unsafe { self.store(path) }
-    }
-
-    /// Serializes the type using the given [`WriteWithNames`].
-    ///
-    /// # Safety
-    ///
-    /// See the [trait documentation].
-    ///
-    /// [trait documentation]: Serialize#safety
-    unsafe fn ser_on_field_write(&self, backend: &mut impl WriteWithNames) -> Result<()>;
-
-    /// Deprecated alias of [`serialize_unchecked`].
-    ///
-    /// # Safety
-    ///
-    /// See [`serialize_unchecked`].
-    ///
-    /// [`serialize_unchecked`]: Self::serialize_unchecked
-    #[deprecated(
-        since = "0.13.3",
-        note = "use `serialize_checked` or `serialize_unchecked` instead"
-    )]
-    unsafe fn serialize(&self, backend: &mut impl WriteNoStd) -> Result<usize> {
-        let mut write_with_pos = WriterWithPos::new(backend);
-        unsafe { self.ser_on_field_write(&mut write_with_pos) }?;
-        Ok(write_with_pos.pos())
-    }
-
-    /// Deprecated alias of [`serialize_with_schema_unchecked`].
-    ///
-    /// # Safety
-    ///
-    /// See [`serialize_with_schema_unchecked`].
-    ///
-    /// [`serialize_with_schema_unchecked`]: Self::serialize_with_schema_unchecked
-    #[deprecated(
-        since = "0.13.3",
-        note = "use `serialize_with_schema_checked` or `serialize_with_schema_unchecked` instead"
-    )]
-    unsafe fn serialize_with_schema(&self, backend: &mut impl WriteNoStd) -> Result<Schema> {
-        let mut writer_with_pos = WriterWithPos::new(backend);
-        let mut schema_writer = SchemaWriter::new(&mut writer_with_pos);
-        unsafe { self.ser_on_field_write(&mut schema_writer) }?;
-        Ok(schema_writer.schema)
-    }
-
-    /// Deprecated alias of [`store_unchecked`].
-    ///
-    /// # Safety
-    ///
-    /// See [`store_unchecked`].
-    ///
-    /// [`store_unchecked`]: Self::store_unchecked
-    #[cfg(feature = "std")]
-    #[deprecated(
-        since = "0.13.3",
-        note = "use `store_checked` or `store_unchecked` instead"
-    )]
-    unsafe fn store(&self, path: impl AsRef<Path>) -> Result<()> {
-        let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
-        let mut buf_writer = BufWriter::new(file);
-        unsafe { self.serialize_unchecked(&mut buf_writer)? };
-        // The errors of the last write would be ignored when dropping the
-        // writer, and a hand-written implementation might not flush
+        // writer
         WriteNoStd::flush(&mut buf_writer)
     }
 }
 
-/// Inner trait to implement serialization of a type. This trait exists
-/// to separate the user-facing [`Serialize`] trait from the low-level
-/// serialization mechanism of [`SerInner::_ser_inner`]. Moreover,
-/// it makes it possible to behave slightly differently at the top
-/// of the recursion tree (e.g., to write the endianness marker).
-///
-/// The user should not implement this trait directly, but rather derive it.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be serialized by ε-serde, as it does not implement `SerInner`",
     label = "`{Self}` does not implement `SerInner`",
@@ -433,7 +281,8 @@ pub trait SerInner {
     /// A constant whose evaluation asserts at compile time the properties
     /// that the types involved require of their instantiations.
     ///
-    /// All checked methods evaluate this constant. The [`Epserde`] derive
+    /// The serialization methods and the checked deserialization methods
+    /// evaluate this constant. The [`Epserde`] derive
     /// macro uses it to assert the properties stated by the attributes
     /// `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
     /// `#[epserde(no_utf8_scan)]` on the instantiations of generic types (see
@@ -452,31 +301,34 @@ pub trait SerInner {
 /// Blanket implementation that prevents the user from overwriting the
 /// methods in [`Serialize`].
 ///
-/// This implementation [writes a header] containing a magic cookie, some hashes
-/// and debug information and then delegates to [WriteWithNames::write].
-///
 /// # Implementation Notes
 ///
 /// Note the bound on the [`SerType`] of `T`: we need to be able to compute type
 /// and alignment hashes for it. We could bound it in the definition of
 /// [`SerInner`], but having the bound here instead gives us more flexibility.
 ///
-/// [writes a header]: write_header
 /// [`SerType`]: SerInner::SerType
-impl<T: SerInner<SerType: TypeHash + AlignHash>> Serialize for T {
-    unsafe fn ser_on_field_write(&self, backend: &mut impl WriteWithNames) -> Result<()> {
-        write_header::<SerType<Self>>(backend)?;
-        backend.write("ROOT", self)?;
-        backend.flush()
-    }
+impl<T: SerInner<SerType: TypeHash + AlignHash>> Serialize for T {}
+
+/// Serializes a value using the given [`WriteWithNames`]: [writes a header]
+/// containing a magic cookie, some hashes and debug information, and then
+/// delegates to [`WriteWithNames::write`].
+///
+/// [writes a header]: write_header
+fn ser_on_field_write<T: SerInner<SerType: TypeHash + AlignHash>>(
+    value: &T,
+    backend: &mut impl WriteWithNames,
+) -> Result<()> {
+    write_header::<SerType<T>>(backend)?;
+    backend.write("ROOT", value)?;
+    backend.flush()
 }
 
 /// Writes the header.
 ///
 /// Note that `S` must be the [`SerType`] associated with the serializing type,
-/// not the serializing type itself: callers pass [`SerType<Self>`] (see
-/// [`Serialize::ser_on_field_write`]), so the header hashes are computed on the
-/// serialization type.
+/// not the serializing type itself: callers pass [`SerType<Self>`], so the
+/// header hashes are computed on the serialization type.
 ///
 /// Must be kept in sync with [`crate::deser::check_header`].
 ///

@@ -21,7 +21,7 @@ fn test_option_wrapper_some() -> anyhow::Result<()> {
         inner: Some(vec![1, 2, 3]),
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize_unchecked(&mut cursor)? };
+    original.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <OptionWrapper<Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
@@ -43,7 +43,7 @@ fn test_option_wrapper_some() -> anyhow::Result<()> {
 fn test_option_wrapper_none() -> anyhow::Result<()> {
     let original: OptionWrapper<Vec<u32>> = OptionWrapper { inner: None };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize_unchecked(&mut cursor)? };
+    original.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <OptionWrapper<Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };

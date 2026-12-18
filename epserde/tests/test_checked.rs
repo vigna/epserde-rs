@@ -439,17 +439,17 @@ epserde::assert_no_padding!(
 #[derive(Epserde, Debug)]
 enum Never {}
 
-/// Serializes a value with the checked API into an aligned cursor.
+/// Serializes a value into an aligned cursor.
 fn ser<T: Serialize>(value: &T) -> Result<AlignedCursor> {
     let mut cursor = <AlignedCursor>::new();
-    value.serialize_checked(&mut cursor)?;
+    value.serialize(&mut cursor)?;
     Ok(cursor)
 }
 
 /// Fully deserializes from (a copy of) the bytes with the checked API.
 fn full<T: Deserialize>(bytes: &[u8]) -> Result<T, Error> {
     let mut reader = std::io::Cursor::new(bytes);
-    T::deserialize_full_checked(&mut reader)
+    T::deserialize_full(&mut reader)
 }
 
 /// Returns the bytes of the cursor with the last `n` bytes replaced by
@@ -493,16 +493,16 @@ fn test_round_trip_primitives() -> Result<()> {
 fn test_round_trip_eps() -> Result<()> {
     let v = vec![1_u32, 2, 3];
     let cursor = ser(&v)?;
-    let eps: &[u32] = <Vec<u32>>::deserialize_eps_checked(cursor.as_bytes())?;
+    let eps: &[u32] = <Vec<u32>>::deserialize_eps(cursor.as_bytes())?;
     assert_eq!(eps, v.as_slice());
 
     let s = "ε-serde".to_string();
     let cursor = ser(&s)?;
-    assert_eq!(String::deserialize_eps_checked(cursor.as_bytes())?, s);
+    assert_eq!(String::deserialize_eps(cursor.as_bytes())?, s);
 
     let b = true;
     let cursor = ser(&b)?;
-    assert!(bool::deserialize_eps_checked(cursor.as_bytes())?);
+    assert!(bool::deserialize_eps(cursor.as_bytes())?);
     Ok(())
 }
 
@@ -517,7 +517,7 @@ fn test_derived() -> Result<()> {
     };
     let cursor = ser(&shape)?;
     assert_eq!(full::<Shape<Vec<Point>>>(cursor.as_bytes())?, shape);
-    let eps = <Shape<Vec<Point>>>::deserialize_eps_checked(cursor.as_bytes())?;
+    let eps = <Shape<Vec<Point>>>::deserialize_eps(cursor.as_bytes())?;
     assert_eq!(eps.points, shape.points.as_slice());
     assert_eq!(eps.origin, shape.origin);
     assert_eq!(eps.name, shape.name);
@@ -534,10 +534,7 @@ fn test_derived() -> Result<()> {
     ];
     round_trip_full(items.clone())?;
     let cursor = ser(&items)?;
-    assert_eq!(
-        <Vec<Item>>::deserialize_eps_checked(cursor.as_bytes())?,
-        items
-    );
+    assert_eq!(<Vec<Item>>::deserialize_eps(cursor.as_bytes())?, items);
     Ok(())
 }
 
@@ -556,7 +553,7 @@ fn test_generic_zero_copy() -> Result<()> {
     round_trip_full(counters.clone())?;
     let cursor = ser(&counters)?;
     assert_eq!(
-        <Vec<Counters<3>>>::deserialize_eps_checked(cursor.as_bytes())?,
+        <Vec<Counters<3>>>::deserialize_eps(cursor.as_bytes())?,
         counters.as_slice()
     );
 
@@ -569,7 +566,7 @@ fn test_generic_zero_copy() -> Result<()> {
     };
     round_trip_full(shape.clone())?;
     let cursor = ser(&shape)?;
-    let eps = <Shape<Box<[Pair<u16, u16>]>>>::deserialize_eps_checked(cursor.as_bytes())?;
+    let eps = <Shape<Box<[Pair<u16, u16>]>>>::deserialize_eps(cursor.as_bytes())?;
     assert_eq!(eps.points, &*shape.points);
 
     round_trip_full(Pair {
@@ -595,7 +592,7 @@ fn test_empty_arrays() -> Result<()> {
     round_trip_full(a)?;
     let v: Vec<[Vec<bool>; 0]> = vec![[], [], []];
     let cursor = ser(&v)?;
-    let eps: Vec<[&[bool]; 0]> = <Vec<[Vec<bool>; 0]>>::deserialize_eps_checked(cursor.as_bytes())?;
+    let eps: Vec<[&[bool]; 0]> = <Vec<[Vec<bool>; 0]>>::deserialize_eps(cursor.as_bytes())?;
     assert_eq!(eps.len(), 3);
     Ok(())
 }
@@ -607,14 +604,11 @@ fn test_bound_wrapper() -> Result<()> {
 
 #[test]
 fn test_compatible_with_unchecked() -> Result<()> {
-    // Data serialized with the unchecked API can be read by the checked one,
-    // and vice versa.
+    // The checked and the unchecked methods read the same data
     let v = vec!["a".to_string(), "b".to_string()];
-    let mut cursor = <AlignedCursor>::new();
-    unsafe { v.serialize_unchecked(&mut cursor)? };
-    assert_eq!(full::<Vec<String>>(cursor.as_bytes())?, v);
-
     let cursor = ser(&v)?;
+    assert_eq!(full::<Vec<String>>(cursor.as_bytes())?, v);
+    // SAFETY: the data comes from a correct serialization
     let w = unsafe { <Vec<String>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(w, v);
     Ok(())
@@ -630,15 +624,9 @@ fn test_schema() -> Result<()> {
         tags: vec![Some('a'), None],
     };
     let mut cursor = <AlignedCursor>::new();
-    let schema = shape.serialize_with_schema_checked(&mut cursor)?;
+    let schema = shape.serialize_with_schema(&mut cursor)?;
     // Generating the schema does not change the data
     assert_eq!(cursor.as_bytes(), ser(&shape)?.as_bytes());
-
-    // The schema is the same returned by the unchecked method
-    let mut unchecked_cursor = <AlignedCursor>::new();
-    // SAFETY: the type has a derived implementation
-    let unchecked = unsafe { shape.serialize_with_schema_unchecked(&mut unchecked_cursor)? };
-    assert_eq!(schema.to_csv(), unchecked.to_csv());
 
     // The rows locate the data
     let row = |field: &str| {
@@ -664,7 +652,7 @@ fn test_invalid_bool() -> Result<()> {
         Err(Error::InvalidValue("bool"))
     ));
     assert!(matches!(
-        bool::deserialize_eps_checked(cursor.as_bytes()),
+        bool::deserialize_eps(cursor.as_bytes()),
         Err(Error::InvalidValue("bool"))
     ));
     Ok(())
@@ -679,7 +667,7 @@ fn test_invalid_char() -> Result<()> {
             Err(Error::InvalidValue("char"))
         ));
         assert!(matches!(
-            char::deserialize_eps_checked(cursor.as_bytes()),
+            char::deserialize_eps(cursor.as_bytes()),
             Err(Error::InvalidValue("char"))
         ));
     }
@@ -694,7 +682,7 @@ fn test_invalid_nonzero() -> Result<()> {
         Err(Error::InvalidValue("NonZeroU32"))
     ));
     assert!(matches!(
-        NonZeroU32::deserialize_eps_checked(cursor.as_bytes()),
+        NonZeroU32::deserialize_eps(cursor.as_bytes()),
         Err(Error::InvalidValue("NonZeroU32"))
     ));
     Ok(())
@@ -708,7 +696,7 @@ fn test_invalid_utf8() -> Result<()> {
         Err(Error::InvalidUtf8(_))
     ));
     assert!(matches!(
-        String::deserialize_eps_checked(cursor.as_bytes()),
+        String::deserialize_eps(cursor.as_bytes()),
         Err(Error::InvalidUtf8(_))
     ));
     assert!(matches!(
@@ -727,7 +715,7 @@ fn test_invalid_in_derived() -> Result<()> {
         Err(Error::InvalidValue("bool"))
     ));
     assert!(matches!(
-        Item::deserialize_eps_checked(cursor.as_bytes()),
+        Item::deserialize_eps(cursor.as_bytes()),
         Err(Error::InvalidValue("bool"))
     ));
     Ok(())
@@ -769,10 +757,10 @@ fn test_corruption_sweep() -> Result<()> {
                 let bytes = corrupted.as_bytes();
                 if core::ptr::eq(cursor, &shape_cursor) {
                     let _ = full::<Shape<Vec<Point>>>(bytes);
-                    let _ = <Shape<Vec<Point>>>::deserialize_eps_checked(bytes);
+                    let _ = <Shape<Vec<Point>>>::deserialize_eps(bytes);
                 } else {
                     let _ = full::<Vec<Item>>(bytes);
-                    let _ = <Vec<Item>>::deserialize_eps_checked(bytes);
+                    let _ = <Vec<Item>>::deserialize_eps(bytes);
                 }
             }
         }
@@ -785,11 +773,11 @@ fn test_mem_case() -> Result<()> {
     let v = vec!["a".to_string(), "bc".to_string()];
     let cursor = ser(&v)?;
     let bytes = cursor.as_bytes();
-    let mem_case = <Vec<String>>::read_mem_checked(bytes, bytes.len())?;
+    let mem_case = <Vec<String>>::read_mem(bytes, bytes.len())?;
     assert_eq!(*mem_case.uncase(), v);
     #[cfg(feature = "mmap")]
     {
-        let mmap_case = <Vec<String>>::read_mmap_checked(bytes, bytes.len(), Flags::empty())?;
+        let mmap_case = <Vec<String>>::read_mmap(bytes, bytes.len(), Flags::empty())?;
         assert_eq!(*mmap_case.uncase(), v);
     }
     Ok(())
@@ -806,20 +794,20 @@ fn assert_truncated<T: Serialize + Deserialize>(value: &T) -> Result<()> {
     let path = dir.join("data");
     for len in 0..bytes.len() {
         let prefix = &bytes[..len];
-        assert!(T::deserialize_full_checked(&mut &*prefix).is_err());
-        assert!(T::deserialize_eps_checked(prefix).is_err());
-        assert!(T::read_mem_checked(prefix, len).is_err());
+        assert!(T::deserialize_full(&mut &*prefix).is_err());
+        assert!(T::deserialize_eps(prefix).is_err());
+        assert!(T::read_mem(prefix, len).is_err());
         #[cfg(feature = "mmap")]
-        assert!(T::read_mmap_checked(prefix, len, Flags::empty()).is_err());
+        assert!(T::read_mmap(prefix, len, Flags::empty()).is_err());
         // Files are slower, so we test just the last few prefixes
         if len + 20 > bytes.len() {
             std::fs::write(&path, prefix)?;
-            assert!(T::load_full_checked(&path).is_err());
-            assert!(T::load_mem_checked(&path).is_err());
+            assert!(T::load_full(&path).is_err());
+            assert!(T::load_mem(&path).is_err());
             #[cfg(feature = "mmap")]
             {
-                assert!(T::load_mmap_checked(&path, Flags::empty()).is_err());
-                assert!(unsafe { T::mmap_checked(&path, Flags::empty()) }.is_err());
+                assert!(T::load_mmap(&path, Flags::empty()).is_err());
+                assert!(unsafe { T::mmap(&path, Flags::empty()) }.is_err());
             }
         }
     }
@@ -828,7 +816,7 @@ fn assert_truncated<T: Serialize + Deserialize>(value: &T) -> Result<()> {
 }
 
 #[test]
-#[cfg_attr(miri, ignore = "slow, and mmap_checked is not supported")]
+#[cfg_attr(miri, ignore = "slow, and mmap is not supported")]
 fn test_truncated() -> Result<()> {
     assert_truncated(&u64::MAX)?;
     assert_truncated(&vec![7_u8; 100])?;
@@ -843,16 +831,16 @@ fn test_files() -> Result<()> {
     std::fs::create_dir_all(&dir)?;
     let path = dir.join("data");
     let v = vec![1_u64, 2, 3];
-    v.store_checked(&path)?;
-    assert_eq!(<Vec<u64>>::load_full_checked(&path)?, v);
-    assert_eq!(*<Vec<u64>>::load_mem_checked(&path)?.uncase(), v.as_slice());
+    v.store(&path)?;
+    assert_eq!(<Vec<u64>>::load_full(&path)?, v);
+    assert_eq!(*<Vec<u64>>::load_mem(&path)?.uncase(), v.as_slice());
     #[cfg(feature = "mmap")]
     {
         assert_eq!(
-            *<Vec<u64>>::load_mmap_checked(&path, Flags::empty())?.uncase(),
+            *<Vec<u64>>::load_mmap(&path, Flags::empty())?.uncase(),
             v.as_slice()
         );
-        let mmap_case = unsafe { <Vec<u64>>::mmap_checked(&path, Flags::empty())? };
+        let mmap_case = unsafe { <Vec<u64>>::mmap(&path, Flags::empty())? };
         assert_eq!(*mmap_case.uncase(), v.as_slice());
     }
     std::fs::remove_dir_all(&dir)?;
@@ -900,7 +888,7 @@ fn test_padded_fields() -> Result<()> {
 
     let d = DeepWithPadded { v: vec![p, p] };
     let mut cursor = <AlignedCursor>::new();
-    unsafe { d.serialize_unchecked(&mut cursor)? };
+    d.serialize(&mut cursor)?;
     let e = unsafe { <DeepWithPadded>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(e.v, d.v.as_slice());
 
@@ -909,25 +897,25 @@ fn test_padded_fields() -> Result<()> {
         t: 3_u32,
     };
     let mut cursor = <AlignedCursor>::new();
-    unsafe { g.serialize_unchecked(&mut cursor)? };
+    g.serialize(&mut cursor)?;
     let f =
         unsafe { <GenericWithPadded<u32>>::deserialize_full_unchecked(&mut cursor.as_bytes())? };
     assert_eq!(f, g);
 
     let z = [ZeroCopyWithPadded { p, x: 4 }];
     let mut cursor = <AlignedCursor>::new();
-    unsafe { z.serialize_unchecked(&mut cursor)? };
+    z.serialize(&mut cursor)?;
     let e = unsafe { <[ZeroCopyWithPadded; 1]>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(*e, z);
-    let e = <[ZeroCopyWithPadded; 1]>::deserialize_eps_checked(cursor.as_bytes())?;
+    let e = <[ZeroCopyWithPadded; 1]>::deserialize_eps(cursor.as_bytes())?;
     assert_eq!(*e, z);
-    let f = <[ZeroCopyWithPadded; 1]>::deserialize_full_checked(&mut cursor.as_bytes())?;
+    let f = <[ZeroCopyWithPadded; 1]>::deserialize_full(&mut cursor.as_bytes())?;
     assert_eq!(f, z);
 
     let cursor = ser(&d)?;
-    let e = <DeepWithPadded>::deserialize_eps_checked(cursor.as_bytes())?;
+    let e = <DeepWithPadded>::deserialize_eps(cursor.as_bytes())?;
     assert_eq!(e.v, d.v.as_slice());
-    let f = <DeepWithPadded>::deserialize_full_checked(&mut cursor.as_bytes())?;
+    let f = <DeepWithPadded>::deserialize_full(&mut cursor.as_bytes())?;
     assert_eq!(f, d);
     Ok(())
 }
@@ -960,7 +948,7 @@ fn test_padded_value_initialized_for_reader() -> Result<()> {
         data: cursor.as_bytes(),
         sum: 0,
     };
-    assert_eq!(<Padded>::deserialize_full_checked(&mut reader)?, p);
+    assert_eq!(<Padded>::deserialize_full(&mut reader)?, p);
 
     let a = [p, p];
     let cursor = ser(&a)?;
@@ -968,7 +956,7 @@ fn test_padded_value_initialized_for_reader() -> Result<()> {
         data: cursor.as_bytes(),
         sum: 0,
     };
-    assert_eq!(<[Padded; 2]>::deserialize_full_checked(&mut reader)?, a);
+    assert_eq!(<[Padded; 2]>::deserialize_full(&mut reader)?, a);
     Ok(())
 }
 
@@ -982,13 +970,13 @@ fn test_padded_arbitrary_padding() -> Result<()> {
     let len = bytes.len();
     bytes[len - 16..].fill(0xAB);
     let cursor = <AlignedCursor>::from_slice(&bytes);
-    let e = <Vec<Padded>>::deserialize_eps_checked(cursor.as_bytes())?;
+    let e = <Vec<Padded>>::deserialize_eps(cursor.as_bytes())?;
     let p = Padded {
         a: 0xAB,
         b: 0xABABABAB,
     };
     assert_eq!(e, [p, p]);
-    let f = <Vec<Padded>>::deserialize_full_checked(&mut bytes.as_slice())?;
+    let f = <Vec<Padded>>::deserialize_full(&mut bytes.as_slice())?;
     assert_eq!(f, [p, p]);
     Ok(())
 }
@@ -1001,7 +989,7 @@ struct MaybeNever {
 #[test]
 fn test_empty_enum() -> Result<()> {
     let mut cursor = <AlignedCursor>::new();
-    MaybeNever { o: None }.serialize_checked(&mut cursor)?;
+    MaybeNever { o: None }.serialize(&mut cursor)?;
     let mut bytes = cursor.as_bytes().to_vec();
     // Turn None into Some, and append the tag of the empty enum
     *bytes.last_mut().unwrap() = 1;
@@ -1012,11 +1000,11 @@ fn test_empty_enum() -> Result<()> {
         let mut aligned = <AlignedCursor>::new();
         epserde::ser::WriteNoStd::write_all(&mut aligned, &bytes)?;
         assert!(matches!(
-            <MaybeNever>::deserialize_full_checked(&mut aligned.as_bytes()),
+            <MaybeNever>::deserialize_full(&mut aligned.as_bytes()),
             Err(Error::InvalidTag(t)) if t == tag
         ));
         assert!(matches!(
-            <MaybeNever>::deserialize_eps_checked(aligned.as_bytes()),
+            <MaybeNever>::deserialize_eps(aligned.as_bytes()),
             Err(Error::InvalidTag(t)) if t == tag
         ));
     }
@@ -1047,7 +1035,7 @@ where
     for<'a> DeserType<'a, T>: Serialize,
 {
     let cursor = ser(value)?;
-    let eps = T::deserialize_eps_checked(cursor.as_bytes())?;
+    let eps = T::deserialize_eps(cursor.as_bytes())?;
     let again = ser(&eps)?;
     assert_eq!(again.as_bytes(), cursor.as_bytes());
     Ok(())
@@ -1101,7 +1089,7 @@ fn assert_invalid<T: Deserialize>(cursor: &AlignedCursor) {
         Err(Error::InvalidValue(_))
     ));
     assert!(matches!(
-        T::deserialize_eps_checked(cursor.as_bytes()),
+        T::deserialize_eps(cursor.as_bytes()),
         Err(Error::InvalidValue(_))
     ));
 }
@@ -1113,7 +1101,7 @@ fn with_tail<T: Deserialize>(cursor: &AlignedCursor, tail: &[u8]) -> Result<T, E
     let corrupted = corrupt_tail(cursor, tail);
     let res = full::<T>(corrupted.as_bytes());
     assert_eq!(
-        T::deserialize_eps_checked(corrupted.as_bytes()).is_ok(),
+        T::deserialize_eps(corrupted.as_bytes()).is_ok(),
         res.is_ok()
     );
     res
@@ -1125,7 +1113,7 @@ fn test_validated_sequences() -> Result<()> {
     round_trip_full(v.clone())?;
     let cursor = ser(&v)?;
     assert_eq!(
-        <Vec<bool>>::deserialize_eps_checked(cursor.as_bytes())?,
+        <Vec<bool>>::deserialize_eps(cursor.as_bytes())?,
         v.as_slice()
     );
     assert_invalid::<Vec<bool>>(&corrupt_tail(&cursor, &[2]));
@@ -1170,10 +1158,7 @@ fn test_validated_structures() -> Result<()> {
     round_trip_full(w)?;
     round_trip_full(vec![w, w])?;
     let cursor = ser(&vec![w, w])?;
-    assert_eq!(
-        <Vec<WithBool>>::deserialize_eps_checked(cursor.as_bytes())?,
-        [w, w]
-    );
+    assert_eq!(<Vec<WithBool>>::deserialize_eps(cursor.as_bytes())?, [w, w]);
     // The last two bytes are the flag and the value of the last element
     assert_eq!(
         with_tail::<Vec<WithBool>>(&cursor, &[0, 0xFF])?,
@@ -1234,7 +1219,7 @@ fn test_validated_enums() -> Result<()> {
     round_trip_full(v.clone())?;
     let cursor = ser(&v)?;
     assert_eq!(
-        <Vec<DataEnum>>::deserialize_eps_checked(cursor.as_bytes())?,
+        <Vec<DataEnum>>::deserialize_eps(cursor.as_bytes())?,
         v.as_slice()
     );
     for (tail, d) in [
@@ -1260,7 +1245,7 @@ fn test_validated_self_discriminants() -> Result<()> {
     round_trip_full(v.clone())?;
     let cursor = ser(&v)?;
     assert_eq!(
-        <Vec<SelfDiscriminants>>::deserialize_eps_checked(cursor.as_bytes())?,
+        <Vec<SelfDiscriminants>>::deserialize_eps(cursor.as_bytes())?,
         v.as_slice()
     );
     for (tail, d) in [
@@ -1293,10 +1278,7 @@ fn test_validated_generic_self_discriminants() -> Result<()> {
     let v = vec![E::A([true]), E::B([2])];
     round_trip_full(v.clone())?;
     let cursor = ser(&v)?;
-    assert_eq!(
-        <Vec<E>>::deserialize_eps_checked(cursor.as_bytes())?,
-        v.as_slice()
-    );
+    assert_eq!(<Vec<E>>::deserialize_eps(cursor.as_bytes())?, v.as_slice());
     assert_eq!(with_tail::<Vec<E>>(&cursor, &[8, 0])?[1], E::A([false]));
     for tail in [[8, 2], [7, 0], [10, 0]] {
         assert_invalid::<Vec<E>>(&corrupt_tail(&cursor, &tail));
@@ -1338,9 +1320,9 @@ fn test_validated_padded_enum() -> Result<()> {
     );
     let v = vec![PaddedEnum::A(1), PaddedEnum::B(true, 2, 3), PaddedEnum::C];
     let cursor = ser(&v)?;
-    let f = <Vec<PaddedEnum<u16>>>::deserialize_full_checked(&mut cursor.as_bytes())?;
+    let f = <Vec<PaddedEnum<u16>>>::deserialize_full(&mut cursor.as_bytes())?;
     assert_eq!(f, v);
-    let e = <Vec<PaddedEnum<u16>>>::deserialize_eps_checked(cursor.as_bytes())?;
+    let e = <Vec<PaddedEnum<u16>>>::deserialize_eps(cursor.as_bytes())?;
     assert_eq!(e, v.as_slice());
 
     let size = size_of::<PaddedEnum<u16>>();
@@ -1431,7 +1413,7 @@ fn test_validated_corruption_sweep() -> Result<()> {
             corrupted.as_bytes_mut()[pos] = value;
             let bytes = corrupted.as_bytes();
             let _ = full::<Validated>(bytes);
-            let _ = <Validated>::deserialize_eps_checked(bytes);
+            let _ = <Validated>::deserialize_eps(bytes);
         }
     }
     Ok(())
@@ -1459,7 +1441,7 @@ fn test_ser_iter() -> Result<()> {
     assert_eq!(cursor.as_bytes(), ser(&flags)?.as_bytes());
     assert_eq!(full::<Vec<bool>>(cursor.as_bytes())?, flags);
     assert_eq!(
-        <Vec<bool>>::deserialize_eps_checked(cursor.as_bytes())?,
+        <Vec<bool>>::deserialize_eps(cursor.as_bytes())?,
         flags.as_slice()
     );
 
@@ -1468,7 +1450,7 @@ fn test_ser_iter() -> Result<()> {
     assert_eq!(cursor.as_bytes(), ser(&names)?.as_bytes());
     assert_eq!(full::<Vec<String>>(cursor.as_bytes())?, names);
     assert_eq!(
-        <Vec<String>>::deserialize_eps_checked(cursor.as_bytes())?,
+        <Vec<String>>::deserialize_eps(cursor.as_bytes())?,
         vec!["a", "ε"]
     );
     Ok(())
@@ -1495,16 +1477,16 @@ fn test_known_length() -> Result<()> {
         v: vec![true, false, true],
     };
     let cursor = ser(&flags)?;
-    assert_eq!(Bits::deserialize_eps_checked(cursor.as_bytes())?, flags);
+    assert_eq!(Bits::deserialize_eps(cursor.as_bytes())?, flags);
     // The vector is allocated at once and validated
     assert!(matches!(
-        Bits::deserialize_eps_checked(corrupt_tail(&cursor, &[2]).as_bytes()),
+        Bits::deserialize_eps(corrupt_tail(&cursor, &[2]).as_bytes()),
         Err(Error::InvalidValue(_))
     ));
     // A vector longer than the input is rejected
     for len in [4, 1 << 30, usize::MAX >> 1] {
         assert!(matches!(
-            Bits::deserialize_eps_checked(with_len(&cursor, 3, len).as_bytes()),
+            Bits::deserialize_eps(with_len(&cursor, 3, len).as_bytes()),
             Err(Error::ReadError | Error::CapacityOverflow)
         ));
     }
@@ -1514,19 +1496,19 @@ fn test_known_length() -> Result<()> {
     std::fs::create_dir_all(&dir)?;
     let path = dir.join("data");
     let v: Vec<u16> = (0..60_000).collect();
-    v.store_checked(&path)?;
-    assert_eq!(<Vec<u16>>::load_full_checked(&path)?, v);
-    flags.store_checked(&path)?;
-    assert_eq!(Bits::load_full_checked(&path)?, flags);
+    v.store(&path)?;
+    assert_eq!(<Vec<u16>>::load_full(&path)?, v);
+    flags.store(&path)?;
+    assert_eq!(Bits::load_full(&path)?, flags);
     std::fs::write(&path, corrupt_tail(&cursor, &[2]).as_bytes())?;
-    assert!(Bits::load_full_checked(&path).is_err());
+    assert!(Bits::load_full(&path).is_err());
     std::fs::write(&path, with_len(&cursor, 3, 1 << 30).as_bytes())?;
-    assert!(Bits::load_full_checked(&path).is_err());
+    assert!(Bits::load_full(&path).is_err());
     std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
 
-// The length of a file is just a hint for load_full_checked, so a file whose
+// The length of a file is just a hint for load_full, so a file whose
 // length does not fit a 32-bit isize can be loaded on all architectures (the
 // file is sparse, and only its first bytes are read)
 #[cfg(all(unix, not(miri)))]
@@ -1537,19 +1519,19 @@ fn test_long_file() -> Result<()> {
     let path = dir.join("data");
     let v: Vec<u64> = (0..1000).collect();
     for len in [3 << 30, 5 << 30] {
-        v.store_checked(&path)?;
+        v.store(&path)?;
         std::fs::OpenOptions::new()
             .write(true)
             .open(&path)?
             .set_len(len)?;
-        assert_eq!(<Vec<u64>>::load_full_checked(&path)?, v);
+        assert_eq!(<Vec<u64>>::load_full(&path)?, v);
     }
     std::fs::remove_dir_all(&dir)?;
     Ok(())
 }
 
-// A FIFO reports a length of zero, which is only a hint for load_full_checked,
-// and makes load_mem_checked and load_mmap_checked read the content first
+// A FIFO reports a length of zero, which is only a hint for load_full,
+// and makes load_mem and load_mmap read the content first
 #[cfg(all(unix, not(miri)))]
 #[test]
 fn test_fifo() -> Result<()> {
@@ -1575,14 +1557,14 @@ fn test_fifo() -> Result<()> {
             .map_err(|_| anyhow::anyhow!("writer panicked"))??;
         result
     };
-    assert_eq!(through_fifo(&|| <Vec<u64>>::load_full_checked(&path))?, v);
+    assert_eq!(through_fifo(&|| <Vec<u64>>::load_full(&path))?, v);
     assert_eq!(
-        through_fifo(&|| Ok(<Vec<u64>>::load_mem_checked(&path)?.uncase().to_vec()))?,
+        through_fifo(&|| Ok(<Vec<u64>>::load_mem(&path)?.uncase().to_vec()))?,
         v
     );
     #[cfg(feature = "mmap")]
     assert_eq!(
-        through_fifo(&|| Ok(<Vec<u64>>::load_mmap_checked(&path, Flags::empty())?
+        through_fifo(&|| Ok(<Vec<u64>>::load_mmap(&path, Flags::empty())?
             .uncase()
             .to_vec()))?,
         v
@@ -1591,12 +1573,26 @@ fn test_fifo() -> Result<()> {
     Ok(())
 }
 
-// A hand-written implementation of Serialize that does not flush the writer;
-// before writing, it waits for the given thread
-struct NoFlush(std::sync::Mutex<Option<std::thread::JoinHandle<()>>>);
+// A hand-written type that, before writing its bytes, waits for the given
+// thread
+struct WaitThenWrite(std::sync::Mutex<Option<std::thread::JoinHandle<()>>>);
 
-impl Serialize for NoFlush {
-    unsafe fn ser_on_field_write(
+impl TypeHash for WaitThenWrite {
+    fn type_hash(hasher: &mut impl core::hash::Hasher) {
+        core::hash::Hash::hash("WaitThenWrite", hasher);
+    }
+}
+
+impl AlignHash for WaitThenWrite {
+    fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
+}
+
+impl SerInner for WaitThenWrite {
+    type SerType = Self;
+    const IS_ZERO_COPY: bool = false;
+    epserde::chain_constants!();
+
+    fn _ser_inner(
         &self,
         backend: &mut impl epserde::ser::WriteWithNames,
     ) -> epserde::ser::Result<()> {
@@ -1607,13 +1603,9 @@ impl Serialize for NoFlush {
     }
 }
 
-// The constants of the checked methods; as the serialization type does not
-// implement TypeHash, the blanket implementation of Serialize does not apply
-impl_ser_inner!(NoFlush;);
-
-// The methods storing to a file must report the errors of the last write also
-// if the implementation of Serialize does not flush: here the last write fails
-// because the reader of a FIFO has been closed
+// The method storing to a file must report the errors of the last write: here
+// all writes are buffered, and the final one fails because the reader of a
+// FIFO has been closed
 #[cfg(all(unix, not(miri)))]
 #[test]
 fn test_store_last_write_error() -> Result<()> {
@@ -1630,15 +1622,10 @@ fn test_store_last_write_error() -> Result<()> {
         let path = path.clone();
         // Opens the FIFO, unblocking the writer, and immediately closes it
         let reader = std::thread::spawn(move || drop(std::fs::File::open(path)));
-        NoFlush(std::sync::Mutex::new(Some(reader)))
+        WaitThenWrite(std::sync::Mutex::new(Some(reader)))
     };
     assert!(matches!(
-        value().store_checked(&path),
-        Err(epserde::ser::Error::IoError(_))
-    ));
-    // SAFETY: the type writes only initialized bytes
-    assert!(matches!(
-        unsafe { value().store_unchecked(&path) },
+        value().store(&path),
         Err(epserde::ser::Error::IoError(_))
     ));
     std::fs::remove_dir_all(&dir)?;
@@ -1719,20 +1706,17 @@ mod framed {
 fn test_sub_backend() -> Result<()> {
     let framed = Framed(vec![true, false]);
     let cursor = ser(&framed)?;
-    assert_eq!(
-        Framed::deserialize_full_checked(&mut cursor.as_bytes())?,
-        framed
-    );
-    assert_eq!(Framed::deserialize_eps_checked(cursor.as_bytes())?, framed);
+    assert_eq!(Framed::deserialize_full(&mut cursor.as_bytes())?, framed);
+    assert_eq!(Framed::deserialize_eps(cursor.as_bytes())?, framed);
     // An invalid boolean in the blob is detected by the backends created by
     // the deserialization code
     let corrupted = corrupt_tail(&cursor, &[2]);
     assert!(matches!(
-        Framed::deserialize_full_checked(&mut corrupted.as_bytes()),
+        Framed::deserialize_full(&mut corrupted.as_bytes()),
         Err(Error::InvalidValue(_))
     ));
     assert!(matches!(
-        Framed::deserialize_eps_checked(corrupted.as_bytes()),
+        Framed::deserialize_eps(corrupted.as_bytes()),
         Err(Error::InvalidValue(_))
     ));
     Ok(())
@@ -1784,7 +1768,7 @@ fn test_packed_and_aligned() -> Result<()> {
     let cursor = ser(&v)?;
     assert_eq!(full::<Vec<Tight>>(cursor.as_bytes())?, v);
     assert_eq!(
-        <Vec<Tight>>::deserialize_eps_checked(cursor.as_bytes())?,
+        <Vec<Tight>>::deserialize_eps(cursor.as_bytes())?,
         v.as_slice()
     );
     // The last byte is the field c of the last element, at offset 5
@@ -1794,7 +1778,7 @@ fn test_packed_and_aligned() -> Result<()> {
         Err(Error::InvalidValue(_))
     ));
     assert!(matches!(
-        <Vec<Tight>>::deserialize_eps_checked(corrupted.as_bytes()),
+        <Vec<Tight>>::deserialize_eps(corrupted.as_bytes()),
         Err(Error::InvalidValue(_))
     ));
 
@@ -1817,7 +1801,7 @@ fn test_packed_and_aligned() -> Result<()> {
         }
         assert_eq!(full::<Vec<Packed2>>(cursor.as_bytes())?, packed);
         assert_eq!(
-            <Vec<Packed2>>::deserialize_eps_checked(cursor.as_bytes())?,
+            <Vec<Packed2>>::deserialize_eps(cursor.as_bytes())?,
             packed.as_slice()
         );
 
@@ -1828,7 +1812,7 @@ fn test_packed_and_aligned() -> Result<()> {
         }
         assert_eq!(full::<Vec<Aligned8>>(cursor.as_bytes())?, aligned);
         assert_eq!(
-            <Vec<Aligned8>>::deserialize_eps_checked(cursor.as_bytes())?,
+            <Vec<Aligned8>>::deserialize_eps(cursor.as_bytes())?,
             aligned.as_slice()
         );
     }

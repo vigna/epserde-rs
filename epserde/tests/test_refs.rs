@@ -13,7 +13,7 @@ fn test_slices() -> Result<()> {
     let s = v.as_slice();
     let t = vec![s, s, s];
     let mut cursor = AlignedCursor::<Aligned16>::new();
-    unsafe { t.serialize_unchecked(&mut cursor) }?;
+    t.serialize(&mut cursor)?;
 
     // References are erased in the serialization type, so the header hash
     // accepts owned deserialization types.
@@ -31,7 +31,7 @@ fn test_slices() -> Result<()> {
 fn test_ref_str() -> Result<()> {
     let t = vec!["a", "b", "c"];
     let mut cursor = AlignedCursor::<Aligned16>::new();
-    unsafe { t.serialize_unchecked(&mut cursor) }?;
+    t.serialize(&mut cursor)?;
 
     // References are erased in the serialization type, so the header hash
     // accepts the owned deserialization type.

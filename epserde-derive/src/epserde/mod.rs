@@ -118,14 +118,6 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
     // Validate per-field epserde attributes: the only valid field-level key is
     // force_full_copy.
     let validate_field = |field: &syn::Field| -> Result<(), syn::Error> {
-        let is_phantom_deser_data = matches!(
-            &field.ty,
-            syn::Type::Path(syn::TypePath { qself: None, path })
-                if path
-                    .segments
-                    .last()
-                    .is_some_and(|s| s.ident == "PhantomDeserData")
-        );
         for attr in &field.attrs {
             if !attr.meta.path().is_ident("epserde") {
                 continue;
@@ -139,15 +131,9 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
                         ));
                     }
                     if attrs.is_zero_copy {
-                        return Err(meta.error(
-                            "\"force_full_copy\" cannot appear inside a zero-copy type",
-                        ));
-                    }
-                    if is_phantom_deser_data {
-                        return Err(meta.error(
-                            "\"force_full_copy\" has no operational effect on a PhantomDeserData<T> field; \
-                             remove the marker, or migrate to PhantomData<T>",
-                        ));
+                        return Err(
+                            meta.error("\"force_full_copy\" cannot appear inside a zero-copy type")
+                        );
                     }
                     return Ok(());
                 }

@@ -37,16 +37,16 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Serialize
     #[cfg(feature = "schema")]
     {
-        let schema = data.serialize_with_schema_checked(&mut cursor)?;
+        let schema = data.serialize_with_schema(&mut cursor)?;
         println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
         println!();
     }
     #[cfg(not(feature = "schema"))]
-    let _bytes_written = data.serialize_checked(&mut cursor)?;
+    let _bytes_written = data.serialize(&mut cursor)?;
 
     // Do a full-copy deserialization
     cursor.set_position(0);
-    let full = <Type>::deserialize_full_checked(&mut cursor)?;
+    let full = <Type>::deserialize_full(&mut cursor)?;
     println!(
         "Full-copy deserialization: returns the deserializing type {}",
         core::any::type_name::<Type>(),
@@ -56,7 +56,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!();
 
     // Do an ε-copy deserialization
-    let eps = <Type>::deserialize_eps_checked(cursor.as_bytes())?;
+    let eps = <Type>::deserialize_eps(cursor.as_bytes())?;
     println!(
         "ε-copy deserialization: returns the associated deserialization type {}",
         core::any::type_name::<DeserType<'_, Type>>(),

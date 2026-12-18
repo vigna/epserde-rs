@@ -254,7 +254,7 @@ pub fn sample() -> Owned {
 /// Serializes `value` with the checked methods.
 fn serialize<T: Serialize>(value: &T) -> Result<AlignedCursor> {
     let mut cursor = <AlignedCursor>::new();
-    value.serialize_checked(&mut cursor)?;
+    value.serialize(&mut cursor)?;
     Ok(cursor)
 }
 
@@ -350,7 +350,7 @@ pub fn check(bytes: &[u8]) -> Result<bool> {
         again == full,
         "the serialization of {full:?} is deserialized to {again:?}"
     );
-    let eps = Owned::deserialize_eps_checked(cursor.as_bytes())?;
+    let eps = Owned::deserialize_eps(cursor.as_bytes())?;
     ensure!(
         serialize(&eps)?.as_bytes() == cursor.as_bytes(),
         "the serializations of {full:?} and of its ε-copy deserialization differ"
@@ -369,7 +369,7 @@ pub fn check_padded(bytes: &[u8]) -> Result<bool> {
         return Ok(false);
     };
     let cursor = serialize(&value)?;
-    let eps = PaddedOwned::deserialize_eps_checked(cursor.as_bytes())?;
+    let eps = PaddedOwned::deserialize_eps(cursor.as_bytes())?;
     ensure!(
         eps.loose == value.loose.as_slice()
             && eps.padded == value.padded.as_slice()
@@ -382,7 +382,7 @@ pub fn check_padded(bytes: &[u8]) -> Result<bool> {
     // The same bytes must be obtained from the original data, whose padding is
     // arbitrary, and from the new data, whose padding is zero
     let original = <AlignedCursor>::from_slice(bytes);
-    let original = PaddedOwned::deserialize_eps_checked(original.as_bytes())?;
+    let original = PaddedOwned::deserialize_eps(original.as_bytes())?;
     ensure!(
         serialize(&original)?.as_bytes() == cursor.as_bytes()
             && serialize(&eps)?.as_bytes() == cursor.as_bytes(),
@@ -407,8 +407,8 @@ where
     // ε-copy deserialization needs aligned memory
     let cursor = <AlignedCursor>::from_slice(bytes);
     let bytes = cursor.as_bytes();
-    let full = T::deserialize_full_checked(&mut &bytes[..]);
-    let eps = T::deserialize_eps_checked(bytes);
+    let full = T::deserialize_full(&mut &bytes[..]);
+    let eps = T::deserialize_eps(bytes);
     let (full, eps) = match (full, eps) {
         (Ok(full), Ok(eps)) => (full, eps),
         (Err(_), Err(_)) => return Ok(None),

@@ -18,7 +18,7 @@ use epserde::prelude::*;
 /// Serializes the given value and returns the raw byte stream.
 fn serialized_bytes<T: Serialize>(value: &T) -> anyhow::Result<Vec<u8>> {
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { value.serialize_unchecked(&mut cursor)? };
+    value.serialize(&mut cursor)?;
     Ok(cursor.as_bytes().to_vec())
 }
 
@@ -138,7 +138,7 @@ fn test_ser_file_open_error() -> anyhow::Result<()> {
     use std::error::Error;
 
     let v = vec![1_i64];
-    let err = match unsafe { v.store_unchecked("/nonexistent/epserde-ser-test") } {
+    let err = match v.store("/nonexistent/epserde-ser-test") {
         Ok(_) => anyhow::bail!("storing to a nonexistent directory should have failed"),
         Err(err) => err,
     };

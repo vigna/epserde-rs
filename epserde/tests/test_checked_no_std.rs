@@ -44,18 +44,18 @@ fn test_round_trip() -> Result<()> {
     };
 
     let mut cursor = <AlignedCursor>::new();
-    data.serialize_checked(&mut cursor)?;
+    data.serialize(&mut cursor)?;
     let bytes = cursor.as_bytes();
 
-    let full = <Data<Vec<Flagged>>>::deserialize_full_checked(&mut &bytes[..])?;
+    let full = <Data<Vec<Flagged>>>::deserialize_full(&mut &bytes[..])?;
     assert_eq!(full, data);
 
-    let eps = <Data<Vec<Flagged>>>::deserialize_eps_checked(bytes)?;
+    let eps = <Data<Vec<Flagged>>>::deserialize_eps(bytes)?;
     assert_eq!(eps.values, data.values);
     assert_eq!(eps.name, data.name);
     assert_eq!(eps.flagged, data.flagged);
 
-    let mem_case = <Data<Vec<Flagged>>>::read_mem_checked(bytes, bytes.len())?;
+    let mem_case = <Data<Vec<Flagged>>>::read_mem(bytes, bytes.len())?;
     assert_eq!(mem_case.uncase().flagged, data.flagged);
 
     // The last byte is the flag of the last element
@@ -63,11 +63,11 @@ fn test_round_trip() -> Result<()> {
     cursor.as_bytes_mut()[len - 1] = 2;
     let bytes = cursor.as_bytes();
     assert!(matches!(
-        <Data<Vec<Flagged>>>::deserialize_full_checked(&mut &bytes[..]),
+        <Data<Vec<Flagged>>>::deserialize_full(&mut &bytes[..]),
         Err(Error::InvalidValue(_))
     ));
     assert!(matches!(
-        <Data<Vec<Flagged>>>::deserialize_eps_checked(bytes),
+        <Data<Vec<Flagged>>>::deserialize_eps(bytes),
         Err(Error::InvalidValue(_))
     ));
     Ok(())

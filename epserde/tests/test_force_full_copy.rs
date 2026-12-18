@@ -32,7 +32,7 @@ fn test_force_full_copy_pins_wrapper() -> anyhow::Result<()> {
         inner: A(vec![1, 2, 3, 4]),
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize_unchecked(&mut cursor)? };
+    original.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <PinnedWrapper<Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
@@ -62,7 +62,7 @@ fn test_force_full_copy_internal_zero_copy() -> anyhow::Result<()> {
         data: vec![10, 20, 30],
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize_unchecked(&mut cursor)? };
+    original.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <InternalZeroCopy<i32>>::deserialize_full_unchecked(&mut cursor)? };
@@ -92,7 +92,7 @@ enum E<T> {
 fn test_force_full_copy_enum() -> anyhow::Result<()> {
     let original: E<Vec<u32>> = E::Wrapped(A(vec![5, 6, 7]));
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize_unchecked(&mut cursor)? };
+    original.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <E<Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
@@ -122,7 +122,7 @@ fn test_default_substitution_through_wrapper() -> anyhow::Result<()> {
         inner: A(vec![1, 2, 3, 4]),
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize_unchecked(&mut cursor)? };
+    original.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <DefaultWrapper<Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
@@ -154,7 +154,7 @@ fn test_force_full_copy_mixed_eps_copy_and_pinned() -> anyhow::Result<()> {
         b: A(vec![4, 5, 6]),
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize_unchecked(&mut cursor)? };
+    original.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <Split<Vec<u32>, Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };
@@ -185,7 +185,7 @@ fn test_default_mixed_position() -> anyhow::Result<()> {
         wrapped: A(vec![30, 40, 50]),
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize_unchecked(&mut cursor)? };
+    original.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <Mixed<Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };

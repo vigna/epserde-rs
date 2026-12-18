@@ -9,5 +9,5 @@ use epserde::prelude::*;
 // Owned has a deserialization type, but it cannot be deserialized
 
 fn main() {
-    let _ = <epserde::deser::Owned<Vec<u8>>>::deserialize_eps_checked(&[]);
+    let _ = <epserde::deser::Owned<Vec<u8>>>::deserialize_eps(&[]);
 }

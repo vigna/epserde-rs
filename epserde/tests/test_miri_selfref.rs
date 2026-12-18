@@ -38,7 +38,7 @@ use epserde::prelude::*;
 fn make() -> anyhow::Result<MemCase<Vec<i32>>> {
     let v: Vec<i32> = vec![1, 2, 3, 4];
     let mut buffer = Vec::new();
-    unsafe { v.serialize_unchecked(&mut buffer)? };
+    v.serialize(&mut buffer)?;
     let cursor = <AlignedCursor>::from_slice(&buffer);
     let mc = unsafe { <Vec<i32>>::read_mem_unchecked(cursor, buffer.len())? };
     Ok(mc)
@@ -101,7 +101,7 @@ fn test_control_eps_no_memcase() -> anyhow::Result<()> {
     // Use an AlignedCursor so the bytes meet ε-serde's alignment requirement
     // (a plain Vec<u8> is not guaranteed aligned, which Miri rejects).
     let mut cursor = <AlignedCursor>::new();
-    unsafe { v.serialize_unchecked(&mut cursor)? };
+    v.serialize(&mut cursor)?;
     let s: &[i32] = unsafe { <Vec<i32>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(s, &[1, 2, 3, 4]);
     assert_eq!(s.iter().sum::<i32>(), 10);
@@ -113,7 +113,7 @@ fn test_control_eps_no_memcase() -> anyhow::Result<()> {
 fn test_control_memcase_in_place() -> anyhow::Result<()> {
     let v: Vec<i32> = vec![1, 2, 3, 4];
     let mut buffer = Vec::new();
-    unsafe { v.serialize_unchecked(&mut buffer)? };
+    v.serialize(&mut buffer)?;
     let cursor = <AlignedCursor>::from_slice(&buffer);
     let mc = unsafe { <Vec<i32>>::read_mem_unchecked(cursor, buffer.len())? };
     let s: &[i32] = mc.uncase();

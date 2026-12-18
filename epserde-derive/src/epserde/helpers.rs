@@ -330,11 +330,10 @@ pub(crate) fn gen_zero_copy_impl(
 /// `_deser_eps_inner` body's struct literal.
 ///
 /// For each field this is either a `_deser_full_inner` call, a
-/// `_deser_eps_inner` call, a literal `PhantomData`, or a
-/// `_deser_eps_inner_special` call for `PhantomDeserData`. The choice
+/// `_deser_eps_inner` call, or a literal `PhantomData`. The choice
 /// between `_deser_full_inner` and `_deser_eps_inner` is taken by the
-/// caller via `deser_full`; the `PhantomData` and `PhantomDeserData`
-/// branches override that choice based on the field type.
+/// caller via `deser_full`; the `PhantomData` branch overrides that choice
+/// based on the field type.
 ///
 /// The type of `field_name` is [`proc_macro2::TokenStream`] because it can be
 /// either an identifier (for named fields) or an index (for unnamed fields).
@@ -349,21 +348,18 @@ pub(crate) fn gen_eps_deser_method_call(
     }) = field_type
     {
         // This is a pretty weak check, as a user could define its own
-        // PhantomDeserData, but it should be good enough in practice.
-        // The two checks below are mutually exclusive (a path has
-        // exactly one last segment). Note that we must accept a leading
-        // colon, as in ::core::marker::PhantomData, mirroring the
-        // replaceable-parameter walk.
-        if let Some(segment) = segments.last() {
-            if segment.ident == "PhantomDeserData" {
-                return syn::parse_quote!(#field_name: <#field_type>::_deser_eps_inner_special(backend)?);
-            }
-            // PhantomData<...> is handled natively: emit a literal
-            // PhantomData whose generic parameter is inferred from the
-            // surrounding Self::DeserType<'a> struct literal.
-            if segment.ident == "PhantomData" {
-                return syn::parse_quote!(#field_name: ::core::marker::PhantomData);
-            }
+        // PhantomData, but it should be good enough in practice. Note that
+        // we must accept a leading colon, as in ::core::marker::PhantomData,
+        // mirroring the replaceable-parameter walk.
+        //
+        // PhantomData<...> is handled natively: emit a literal PhantomData
+        // whose generic parameter is inferred from the surrounding
+        // Self::DeserType<'a> struct literal.
+        if segments
+            .last()
+            .is_some_and(|segment| segment.ident == "PhantomData")
+        {
+            return syn::parse_quote!(#field_name: ::core::marker::PhantomData);
         }
     }
 

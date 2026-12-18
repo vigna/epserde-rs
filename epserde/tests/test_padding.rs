@@ -185,8 +185,7 @@ macro_rules! layout {
 /// Serializes a value.
 fn ser(value: &impl Serialize) -> Result<Vec<u8>> {
     let mut cursor = <AlignedCursor>::new();
-    // SAFETY: the types of the tests have derived implementations
-    unsafe { value.serialize_unchecked(&mut cursor)? };
+    value.serialize(&mut cursor)?;
     Ok(cursor.as_bytes().to_vec())
 }
 
@@ -344,9 +343,9 @@ fn test_deep() -> Result<()> {
 
     {
         let mut cursor = <AlignedCursor>::new();
-        value.serialize_checked(&mut cursor)?;
+        value.serialize(&mut cursor)?;
         assert_eq!(cursor.as_bytes(), bytes);
-        let full = <Deep<Vec<Padded>>>::deserialize_full_checked(&mut cursor.as_bytes())?;
+        let full = <Deep<Vec<Padded>>>::deserialize_full(&mut cursor.as_bytes())?;
         assert_eq!(full, value);
     }
     Ok(())
@@ -564,8 +563,7 @@ fn test_schema() -> Result<()> {
     let layout = layout![1_u8, Pad(3), 2_u32].repeat(len);
     let values = dirty(&vec![Padded { a: 1, b: 2 }; len], &layout);
     let mut cursor = <AlignedCursor>::new();
-    // SAFETY: the type has a derived implementation
-    let schema = unsafe { values.serialize_with_schema_unchecked(&mut cursor)? };
+    let schema = values.serialize_with_schema(&mut cursor)?;
     assert_eq!(cursor.as_bytes(), ser(&values)?);
     let rows = schema
         .0

@@ -80,18 +80,18 @@ fn run(file_name: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
     // Serialize
     #[cfg(feature = "schema")]
     {
-        let schema = data.serialize_with_schema_checked(&mut file)?;
+        let schema = data.serialize_with_schema(&mut file)?;
         println!("{}", schema.to_csv_with_data(&std::fs::read(file_name)?));
         println!();
     }
     #[cfg(not(feature = "schema"))]
-    let _bytes_written = data.serialize_checked(&mut file)?;
+    let _bytes_written = data.serialize(&mut file)?;
 
     drop(file);
 
     // Do a full-copy deserialization with vectors
     let mut file = std::fs::File::open(file_name)?;
-    let full = Type::deserialize_full_checked(&mut file)?;
+    let full = Type::deserialize_full(&mut file)?;
     println!(
         "Full-copy deserialization: returns the deserializing type {}",
         core::any::type_name::<Type>(),
@@ -103,7 +103,7 @@ fn run(file_name: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
 
     // Do a full-copy deserialization with one boxed slice
     let mut file = std::fs::File::open(file_name)?;
-    let full = TypeOneBoxed::deserialize_full_checked(&mut file)?;
+    let full = TypeOneBoxed::deserialize_full(&mut file)?;
     println!(
         "Full-copy deserialization: returns the deserializing type {}",
         core::any::type_name::<TypeOneBoxed>(),
@@ -114,7 +114,7 @@ fn run(file_name: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
 
     // Do a full-copy deserialization with boxed slices
     let mut file = std::fs::File::open(file_name)?;
-    let full = TypeBothBoxed::deserialize_full_checked(&mut file)?;
+    let full = TypeBothBoxed::deserialize_full(&mut file)?;
     println!(
         "Full-copy deserialization: returns the deserializing type {}",
         core::any::type_name::<TypeBothBoxed>(),
@@ -126,7 +126,7 @@ fn run(file_name: &std::path::Path) -> Result<(), Box<dyn std::error::Error>> {
     // Do an ε-copy deserialization
     // The data must be aligned, which std::fs::read does not guarantee
     let cursor = <AlignedCursor>::from_slice(&std::fs::read(file_name)?);
-    let eps = Type::deserialize_eps_checked(cursor.as_bytes())?;
+    let eps = Type::deserialize_eps(cursor.as_bytes())?;
     println!(
         "ε-copy deserialization: returns the associated deserialization type {}",
         core::any::type_name::<DeserType<'_, Type>>(),

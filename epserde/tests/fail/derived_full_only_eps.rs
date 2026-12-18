@@ -51,5 +51,5 @@ struct Pair<T> {
 // no ε-copy methods
 
 fn main() {
-    let _ = <Pair<FullOnly>>::deserialize_eps_checked(&[]);
+    let _ = <Pair<FullOnly>>::deserialize_eps(&[]);
 }

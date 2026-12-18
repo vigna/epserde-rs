@@ -27,7 +27,7 @@ where
     {
         let mut cursor = <AlignedCursor>::new();
 
-        let mut schema = unsafe { s.serialize_with_schema_unchecked(&mut cursor)? };
+        let mut schema = s.serialize_with_schema(&mut cursor)?;
         schema.0.sort_by_key(|a| a.offset);
 
         cursor.set_position(0);
@@ -43,7 +43,7 @@ where
     }
     {
         let mut cursor = <AlignedCursor>::new();
-        unsafe { s.serialize_unchecked(&mut cursor)? };
+        s.serialize(&mut cursor)?;
 
         cursor.set_position(0);
         let full_copy = unsafe { <Deser>::deserialize_full_unchecked(&mut cursor)? };
@@ -75,7 +75,7 @@ fn test_references() -> Result<()> {
 fn test_erasure_vec() -> Result<()> {
     let data = vec![1, 2, 3];
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { data.serialize_unchecked(&mut cursor)? };
+    data.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let boxed = unsafe { <Box<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
@@ -98,7 +98,7 @@ fn test_erasure_vec() -> Result<()> {
 
     let data = Box::new(vec![1, 2, 3]);
     cursor.set_position(0);
-    unsafe { data.serialize_unchecked(&mut cursor)? };
+    data.serialize(&mut cursor)?;
     cursor.set_position(0);
     let unbox = unsafe { <Vec<i32>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(*data, unbox);
@@ -107,7 +107,7 @@ fn test_erasure_vec() -> Result<()> {
 
     let data = Rc::new(vec![1, 2, 3]);
     cursor.set_position(0);
-    unsafe { data.serialize_unchecked(&mut cursor)? };
+    data.serialize(&mut cursor)?;
     cursor.set_position(0);
     let unrc = unsafe { <Vec<i32>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(*data, unrc);
@@ -116,7 +116,7 @@ fn test_erasure_vec() -> Result<()> {
 
     let data = Arc::new(vec![1, 2, 3]);
     cursor.set_position(0);
-    unsafe { data.serialize_unchecked(&mut cursor)? };
+    data.serialize(&mut cursor)?;
     cursor.set_position(0);
     let unarc = unsafe { <Vec<i32>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(*data, unarc);
@@ -132,7 +132,7 @@ fn test_erasure_struct() -> Result<()> {
     struct Data<A>(A);
     let data = Data(vec![1, 2, 3]);
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { data.serialize_unchecked(&mut cursor)? };
+    data.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let boxed = unsafe { <Data<Box<Vec<i32>>>>::deserialize_full_unchecked(&mut cursor)? };
@@ -156,7 +156,7 @@ fn test_erasure_struct() -> Result<()> {
 
     let data = Data(Box::new(vec![1, 2, 3]));
     cursor.set_position(0);
-    unsafe { data.serialize_unchecked(&mut cursor)? };
+    data.serialize(&mut cursor)?;
     cursor.set_position(0);
     let unbox = unsafe { <Data<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(*data.0, unbox.0);
@@ -166,7 +166,7 @@ fn test_erasure_struct() -> Result<()> {
 
     let data = Data(Rc::new(vec![1, 2, 3]));
     cursor.set_position(0);
-    unsafe { data.serialize_unchecked(&mut cursor)? };
+    data.serialize(&mut cursor)?;
     cursor.set_position(0);
     let unrc = unsafe { <Data<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(*data.0, unrc.0);
@@ -176,7 +176,7 @@ fn test_erasure_struct() -> Result<()> {
 
     let data = Data(Arc::new(vec![1, 2, 3]));
     cursor.set_position(0);
-    unsafe { data.serialize_unchecked(&mut cursor)? };
+    data.serialize(&mut cursor)?;
     cursor.set_position(0);
     let unarc = unsafe { <Data<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(*data.0, unarc.0);

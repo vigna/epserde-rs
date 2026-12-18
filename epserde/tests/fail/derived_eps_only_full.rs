@@ -60,5 +60,5 @@ struct Pair<T> {
 // full-copy methods
 
 fn main() {
-    let _ = <Pair<EpsOnly>>::deserialize_full_checked(&mut &[][..]);
+    let _ = <Pair<EpsOnly>>::deserialize_full(&mut &[][..]);
 }

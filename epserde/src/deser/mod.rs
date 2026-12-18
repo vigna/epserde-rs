@@ -8,16 +8,16 @@
 //! Deserialization traits and types.
 //!
 //! [`Deserialize`] is the main deserialization trait. The method
-//! [`deserialize_eps_checked`] implements ε-copy deserialization, whereas
-//! [`deserialize_full_checked`] implements full-copy deserialization; both have
+//! [`deserialize_eps`] implements ε-copy deserialization, whereas
+//! [`deserialize_full`] implements full-copy deserialization; both have
 //! an [unchecked version]. The two kinds of deserialization have separate
 //! traits, [`DeserializeEps`] and [`DeserializeFull`], and [`Deserialize`]
 //! is implemented by the types supporting both. Their implementations are
 //! based on [`DeserEpsInner`] and [`DeserFullInner`], which are automatically
 //! derived with `#[derive(Epserde)]`.
 //!
-//! [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps_checked
-//! [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full_checked
+//! [`deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
+//! [`deserialize_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full
 //! [unchecked version]: Deserialize#unchecked-deserialization
 
 use crate::ser::SerInner;
@@ -85,10 +85,10 @@ impl core::fmt::Display for Hash256 {
 #[non_exhaustive]
 /// Errors that can happen during deserialization.
 pub enum Error {
-    /// A convenience method (e.g., [`DeserializeFull::load_full_checked`]) could
+    /// A convenience method (e.g., [`DeserializeFull::load_full`]) could
     /// not open the provided file or read its metadata.
     ///
-    /// [`DeserializeFull::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full_checked
+    /// [`DeserializeFull::load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
     #[cfg(feature = "std")]
     #[error("Error opening or inspecting file during ε-serde deserialization: {0}")]
     FileOpenError(#[source] std::io::Error),
@@ -527,8 +527,8 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 /// so that their methods behave in the same way for all types, and to hide
 /// internal deserialization methods.
 ///
-/// The main methods are [`deserialize_full_checked`], which full-copy
-/// deserializes from a reader, and [`deserialize_eps_checked`], which ε-copy
+/// The main methods are [`deserialize_full`], which full-copy
+/// deserializes from a reader, and [`deserialize_eps`], which ε-copy
 /// deserializes from a byte slice. There are also convenience methods that
 /// load, or map into memory, data that has been previously serialized; those
 /// performing ε-copy deserialization return a [`MemCase`], which contains both
@@ -536,14 +536,14 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 ///
 /// | Method                       | Deserialization | Source     | Memory              |
 /// | ---------------------------- | --------------- | ---------- | ------------------- |
-/// | [`deserialize_full_checked`] | full-copy       | reader     |                     |
-/// | [`load_full_checked`]        | full-copy       | file       |                     |
-/// | [`deserialize_eps_checked`]  | ε-copy          | byte slice | the slice           |
-/// | [`read_mem_checked`]         | ε-copy          | reader     | heap                |
-/// | [`load_mem_checked`]         | ε-copy          | file       | heap                |
-/// | [`read_mmap_checked`]        | ε-copy          | reader     | `mmap()`-allocated  |
-/// | [`load_mmap_checked`]        | ε-copy          | file       | `mmap()`-allocated  |
-/// | [`mmap_checked`]             | ε-copy          | file       | memory-mapped file  |
+/// | [`deserialize_full`] | full-copy       | reader     |                     |
+/// | [`load_full`]        | full-copy       | file       |                     |
+/// | [`deserialize_eps`]  | ε-copy          | byte slice | the slice           |
+/// | [`read_mem`]         | ε-copy          | reader     | heap                |
+/// | [`load_mem`]         | ε-copy          | file       | heap                |
+/// | [`read_mmap`]        | ε-copy          | reader     | `mmap()`-allocated  |
+/// | [`load_mmap`]        | ε-copy          | file       | `mmap()`-allocated  |
+/// | [`mmap`]             | ε-copy          | file       | memory-mapped file  |
 ///
 /// ε-serde supports many [standard types]; you can make your own types
 /// deserializable with the [`Epserde`] derive macro, which can be controlled by
@@ -552,7 +552,7 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 /// # Checked deserialization
 ///
 /// The methods above are _checked_: they validate the deserialized values, so
-/// they are safe whatever the input (except for [`mmap_checked`], as the file
+/// they are safe whatever the input (except for [`mmap`], as the file
 /// might be modified while it is mapped).
 ///
 /// Validation takes [linear time] on strings, and on sequences of zero-copy
@@ -602,16 +602,16 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 /// ε-copy deserialized structure, instead, contains references to the
 /// serialized data, which must thus be sufficiently aligned:
 ///
-/// - if you pass a byte slice to [`deserialize_eps_checked`], it is your
+/// - if you pass a byte slice to [`deserialize_eps`], it is your
 ///   responsibility to make sure that the address of the slice is a multiple of
 ///   the value returned by [`DeserEpsInner::EPS_ALIGN_OF`] on the type; the
 ///   documentation of the method explains how to obtain such a slice;
 ///
-/// - the methods reading data into memory ([`read_mem_checked`],
-///   [`load_mem_checked`], [`read_mmap_checked`], and [`load_mmap_checked`])
+/// - the methods reading data into memory ([`read_mem`],
+///   [`load_mem`], [`read_mmap`], and [`load_mmap`])
 ///   store the data with that alignment;
 ///
-/// - [`mmap_checked`] provides an alignment to the size of a page, which is
+/// - [`mmap`] provides an alignment to the size of a page, which is
 ///   sufficient unless the data contains a zero-copy type with a larger
 ///   alignment;
 ///
@@ -665,7 +665,7 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 /// The following issues concern all methods:
 ///
 /// - Memory-mapped files might be modified externally. For this reason,
-///   [`mmap_checked`] is unsafe, too, but its only safety requirement is that
+///   [`mmap`] is unsafe, too, but its only safety requirement is that
 ///   the file is not modified while it is mapped.
 ///
 /// - Malicious [`TypeHash`]/[`AlignHash`] implementations may lead to reading
@@ -678,14 +678,14 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 /// that is in the eye of the beholder.
 ///
 /// [unchecked mode]: Unchecked
-/// [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full_checked
-/// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps_checked
-/// [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full_checked
-/// [`read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem_checked
-/// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_checked
-/// [`read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap_checked
-/// [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap_checked
-/// [`mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap_checked
+/// [`deserialize_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full
+/// [`deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
+/// [`load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
+/// [`read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem
+/// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
+/// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
+/// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
+/// [`mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap
 /// [`deserialize_eps_unchecked`]: DeserializeEps::deserialize_eps_unchecked
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [assertions]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
@@ -726,7 +726,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     /// zero-copy values whose type has invalid bit patterns (e.g., `bool`).
     /// Moreover, as the length of the input is not known, large vectors of
     /// zero-copy values are read in chunks, to bound [memory usage]: to
-    /// deserialize the content of a file, [`load_full_checked`] is faster. See
+    /// deserialize the content of a file, [`load_full`] is faster. See
     /// the [`checked`] module for more details.
     ///
     /// If the data comes from a correct serialization, you can avoid the cost
@@ -734,10 +734,10 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     ///
     /// [linear time]: crate::checked#linear-time-validation
     /// [memory usage]: crate::checked#memory-usage
-    /// [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full_checked
+    /// [`load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
     /// [`checked`]: crate::checked
     /// [unchecked version]: Self::deserialize_full_unchecked
-    fn deserialize_full_checked(backend: &mut impl ReadNoStd) -> Result<Self> {
+    fn deserialize_full(backend: &mut impl ReadNoStd) -> Result<Self> {
         const { <Self as SerInner>::ASSERTIONS };
         let mut backend = ReaderWithPos::new(backend);
         check_header::<Self>(&mut backend)?;
@@ -746,11 +746,11 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
 
     /// Convenience method to fully deserialize from a file.
     ///
-    /// The content of the file is validated as in [`deserialize_full_checked`].
+    /// The content of the file is validated as in [`deserialize_full`].
     ///
-    /// [`deserialize_full_checked`]: Self::deserialize_full_checked
+    /// [`deserialize_full`]: Self::deserialize_full
     #[cfg(feature = "std")]
-    fn load_full_checked(path: impl AsRef<Path>) -> anyhow::Result<Self> {
+    fn load_full(path: impl AsRef<Path>) -> anyhow::Result<Self> {
         const { <Self as SerInner>::ASSERTIONS };
         let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
         // The length of the file is a hint bounding the memory allocated at
@@ -767,7 +767,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
         Ok(Self::_deser_full_inner(&mut backend)?)
     }
 
-    /// Unchecked version of [`deserialize_full_checked`].
+    /// Unchecked version of [`deserialize_full`].
     ///
     /// This method does not validate the deserialized values, so it can be
     /// faster, but it must be used only on data coming from a correct
@@ -777,7 +777,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     ///
     /// See the [trait documentation].
     ///
-    /// [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full_checked
+    /// [`deserialize_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full
     /// [trait documentation]: Deserialize#safety
     unsafe fn deserialize_full_unchecked(backend: &mut impl ReadNoStd) -> Result<Self> {
         // SAFETY: the caller makes the promise of unchecked mode (see the
@@ -787,7 +787,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
         Self::_deser_full_inner(&mut backend)
     }
 
-    /// Unchecked version of [`load_full_checked`].
+    /// Unchecked version of [`load_full`].
     ///
     /// This method does not validate the deserialized values, so it can be
     /// faster, but it must be used only on data coming from a correct
@@ -797,7 +797,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     ///
     /// See the [trait documentation].
     ///
-    /// [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full_checked
+    /// [`load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
     /// [trait documentation]: Deserialize#safety
     #[cfg(feature = "std")]
     unsafe fn load_full_unchecked(path: impl AsRef<Path>) -> anyhow::Result<Self> {
@@ -839,8 +839,8 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// `backend`. In general, a vector of bytes is not sufficiently aligned:
     ///
     /// - if the data is in a file or comes from a reader, use one of the
-    ///   methods loading data into memory, such as [`load_mem_checked`] and
-    ///   [`read_mem_checked`], which allocate memory with a sufficient
+    ///   methods loading data into memory, such as [`load_mem`] and
+    ///   [`read_mem`], which allocate memory with a sufficient
     ///   alignment;
     ///
     /// - if you allocate memory yourself, use the constant
@@ -848,7 +848,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///   alignment of its blocks is sufficient;
     ///
     /// - if the data is already in memory, but it is not sufficiently aligned,
-    ///   pass it to [`read_mem_checked`], which will copy it.
+    ///   pass it to [`read_mem`], which will copy it.
     ///
     /// See the [alignment section] of the trait documentation for more details.
     ///
@@ -858,36 +858,36 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// # use epserde::prelude::*;
     /// let data = vec![1_u128, 2, 3];
     /// let mut bytes = Vec::new();
-    /// data.serialize_checked(&mut bytes)?;
+    /// data.serialize(&mut bytes)?;
     ///
     /// // The vector might be sufficiently aligned, but there is no guarantee
     /// if bytes.as_ptr() as usize % <Vec<u128>>::EPS_ALIGN_OF == 0 {
-    ///     let eps = <Vec<u128>>::deserialize_eps_checked(&bytes)?;
+    ///     let eps = <Vec<u128>>::deserialize_eps(&bytes)?;
     ///     assert_eq!(eps, data);
     /// }
     ///
     /// // This method copies the bytes into memory with a sufficient alignment
-    /// let case = <Vec<u128>>::read_mem_checked(bytes.as_slice(), bytes.len())?;
+    /// let case = <Vec<u128>>::read_mem(bytes.as_slice(), bytes.len())?;
     /// assert_eq!(**case.uncase(), data);
     ///
     /// // The blocks of an AlignedCursor are by default aligned to 16 bytes
     /// assert!(<Vec<u128>>::EPS_ALIGN_OF <= 16);
     /// let cursor = <AlignedCursor>::from_slice(&bytes);
-    /// let eps = <Vec<u128>>::deserialize_eps_checked(cursor.as_bytes())?;
+    /// let eps = <Vec<u128>>::deserialize_eps(cursor.as_bytes())?;
     /// assert_eq!(eps, data);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
     /// [`EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
     /// [alignment error]: Error::AlignmentError
-    /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_checked
-    /// [`read_mem_checked`]: Self::read_mem_checked
+    /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
+    /// [`read_mem`]: Self::read_mem
     /// [`AlignedCursor`]: crate::utils::AlignedCursor
     /// [alignment section]: Deserialize#alignment
     /// [linear time]: crate::checked#linear-time-validation
     /// [`checked`]: crate::checked
     /// [unchecked version]: Self::deserialize_eps_unchecked
-    fn deserialize_eps_checked(backend: &'_ [u8]) -> Result<Self::DeserType<'_>> {
+    fn deserialize_eps(backend: &'_ [u8]) -> Result<Self::DeserType<'_>> {
         const { <Self as SerInner>::ASSERTIONS };
         let mut backend = SliceWithPos::new(backend);
         check_header::<Self>(&mut backend)?;
@@ -900,9 +900,9 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// out.
     ///
     /// The data is stored with a [sufficient alignment] for this type, and it
-    /// is validated as in [`deserialize_eps_checked`].
+    /// is validated as in [`deserialize_eps`].
     ///
-    /// For a version using a file path, see [`load_mem_checked`].
+    /// For a version using a file path, see [`load_mem`].
     ///
     /// # Examples
     ///
@@ -910,20 +910,20 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// use epserde::prelude::*;
     /// let data = vec![1, 2, 3, 4, 5];
     /// let mut buffer = Vec::new();
-    /// data.serialize_checked(&mut buffer)?;
+    /// data.serialize(&mut buffer)?;
     ///
-    /// let mem_case = <Vec<i32>>::read_mem_checked(buffer.as_slice(), buffer.len())?;
+    /// let mem_case = <Vec<i32>>::read_mem(buffer.as_slice(), buffer.len())?;
     /// assert_eq!(**mem_case.uncase(), data);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
     /// [sufficient alignment]: Deserialize#alignment
-    /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
-    /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_checked
-    fn read_mem_checked(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
+    /// [`deserialize_eps`]: Self::deserialize_eps
+    /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
+    fn read_mem(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: the memory is zeroed before being passed to the reader, and
         // checked deserialization is sound on every input
-        unsafe { read_mem_with(read, size, true, |mem| Self::deserialize_eps_checked(mem)) }
+        unsafe { read_mem_with(read, size, true, |mem| Self::deserialize_eps(mem)) }
     }
 
     /// Loads a file into heap-allocated memory and ε-copy deserializes a data
@@ -931,24 +931,24 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// and the memory. Excess bytes are zeroed out.
     ///
     /// The data is stored with a [sufficient alignment] for this type, and it
-    /// is validated as in [`deserialize_eps_checked`].
+    /// is validated as in [`deserialize_eps`].
     ///
     /// For a version using a generic [`std::io::Read`], see
-    /// [`read_mem_checked`].
+    /// [`read_mem`].
     ///
     /// Pipes and special files reporting a length of zero are read into memory
     /// until the end of the file before deserialization: thus, if `path` is a
     /// pipe, this method returns only after all its writers have closed it. If
-    /// the length of the content is known, [`read_mem_checked`] can be used to
+    /// the length of the content is known, [`read_mem`] can be used to
     /// read exactly the content.
     ///
     /// [sufficient alignment]: Deserialize#alignment
-    /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
-    /// [`read_mem_checked`]: Self::read_mem_checked
+    /// [`deserialize_eps`]: Self::deserialize_eps
+    /// [`read_mem`]: Self::read_mem
     #[cfg(feature = "std")]
-    fn load_mem_checked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
+    fn load_mem(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
         let (content, len) = open_content(path)?;
-        Self::read_mem_checked(content, len)
+        Self::read_mem(content, len)
     }
 
     /// Reads data from a reader into `mmap()`-allocated memory and ε-copy
@@ -957,12 +957,12 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// out.
     ///
     /// The data is stored with a [sufficient alignment] for this type, and it
-    /// is validated as in [`deserialize_eps_checked`].
+    /// is validated as in [`deserialize_eps`].
     ///
     /// The behavior of `mmap()` can be modified by passing some [`Flags`];
     /// otherwise, just pass `Flags::empty()`.
     ///
-    /// For a version using a file path, see [`load_mmap_checked`].
+    /// For a version using a file path, see [`load_mmap`].
     ///
     /// Requires the `mmap` feature.
     ///
@@ -972,26 +972,22 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// use epserde::prelude::*;
     /// let data = vec![1, 2, 3, 4, 5];
     /// let mut buffer = Vec::new();
-    /// data.serialize_checked(&mut buffer)?;
+    /// data.serialize(&mut buffer)?;
     ///
     /// let mem_case =
-    ///     <Vec<i32>>::read_mmap_checked(buffer.as_slice(), buffer.len(), Flags::empty())?;
+    ///     <Vec<i32>>::read_mmap(buffer.as_slice(), buffer.len(), Flags::empty())?;
     /// assert_eq!(**mem_case.uncase(), data);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
     /// [sufficient alignment]: Deserialize#alignment
-    /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
-    /// [`load_mmap_checked`]: Self::load_mmap_checked
+    /// [`deserialize_eps`]: Self::deserialize_eps
+    /// [`load_mmap`]: Self::load_mmap
     #[cfg(feature = "mmap")]
-    fn read_mmap_checked(
-        read: impl ReadNoStd,
-        size: usize,
-        flags: Flags,
-    ) -> anyhow::Result<MemCase<Self>> {
+    fn read_mmap(read: impl ReadNoStd, size: usize, flags: Flags) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: anonymous memory mappings are zero-initialized, and checked
         // deserialization is sound on every input
-        unsafe { read_mmap_with(read, size, flags, |mem| Self::deserialize_eps_checked(mem)) }
+        unsafe { read_mmap_with(read, size, flags, |mem| Self::deserialize_eps(mem)) }
     }
 
     /// Loads a file into `mmap()`-allocated memory and ε-copy deserializes a
@@ -999,36 +995,36 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// structure and the memory. Excess bytes are zeroed out.
     ///
     /// The data is stored with a [sufficient alignment] for this type, and it
-    /// is validated as in [`deserialize_eps_checked`].
+    /// is validated as in [`deserialize_eps`].
     ///
     /// The behavior of `mmap()` can be modified by passing some [`Flags`];
     /// otherwise, just pass `Flags::empty()`.
     ///
     /// For a version using a generic [`std::io::Read`], see
-    /// [`read_mmap_checked`].
+    /// [`read_mmap`].
     ///
     /// Requires the `mmap` feature.
     ///
     /// Pipes and special files reporting a length of zero are read into memory
     /// until the end of the file before deserialization: thus, if `path` is a
     /// pipe, this method returns only after all its writers have closed it. If
-    /// the length of the content is known, [`read_mmap_checked`] can be used to
+    /// the length of the content is known, [`read_mmap`] can be used to
     /// read exactly the content.
     ///
     /// [sufficient alignment]: Deserialize#alignment
-    /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
-    /// [`read_mmap_checked`]: Self::read_mmap_checked
+    /// [`deserialize_eps`]: Self::deserialize_eps
+    /// [`read_mmap`]: Self::read_mmap
     #[cfg(all(feature = "mmap", feature = "std"))]
-    fn load_mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
+    fn load_mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
         let (content, len) = open_content(path)?;
-        Self::read_mmap_checked(content, len, flags)
+        Self::read_mmap(content, len, flags)
     }
 
     /// Memory maps a file and ε-copy deserializes a data structure from it,
     /// returning a [`MemCase`] containing the data structure and the memory
     /// mapping.
     ///
-    /// The content of the file is validated as in [`deserialize_eps_checked`].
+    /// The content of the file is validated as in [`deserialize_eps`].
     ///
     /// The behavior of `mmap()` can be modified by passing some [`Flags`];
     /// otherwise, just pass `Flags::empty()`.
@@ -1041,22 +1037,22 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// (by this or any other process) for as long as the returned [`MemCase`]
     /// exists, as the deserialized structure references the mapped memory (see
     /// [mmap's `with_file`'s documentation]). If this cannot be guaranteed, use
-    /// [`load_mmap_checked`] or [`load_mem_checked`], which copy the file into
+    /// [`load_mmap`] or [`load_mem`], which copy the file into
     /// private memory.
     ///
-    /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
-    /// [`load_mmap_checked`]: Self::load_mmap_checked
-    /// [`load_mem_checked`]: Self::load_mem_checked
+    /// [`deserialize_eps`]: Self::deserialize_eps
+    /// [`load_mmap`]: Self::load_mmap
+    /// [`load_mem`]: Self::load_mem
     /// [mmap's `with_file`'s documentation]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapOptions.html#method.with_file
     #[cfg(all(feature = "mmap", feature = "std"))]
-    unsafe fn mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
+    unsafe fn mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: checked deserialization is sound on every input, and the
         // caller guarantees that the file is not modified or truncated while
         // mapped
-        unsafe { mmap_with(path, flags, |mem| Self::deserialize_eps_checked(mem)) }
+        unsafe { mmap_with(path, flags, |mem| Self::deserialize_eps(mem)) }
     }
 
-    /// Unchecked version of [`deserialize_eps_checked`], whose documentation
+    /// Unchecked version of [`deserialize_eps`], whose documentation
     /// explains how to obtain a sufficiently aligned byte slice.
     ///
     /// This method does not validate the deserialized values, so it can be
@@ -1067,7 +1063,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// See the [trait documentation].
     ///
-    /// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps_checked
+    /// [`deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
     /// [trait documentation]: Deserialize#safety
     unsafe fn deserialize_eps_unchecked(backend: &'_ [u8]) -> Result<Self::DeserType<'_>> {
         // SAFETY: the caller makes the promise of unchecked mode (see the
@@ -1077,7 +1073,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
         Self::_deser_eps_inner(&mut backend)
     }
 
-    /// Unchecked version of [`read_mem_checked`].
+    /// Unchecked version of [`read_mem`].
     ///
     /// This method does not validate the deserialized values, so it can be
     /// faster, but it must be used only on data coming from a correct
@@ -1087,7 +1083,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// See the [trait documentation].
     ///
-    /// [`read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem_checked
+    /// [`read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem
     /// [trait documentation]: Deserialize#safety
     unsafe fn read_mem_unchecked(
         read: impl ReadNoStd,
@@ -1101,7 +1097,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
         }
     }
 
-    /// Unchecked version of [`load_mem_checked`].
+    /// Unchecked version of [`load_mem`].
     ///
     /// This method does not validate the deserialized values, so it can be
     /// faster, but it must be used only on data coming from a correct
@@ -1111,7 +1107,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// See the [trait documentation].
     ///
-    /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_checked
+    /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
     /// [trait documentation]: Deserialize#safety
     #[cfg(feature = "std")]
     unsafe fn load_mem_unchecked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
@@ -1120,7 +1116,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
         unsafe { Self::read_mem_unchecked(content, len) }
     }
 
-    /// Unchecked version of [`read_mmap_checked`].
+    /// Unchecked version of [`read_mmap`].
     ///
     /// This method does not validate the deserialized values, so it can be
     /// faster, but it must be used only on data coming from a correct
@@ -1130,7 +1126,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// See the [trait documentation].
     ///
-    /// [`read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap_checked
+    /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
     /// [trait documentation]: Deserialize#safety
     #[cfg(feature = "mmap")]
     unsafe fn read_mmap_unchecked(
@@ -1146,7 +1142,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
         }
     }
 
-    /// Unchecked version of [`load_mmap_checked`].
+    /// Unchecked version of [`load_mmap`].
     ///
     /// This method does not validate the deserialized values, so it can be
     /// faster, but it must be used only on data coming from a correct
@@ -1156,7 +1152,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// See the [trait documentation].
     ///
-    /// [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap_checked
+    /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
     /// [trait documentation]: Deserialize#safety
     #[cfg(all(feature = "mmap", feature = "std"))]
     unsafe fn load_mmap_unchecked(
@@ -1168,7 +1164,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
         unsafe { Self::read_mmap_unchecked(content, len, flags) }
     }
 
-    /// Unchecked version of [`mmap_checked`].
+    /// Unchecked version of [`mmap`].
     ///
     /// This method does not validate the deserialized values, so it can be
     /// faster, but it must be used only on data coming from a correct
@@ -1178,7 +1174,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// See the [trait documentation] and [mmap's `with_file`'s documentation].
     ///
-    /// [`mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap_checked
+    /// [`mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap
     /// [trait documentation]: Deserialize#safety
     /// [mmap's `with_file`'s documentation]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapOptions.html#method.with_file
     #[cfg(all(feature = "mmap", feature = "std"))]
@@ -1394,7 +1390,7 @@ pub trait DeserEpsInner: HasDeserType {
     /// If the serialized form of an instance of this type is stored at an
     /// address that is a multiple of this value, ε-copy deserialization
     /// will not return an [alignment error] (see the documentation of
-    /// [`deserialize_eps_checked`]). The value is a power of two, so
+    /// [`deserialize_eps`]). The value is a power of two, so
     /// it can be used to allocate memory. It might be larger than necessary, as
     /// it does not depend on the instance (e.g., on the variant of an enum).
     ///
@@ -1440,7 +1436,7 @@ pub trait DeserEpsInner: HasDeserType {
     /// ```
     ///
     /// [alignment error]: Error::AlignmentError
-    /// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps_checked
+    /// [`deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
     /// [`align_of`]: core::mem::align_of
     /// [`PadTo::PAD_TO`]: crate::traits::PadTo::PAD_TO
     /// [`_deser_eps_inner`]: DeserEpsInner::_deser_eps_inner

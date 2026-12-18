@@ -19,7 +19,7 @@ fn test_slices() -> Result<()> {
     let a = vec![1, 2, 3, 4];
     let s = a.as_slice();
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { s.serialize_unchecked(&mut cursor)? };
+    s.serialize(&mut cursor)?;
     cursor.set_position(0);
     let b = unsafe { <Vec<i32>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(a, b.as_slice());
@@ -31,7 +31,7 @@ fn test_slices() -> Result<()> {
         a: vec![0, 1, 2, 3].into_boxed_slice(),
         b: [1, 2, 3],
     };
-    unsafe { d.serialize_unchecked(&mut cursor)? };
+    d.serialize(&mut cursor)?;
     cursor.set_position(0);
     let e = unsafe { Data::<Box<[i32]>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(e, d);
@@ -42,14 +42,14 @@ fn test_slices() -> Result<()> {
         a: v.as_slice(),
         b: [1, 2, 3],
     };
-    unsafe { d.serialize_unchecked(&mut cursor)? };
+    d.serialize(&mut cursor)?;
     cursor.set_position(0);
     let e = unsafe { Data::<Box<[i32]>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(&*e.a, d.a);
 
     cursor.set_position(0);
     let d = Data { a: s, b: [1, 2, 3] };
-    unsafe { d.serialize_unchecked(&mut cursor)? };
+    d.serialize(&mut cursor)?;
     cursor.set_position(0);
     let e = unsafe { Data::<Vec<i32>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(e, d);
@@ -63,7 +63,7 @@ fn test_mut_slices() -> Result<()> {
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     {
         let s = a.as_mut_slice();
-        unsafe { s.serialize_unchecked(&mut cursor)? };
+        s.serialize(&mut cursor)?;
         cursor.set_position(0);
     }
 
@@ -77,7 +77,7 @@ fn test_mut_slices() -> Result<()> {
         a: vec![0, 1, 2, 3].into_boxed_slice(),
         b: [1, 2, 3],
     };
-    unsafe { d.serialize_unchecked(&mut cursor)? };
+    d.serialize(&mut cursor)?;
     cursor.set_position(0);
     let e = unsafe { Data::<Box<[i32]>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(e, d);
@@ -88,7 +88,7 @@ fn test_mut_slices() -> Result<()> {
         a: v.as_mut_slice(),
         b: [1, 2, 3],
     };
-    unsafe { d.serialize_unchecked(&mut cursor)? };
+    d.serialize(&mut cursor)?;
     cursor.set_position(0);
     let e = unsafe { Data::<Box<[i32]>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(&*e.a, d.a);
@@ -98,7 +98,7 @@ fn test_mut_slices() -> Result<()> {
         a: a.as_mut_slice(),
         b: [1, 2, 3],
     };
-    unsafe { d.serialize_unchecked(&mut cursor)? };
+    d.serialize(&mut cursor)?;
     cursor.set_position(0);
     let e = unsafe { Data::<Vec<i32>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(e.a, d.a);
@@ -139,7 +139,7 @@ fn test_slice_ser_error_no_free() -> Result<()> {
     let mut succeeded = false;
     for budget in 0..10_000 {
         let mut w = BudgetWriter { budget };
-        if unsafe { s.serialize_unchecked(&mut w) }.is_ok() {
+        if s.serialize(&mut w).is_ok() {
             succeeded = true;
             break;
         }

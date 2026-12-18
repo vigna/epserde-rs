@@ -2,10 +2,10 @@ error[E0599]: `Pair<EpsOnly<'_>>` does not support full-copy deserialization
   --> tests/fail/derived_eps_only_full.rs:63:30
    |
 54 | struct Pair<T> {
-   | -------------- associated function or constant `deserialize_full_checked` not found for this struct because it doesn't satisfy `Pair<EpsOnly<'_>>: DeserFullInner` or `Pair<EpsOnly<'_>>: epserde::deser::DeserializeFull`
+   | -------------- associated function or constant `deserialize_full` not found for this struct because it doesn't satisfy `Pair<EpsOnly<'_>>: DeserFullInner` or `Pair<EpsOnly<'_>>: epserde::deser::DeserializeFull`
 ...
-63 |     let _ = <Pair<EpsOnly>>::deserialize_full_checked(&mut &[][..]);
-   |                              ^^^^^^^^^^^^^^^^^^^^^^^^ associated function or constant cannot be called on `Pair<EpsOnly<'_>>` due to unsatisfied trait bounds
+63 |     let _ = <Pair<EpsOnly>>::deserialize_full(&mut &[][..]);
+   |                              ^^^^^^^^^^^^^^^^ associated function or constant cannot be called on `Pair<EpsOnly<'_>>` due to unsatisfied trait bounds
    |
    = note: the following trait bounds were not satisfied:
            `Pair<EpsOnly<'_>>: DeserFullInner`
@@ -20,5 +20,5 @@ note: the trait `DeserFullInner` must be implemented
    | pub trait DeserFullInner: Sized {
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    = help: items from traits can only be used if the trait is implemented and in scope
-   = note: the following trait defines an item `deserialize_full_checked`, perhaps you need to implement it:
+   = note: the following trait defines an item `deserialize_full`, perhaps you need to implement it:
            candidate #1: `epserde::deser::DeserializeFull`

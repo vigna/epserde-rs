@@ -21,7 +21,7 @@ fn test_inner_param_full() -> anyhow::Result<()> {
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { person.serialize_unchecked(&mut cursor)? };
+    let _bytes_written = person.serialize(&mut cursor)?;
 
     // Do a full-copy deserialization
     cursor.set_position(0);
@@ -57,7 +57,7 @@ fn test_inner_param_eps() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { data.serialize_unchecked(&mut cursor)? };
+    let _bytes_written = data.serialize(&mut cursor)?;
 
     // Do a full-copy deserialization
     cursor.set_position(0);
@@ -82,7 +82,7 @@ fn test_consts() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { data.serialize_unchecked(&mut cursor)? };
+    let _bytes_written = data.serialize(&mut cursor)?;
     cursor.set_position(0);
 
     // With a different const the deserialization should fail
@@ -196,7 +196,7 @@ fn test_relaxed_bound_param() -> anyhow::Result<()> {
     };
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let _bytes_written = unsafe { val.serialize_unchecked(&mut cursor)? };
+    let _bytes_written = val.serialize(&mut cursor)?;
 
     // Full-copy deserialization
     cursor.set_position(0);
@@ -235,7 +235,7 @@ fn test_phantom_param() -> anyhow::Result<()> {
     };
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let _bytes_written = unsafe { val.serialize_unchecked(&mut cursor)? };
+    let _bytes_written = val.serialize(&mut cursor)?;
 
     // Full-copy deserialization
     cursor.set_position(0);
@@ -270,7 +270,7 @@ fn test_forwarded_const_param() -> anyhow::Result<()> {
     };
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let _bytes_written = unsafe { val.serialize_unchecked(&mut cursor)? };
+    let _bytes_written = val.serialize(&mut cursor)?;
 
     // Full-copy deserialization
     cursor.set_position(0);
@@ -292,7 +292,7 @@ fn test_bound_attr() -> anyhow::Result<()> {
     };
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let _bytes_written = unsafe { val.serialize_unchecked(&mut cursor)? };
+    let _bytes_written = val.serialize(&mut cursor)?;
 
     // Full-copy deserialization
     cursor.set_position(0);
@@ -313,11 +313,8 @@ where
     [T]: SerHelper<<T as CopyType>::Copy>,
 {
     let mut cursor = <AlignedCursor<Aligned64>>::new();
-    let mut written = values.to_vec().serialize_checked(&mut cursor)?;
-    written += values
-        .to_vec()
-        .into_boxed_slice()
-        .serialize_checked(&mut cursor)?;
+    let mut written = values.to_vec().serialize(&mut cursor)?;
+    written += values.to_vec().into_boxed_slice().serialize(&mut cursor)?;
     Ok(written)
 }
 

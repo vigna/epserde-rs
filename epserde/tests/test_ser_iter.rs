@@ -15,7 +15,7 @@ fn test_ser_iter_zero_copy() -> anyhow::Result<()> {
     let data = [1_i32, 2, 3];
     let iter = SerIter::<i32, _>::new(data.iter());
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { iter.serialize_unchecked(&mut cursor)? };
+    iter.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <Vec<i32>>::deserialize_full_unchecked(&mut cursor)? };
@@ -31,7 +31,7 @@ fn test_ser_iter_deep_copy() -> anyhow::Result<()> {
     let data = vec!["a".to_string(), "b".to_string(), "longer".to_string()];
     let iter = SerIter::<String, _>::new(data.iter());
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { iter.serialize_unchecked(&mut cursor)? };
+    iter.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <Vec<String>>::deserialize_full_unchecked(&mut cursor)? };
@@ -77,7 +77,7 @@ fn test_ser_iter_len_over_reported() -> anyhow::Result<()> {
         delta: 1,
     });
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let err = match unsafe { iter.serialize_unchecked(&mut cursor) } {
+    let err = match iter.serialize(&mut cursor) {
         Ok(_) => anyhow::bail!("serialization should have failed"),
         Err(err) => err,
     };
@@ -100,7 +100,7 @@ fn test_ser_iter_len_under_reported() -> anyhow::Result<()> {
         delta: -1,
     });
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let err = match unsafe { iter.serialize_unchecked(&mut cursor) } {
+    let err = match iter.serialize(&mut cursor) {
         Ok(_) => anyhow::bail!("serialization should have failed"),
         Err(err) => err,
     };
@@ -117,9 +117,10 @@ fn test_ser_iter_len_under_reported() -> anyhow::Result<()> {
     Ok(())
 }
 
-// The checked serialization methods report a length mismatch, too
+// A length mismatch is reported in both directions, also for an element type
+// with invalid bit patterns
 #[test]
-fn test_ser_iter_len_mismatch_checked() -> anyhow::Result<()> {
+fn test_ser_iter_len_mismatch_bool() -> anyhow::Result<()> {
     let data = [true, false, true];
     // Pairs of the error in the declared length and the declared length
     for (delta, declared) in [(-1, 2), (1, 4)] {
@@ -128,7 +129,7 @@ fn test_ser_iter_len_mismatch_checked() -> anyhow::Result<()> {
             delta,
         });
         let mut cursor = <AlignedCursor<Aligned16>>::new();
-        match iter.serialize_checked(&mut cursor) {
+        match iter.serialize(&mut cursor) {
             Err(ser::Error::IteratorLengthMismatch { expected, .. }) => {
                 assert_eq!(expected, declared);
             }
@@ -143,12 +144,12 @@ fn test_ser_iter_serialized_twice() -> anyhow::Result<()> {
     let data = [1_i32, 2, 3];
     let iter = SerIter::<i32, _>::new(data.iter());
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { iter.serialize_unchecked(&mut cursor)? };
+    iter.serialize(&mut cursor)?;
 
     // Serialization consumes the wrapped iterator: a second serialization
     // must produce a valid, empty sequence.
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { iter.serialize_unchecked(&mut cursor)? };
+    iter.serialize(&mut cursor)?;
     cursor.set_position(0);
     let full = unsafe { <Vec<i32>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, Vec::<i32>::new());

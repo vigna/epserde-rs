@@ -180,7 +180,7 @@ fn test_kinds_of_types() {
 
 fn ser<T: Serialize>(value: &T) -> Result<AlignedCursor<Aligned64>> {
     let mut cursor = <AlignedCursor<Aligned64>>::new();
-    value.serialize_checked(&mut cursor)?;
+    value.serialize(&mut cursor)?;
     Ok(cursor)
 }
 
@@ -189,7 +189,7 @@ macro_rules! check_eps {
     ($ty:ty, $value:expr) => {{
         let value: $ty = $value;
         let cursor = ser(&value)?;
-        assert_eq!(<$ty>::deserialize_eps_checked(cursor.as_bytes())?, value);
+        assert_eq!(<$ty>::deserialize_eps(cursor.as_bytes())?, value);
         // SAFETY: the data has been just serialized
         let unchecked = unsafe { <$ty>::deserialize_eps_unchecked(cursor.as_bytes()) }?;
         assert_eq!(unchecked, value);
@@ -201,10 +201,7 @@ macro_rules! check_full {
     ($ty:ty, $value:expr) => {{
         let value: $ty = $value;
         let cursor = ser(&value)?;
-        assert_eq!(
-            <$ty>::deserialize_full_checked(&mut cursor.as_bytes())?,
-            value
-        );
+        assert_eq!(<$ty>::deserialize_full(&mut cursor.as_bytes())?, value);
         // SAFETY: the data has been just serialized
         let unchecked = unsafe { <$ty>::deserialize_full_unchecked(&mut cursor.as_bytes()) }?;
         assert_eq!(unchecked, value);
@@ -244,7 +241,7 @@ fn test_eps_only_in_memory() -> Result<()> {
     let value = vec![EpsOnly(&a), EpsOnly(&b)];
     let cursor = ser(&value)?;
     let data = cursor.as_bytes();
-    let case = <Vec<EpsOnly>>::read_mem_checked(data, data.len())?;
+    let case = <Vec<EpsOnly>>::read_mem(data, data.len())?;
     assert_eq!(case.uncase(), &value);
     Ok(())
 }

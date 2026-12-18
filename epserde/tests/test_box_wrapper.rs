@@ -21,7 +21,7 @@ fn test_box_wrapper() -> anyhow::Result<()> {
         inner: Box::new(vec![1, 2, 3]),
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { original.serialize_unchecked(&mut cursor)? };
+    original.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <BoxWrapper<Vec<u32>>>::deserialize_full_unchecked(&mut cursor)? };

@@ -4,12 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-// Tests still exercise the deprecated PhantomDeserData type for
-// backward-compatibility coverage; suppress the warnings file-wide.
-#![allow(deprecated)]
-
 use core::marker::PhantomData;
-use epserde::PhantomDeserData;
 use epserde::TypeInfo;
 use epserde::prelude::*;
 
@@ -21,7 +16,7 @@ fn test_phantom() -> anyhow::Result<()> {
     let obj = PhantomData::<usize>;
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { obj.serialize_unchecked(&mut cursor)? };
+    let _bytes_written = obj.serialize(&mut cursor)?;
 
     // Do a full-copy deserialization
     cursor.set_position(0);
@@ -55,7 +50,7 @@ fn test_not_serializable_in_phantom() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { obj.serialize_unchecked(&mut cursor)? };
+    let _bytes_written = obj.serialize(&mut cursor)?;
 
     // Do a full-copy deserialization
     cursor.set_position(0);
@@ -94,7 +89,7 @@ fn test_phantom_zero_copy() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { obj.serialize_unchecked(&mut cursor)? };
+    let _bytes_written = obj.serialize(&mut cursor)?;
 
     // Do a full-copy deserialization
     cursor.set_position(0);
@@ -127,7 +122,7 @@ fn test_only_phantom() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { obj.serialize_unchecked(&mut cursor)? };
+    let _bytes_written = obj.serialize(&mut cursor)?;
 
     // Do a full-copy deserialization
     cursor.set_position(0);
@@ -146,7 +141,7 @@ fn test_only_phantom() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     // Serialize
-    let _bytes_written = unsafe { vec.serialize_unchecked(&mut cursor)? };
+    let _bytes_written = vec.serialize(&mut cursor)?;
 
     // Do a full-copy deserialization
     cursor.set_position(0);
@@ -165,120 +160,6 @@ fn test_only_phantom() -> anyhow::Result<()> {
 }
 
 #[derive(Epserde, Debug, PartialEq, Eq, Clone, Default)]
-struct DataWithPhantomDeserData<T> {
-    data: T,
-    phantom: PhantomDeserData<T>,
-}
-
-/// Test that PhantomDeserData works correctly with generic types that are
-/// transformed during deserialization in a deep-copy type.
-#[test]
-fn test_deser_phantom_deep_copy() -> anyhow::Result<()> {
-    let obj = DataWithPhantomDeserData {
-        data: vec![1, 2, 3, 4],
-        phantom: PhantomDeserData(PhantomData),
-    };
-
-    let mut cursor = <AlignedCursor<Aligned16>>::new();
-    // Serialize
-    let _bytes_written = unsafe { obj.serialize_unchecked(&mut cursor)? };
-
-    // Do a full-copy deserialization
-    cursor.set_position(0);
-    let full =
-        unsafe { <DataWithPhantomDeserData<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
-    assert_eq!(full, obj);
-
-    // Do an ε-copy deserialization
-    cursor.set_position(0);
-    let eps = unsafe {
-        <DataWithPhantomDeserData<Vec<i32>>>::deserialize_eps_unchecked(cursor.as_bytes())?
-    };
-
-    // The data field should be transformed from Vec<i32> to &[i32]
-    assert_eq!(eps.data, obj.data.as_slice());
-
-    // The type of the phantom field should be PhantomDeserData<&[i32]>, as
-    // &[i32] is the DeserType of Vec<i32>
-    let _phantom_check: PhantomDeserData<&[i32]> = eps.phantom;
-    Ok(())
-}
-
-#[derive(Epserde, Copy, Debug, PartialEq, Eq, Clone, Default)]
-#[repr(C)]
-#[epserde(zero_copy)]
-struct DataZeroWithPhantomDeserData<T: ZeroCopy> {
-    data: T,
-    phantom: PhantomDeserData<T>,
-}
-
-/// Test that PhantomDeserData works correctly in a zero-copy type, which is not
-/// transformed during deserialization.
-#[test]
-fn test_deser_phantom_zero_copy() -> anyhow::Result<()> {
-    let obj = DataZeroWithPhantomDeserData {
-        data: [1, 2, 3, 4],
-        phantom: PhantomDeserData(PhantomData),
-    };
-
-    let mut cursor = <AlignedCursor<Aligned16>>::new();
-    // Serialize
-    let _bytes_written = unsafe { obj.serialize_unchecked(&mut cursor)? };
-
-    // Do a full-copy deserialization
-    cursor.set_position(0);
-    let full = unsafe {
-        <DataZeroWithPhantomDeserData<[i32; 4]>>::deserialize_full_unchecked(&mut cursor)?
-    };
-    assert_eq!(full, obj);
-
-    // Do an ε-copy deserialization
-    cursor.set_position(0);
-    let eps = unsafe {
-        <DataZeroWithPhantomDeserData<[i32; 4]>>::deserialize_eps_unchecked(cursor.as_bytes())?
-    };
-
-    // The type of the data field should still be [i32; 4]
-    assert_eq!(eps.data, obj.data.as_slice());
-
-    // The type of the phantom field should still be PhantomDeserData<[i32; 4]>
-    let _phantom_check: PhantomDeserData<[i32; 4]> = eps.phantom;
-    Ok(())
-}
-
-// Types containing PhantomDeserData satisfy the assertions, too
-epserde::assert_no_padding!(
-    DataWithPhantomDeserData<Vec<i32>>,
-    DataZeroWithPhantomDeserData<[i32; 4]>,
-    Vec<DataZeroWithPhantomDeserData<[i32; 4]>>,
-);
-
-#[test]
-fn test_deser_phantom_deser_data_checked() -> anyhow::Result<()> {
-    let obj = DataWithPhantomDeserData {
-        data: vec![1, 2, 3, 4],
-        phantom: PhantomDeserData(PhantomData),
-    };
-    let mut cursor = <AlignedCursor<Aligned16>>::new();
-    obj.serialize_checked(&mut cursor)?;
-    cursor.set_position(0);
-    let full = <DataWithPhantomDeserData<Vec<i32>>>::deserialize_full_checked(&mut cursor)?;
-    assert_eq!(full, obj);
-    let eps = <DataWithPhantomDeserData<Vec<i32>>>::deserialize_eps_checked(cursor.as_bytes())?;
-    assert_eq!(eps.data, obj.data.as_slice());
-
-    let obj = DataZeroWithPhantomDeserData {
-        data: [1, 2, 3, 4],
-        phantom: PhantomDeserData(PhantomData),
-    };
-    let mut cursor = <AlignedCursor<Aligned16>>::new();
-    obj.serialize_checked(&mut cursor)?;
-    let eps = <DataZeroWithPhantomDeserData<[i32; 4]>>::deserialize_eps_checked(cursor.as_bytes())?;
-    assert_eq!(*eps, obj);
-    Ok(())
-}
-
-#[derive(Epserde, Debug, PartialEq, Eq, Clone, Default)]
 struct DataWithPhantomData<T> {
     data: T,
     phantom: PhantomData<T>,
@@ -292,7 +173,7 @@ fn test_phantom_data_substitution() -> anyhow::Result<()> {
     };
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { obj.serialize_unchecked(&mut cursor)? };
+    obj.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <DataWithPhantomData<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
@@ -310,38 +191,32 @@ fn test_phantom_data_substitution() -> anyhow::Result<()> {
     Ok(())
 }
 
-// PhantomDeserData<T> is not a barrier in the classifier (only PhantomData is),
-// so in PhantomDeserData<T> the parameter T is replaceable, and it is ε-copy by
-// default, even when no other field of the struct mentions T.
-#[derive(Epserde, Debug, PartialEq, Eq, Clone, Default)]
-#[epserde(deep_copy)]
-struct OnlyPhantomDeserData<T> {
-    other: u32,
-    phantom: PhantomDeserData<T>,
-}
+// Types containing PhantomData satisfy the assertions, too
+epserde::assert_no_padding!(
+    DataWithPhantomData<Vec<i32>>,
+    DataZero<ZeroCopyType>,
+    Vec<DataZero<ZeroCopyType>>,
+);
 
 #[test]
-fn test_only_phantom_deser_data() -> anyhow::Result<()> {
-    let obj: OnlyPhantomDeserData<Vec<i32>> = OnlyPhantomDeserData {
-        other: 42,
-        phantom: PhantomDeserData(PhantomData),
+fn test_phantom_data_safe_methods() -> anyhow::Result<()> {
+    let obj: DataWithPhantomData<Vec<i32>> = DataWithPhantomData {
+        data: vec![1, 2, 3, 4],
+        phantom: PhantomData,
     };
-
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { obj.serialize_unchecked(&mut cursor)? };
-
+    obj.serialize(&mut cursor)?;
     cursor.set_position(0);
-    let full =
-        unsafe { <OnlyPhantomDeserData<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
+    let full = <DataWithPhantomData<Vec<i32>>>::deserialize_full(&mut cursor)?;
     assert_eq!(full, obj);
+    let eps = <DataWithPhantomData<Vec<i32>>>::deserialize_eps(cursor.as_bytes())?;
+    assert_eq!(eps.data, obj.data.as_slice());
 
-    let eps =
-        unsafe { <OnlyPhantomDeserData<Vec<i32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
-    assert_eq!(eps.other, obj.other);
-    // The phantom slot must be PhantomDeserData<&[i32]> after T is
-    // substituted into <Vec<i32> as HasDeserType>::DeserType<'_>.
-    let _phantom_check: PhantomDeserData<&[i32]> = eps.phantom;
-
+    let obj = <DataZero<ZeroCopyType>>::default();
+    let mut cursor = <AlignedCursor<Aligned16>>::new();
+    obj.serialize(&mut cursor)?;
+    let eps = <DataZero<ZeroCopyType>>::deserialize_eps(cursor.as_bytes())?;
+    assert_eq!(*eps, obj);
     Ok(())
 }
 
@@ -360,7 +235,7 @@ fn test_leading_separator_phantom_data() -> anyhow::Result<()> {
         marker: PhantomData,
     };
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { obj.serialize_unchecked(&mut cursor)? };
+    obj.serialize(&mut cursor)?;
     cursor.set_position(0);
     let full = unsafe { <Data<Vec<i32>>>::deserialize_full_unchecked(&mut cursor)? };
     assert_eq!(full, obj);
@@ -404,7 +279,7 @@ fn test_fn_ptr_phantom() -> anyhow::Result<()> {
     };
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { obj.serialize_unchecked(&mut cursor)? };
+    obj.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let full = unsafe { <FnPtrMarker<str, Vec<usize>>>::deserialize_full_unchecked(&mut cursor)? };

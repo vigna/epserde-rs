@@ -12,18 +12,8 @@
 #[cfg(not(feature = "std"))]
 extern crate alloc;
 
-use core::{hash::Hash, marker::PhantomData, mem::transmute};
-
 #[cfg(feature = "derive")]
 pub use epserde_derive::{Epserde, TypeInfo};
-
-use crate::{
-    deser::{
-        DeserEpsInner, DeserFullInner, DeserType, HasDeserType, Mode, ReadWithPos, SliceWithPos,
-    },
-    ser::{SerInner, WriteWithNames},
-    traits::{AlignHash, CopyType, PadTo, TypeHash, Zero, ZeroCopy},
-};
 
 pub mod checked;
 pub mod deser;
@@ -38,8 +28,6 @@ pub mod utils;
 /// Glob-import it (`use epserde::prelude::*;`) to bring the (de)serialization
 /// traits and helpers into scope.
 pub mod prelude {
-    #[allow(deprecated)]
-    pub use crate::PhantomDeserData;
     pub use crate::deser;
     pub use crate::deser::Checked;
     pub use crate::deser::DeserEpsHelper;
@@ -129,126 +117,11 @@ impl Default for Aligned64 {
 /// # Panics
 ///
 /// Panics if `pad_to` is neither zero nor a power of two.
+///
+/// [`PadTo`]: crate::traits::PadTo
 pub const fn pad_align_to(value: usize, pad_to: usize) -> usize {
     assert!(pad_to == 0 || pad_to.is_power_of_two());
     value.wrapping_neg() & pad_to.saturating_sub(1)
-}
-
-/// **Deprecated.** Use plain [`PhantomData`] instead.
-///
-/// This type used to be a workaround for the case where a deep-copy
-/// `Epserde`-derived struct had a type parameter `T` appearing both in a field
-/// and in a [`PhantomData<T>`] field, which would otherwise fail to compile
-/// because [`PhantomData<T>`] does not substitute its parameter. The `Epserde`
-/// derive now handles [`PhantomData<T>`] natively, substituting `T` inside the
-/// derived `Self::DeserType<'_>`, so [`PhantomDeserData`] is no longer needed
-/// for new code.
-///
-/// Migrating an existing struct from [`PhantomDeserData<T>`] to
-/// [`PhantomData<T>`] changes the struct's type hash, so previously-serialized
-/// files will fail to deserialize against the new definition; re-serialize the
-/// data after migration.
-///
-/// Note that `T` must be sized because of a trait bound on [`HasDeserType`].
-#[deprecated(
-    since = "0.13.0",
-    note = "use plain `PhantomData<T>` instead: the `Epserde` derive now substitutes \
-its parameter natively. Note: switching an existing struct from \
-`PhantomDeserData<T>` to `PhantomData<T>` changes the struct's type hash, so \
-previously-serialized files will fail to deserialize against the new definition."
-)]
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Hash)]
-pub struct PhantomDeserData<T>(pub PhantomData<T>);
-
-#[allow(deprecated)]
-impl<T: HasDeserType> PhantomDeserData<T> {
-    /// A custom deserialization method for [`PhantomDeserData`] that transmutes
-    /// the inner type.
-    #[inline(always)]
-    pub fn _deser_eps_inner_special<'a, M: Mode>(
-        _backend: &mut SliceWithPos<'a, M>,
-    ) -> deser::Result<PhantomDeserData<T::DeserType<'a>>> {
-        // SAFETY: it is a zero-sized type
-        Ok(unsafe {
-            transmute::<DeserType<'a, PhantomDeserData<T>>, PhantomDeserData<T::DeserType<'a>>>(
-                PhantomDeserData(PhantomData),
-            )
-        })
-    }
-}
-
-#[allow(deprecated)]
-impl<T> CopyType for PhantomDeserData<T> {
-    type Copy = Zero;
-}
-
-// SAFETY: the type is zero-sized
-#[allow(deprecated)]
-unsafe impl<T: Copy + TypeHash + DeserFullInner + DeserEpsInner + 'static> ZeroCopy
-    for PhantomDeserData<T>
-{
-    crate::traits::copy_type::any_bits!();
-    crate::traits::copy_type::no_padding_bytes!();
-}
-
-#[allow(deprecated)]
-impl<T> PadTo for PhantomDeserData<T> {
-    const PAD_TO: usize = 0;
-}
-
-#[allow(deprecated)]
-impl<T: TypeHash> TypeHash for PhantomDeserData<T> {
-    #[inline(always)]
-    fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "PhantomDeserData".hash(hasher);
-        T::type_hash(hasher);
-    }
-}
-
-#[allow(deprecated)]
-impl<T> AlignHash for PhantomDeserData<T> {
-    #[inline(always)]
-    fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
-}
-
-#[allow(deprecated)]
-impl<T> SerInner for PhantomDeserData<T> {
-    // This type is nominal only; nothing will be serialized or deserialized.
-    type SerType = Self;
-    const IS_ZERO_COPY: bool = true;
-    crate::chain_constants!();
-
-    #[inline(always)]
-    fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        Ok(())
-    }
-}
-
-#[allow(deprecated)]
-impl<T: HasDeserType> HasDeserType for PhantomDeserData<T> {
-    type DeserType<'a> = PhantomDeserData<T::DeserType<'a>>;
-    // SAFETY: it is a zero-sized type
-    unsafe_assume_covariance!();
-}
-
-#[allow(deprecated)]
-impl<T: DeserFullInner> DeserFullInner for PhantomDeserData<T> {
-    #[inline(always)]
-    fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        Ok(PhantomDeserData(PhantomData))
-    }
-}
-
-#[allow(deprecated)]
-impl<T: DeserEpsInner> DeserEpsInner for PhantomDeserData<T> {
-    const EPS_ALIGN_OF: usize = align_of::<Self>();
-
-    #[inline(always)]
-    fn _deser_eps_inner<'a, M: Mode>(
-        _backend: &mut SliceWithPos<'a, M>,
-    ) -> deser::Result<Self::DeserType<'a>> {
-        Ok(PhantomDeserData(PhantomData))
-    }
 }
 
 #[cfg(test)]

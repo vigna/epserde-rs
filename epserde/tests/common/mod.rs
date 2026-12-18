@@ -15,9 +15,9 @@ macro_rules! impl_test {
         for with_schema in [true, false] {
             let mut cursor = <AlignedCursor<Aligned16>>::new();
             if with_schema {
-                let _ = unsafe { $data.serialize_with_schema_unchecked(&mut cursor)? };
+                let _ = $data.serialize_with_schema(&mut cursor)?;
             } else {
-                unsafe { $data.serialize_unchecked(&mut cursor)? };
+                $data.serialize(&mut cursor)?;
             }
 
             cursor.set_position(0);

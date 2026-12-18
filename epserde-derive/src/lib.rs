@@ -106,11 +106,11 @@ mod utils;
 /// field that mentions no type parameter must support full-copy
 /// deserialization.
 ///
-/// # Checked serialization and deserialization
+/// # Checked deserialization
 ///
-/// The safe [checked methods] of [`Serialize`] and [`Deserialize`] are
-/// available for the type: no annotation is necessary. For zero-copy types,
-/// the macro implements the
+/// The methods of [`Serialize`] and the safe [checked methods] of
+/// [`Deserialize`] are available for the type: no annotation is necessary. For
+/// zero-copy types, the macro implements the
 /// validation of bit patterns used by checked deserialization (the items
 /// `ANY_BITS` and `is_valid_bits` of [`ZeroCopy`]): the fields of
 /// structures are validated, and the tags of enums, followed by the fields of
@@ -286,7 +286,7 @@ mod utils;
 ///
 /// [ε-serde]: https://docs.rs/epserde/latest/epserde/
 /// [zero-copy or deep-copy]: #zero-copy-and-deep-copy-types
-/// [assert properties of the type]: #checked-serialization-and-deserialization
+/// [assert properties of the type]: #checked-deserialization
 /// [full-copy]: #the-full_copy-type-level-attribute
 /// [phantom]: #the-phantom-type-level-attribute
 /// [trait bounds]: #the-bound-type-level-attribute

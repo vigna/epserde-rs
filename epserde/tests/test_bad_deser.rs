@@ -13,7 +13,7 @@ fn test_wrong_endianness() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
 
-    let schema = unsafe { data.serialize_with_schema_unchecked(&mut cursor)? };
+    let schema = data.serialize_with_schema(&mut cursor)?;
     println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
     println!("{:02x?}", cursor.as_bytes());
 
@@ -154,7 +154,7 @@ fn test_error_at_eof() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
 
-    unsafe { data.serialize_unchecked(&mut cursor)? };
+    data.serialize(&mut cursor)?;
     cursor.set_len(cursor.position() - 1);
     cursor.set_position(0);
     let err = unsafe { <usize>::deserialize_full_unchecked(&mut cursor) };
@@ -172,7 +172,7 @@ fn test_array_deep_deser_error_no_leak() -> anyhow::Result<()> {
     // under Miri).
     let data = [vec![1_i32, 2], vec![3, 4]];
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { data.serialize_unchecked(&mut cursor)? };
+    data.serialize(&mut cursor)?;
     let full = cursor.as_bytes().to_vec();
     for len in 0..full.len() {
         let mut cursor = <AlignedCursor>::from_slice(&full[..len]);
@@ -189,7 +189,7 @@ fn test_read_mem_error_no_leak() -> anyhow::Result<()> {
     // (leaks are checked under Miri).
     let data = 1337_usize;
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    unsafe { data.serialize_unchecked(&mut cursor)? };
+    data.serialize(&mut cursor)?;
     cursor.as_bytes_mut()[0..8].copy_from_slice(&0x8989898989898989_u64.to_ne_bytes());
     let bytes = cursor.as_bytes();
     let res = unsafe { <usize>::read_mem_unchecked(bytes, bytes.len()) };
@@ -226,7 +226,7 @@ fn test_bad_length_prefix() -> anyhow::Result<()> {
     // Zero-copy element path (deser_full_vec_zero).
     let data = vec![1_i32, 2, 3];
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let schema = unsafe { data.serialize_with_schema_unchecked(&mut cursor)? };
+    let schema = data.serialize_with_schema(&mut cursor)?;
     corrupt_len(cursor.as_bytes_mut(), &schema)?;
 
     let err = unsafe {
@@ -241,7 +241,7 @@ fn test_bad_length_prefix() -> anyhow::Result<()> {
     // Deep-copy element path (deser_full_vec_deep and deser_eps_vec_deep).
     let data = vec![vec![1_i32, 2], vec![3, 4]];
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let schema = unsafe { data.serialize_with_schema_unchecked(&mut cursor)? };
+    let schema = data.serialize_with_schema(&mut cursor)?;
     corrupt_len(cursor.as_bytes_mut(), &schema)?;
 
     let err = unsafe {
