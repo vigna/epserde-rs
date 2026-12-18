@@ -53,6 +53,8 @@ impl<T: TypeHash> TypeHash for &mut [T] {
 }
 
 impl<T: ZeroCopy> SerHelper<Zero> for [T] {
+    zero_seq_constants!(T);
+
     #[inline(always)]
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         ser_slice_zero(backend, self)
@@ -60,6 +62,8 @@ impl<T: ZeroCopy> SerHelper<Zero> for [T] {
 }
 
 impl<T: DeepCopy> SerHelper<Deep> for [T] {
+    crate::chain_constants!(T);
+
     #[inline(always)]
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         ser_slice_deep(backend, self)
@@ -80,6 +84,7 @@ macro_rules! impl_slice_ref {
         {
             type SerType = Box<[T::SerType]>;
             const IS_ZERO_COPY: bool = false;
+            helper_constants!([T], <T as CopyType>::Copy);
 
             fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
                 SerHelper::_ser_inner(&**self, backend)

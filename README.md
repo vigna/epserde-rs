@@ -717,9 +717,6 @@ The cost of serialization and deserialization depends on some properties of
 types, such as the presence of [padding] or of invalid bit patterns. You can
 assert that a type has a property by means of an attribute:
 
-- `#[epserde(checkable)]` asserts that the type can be used with the checked
-  methods;
-
 - `#[epserde(no_padding)]` asserts that the type has no padding, and neither
   have the zero-copy types it contains, so that their values are serialized
   without copying them;
@@ -733,23 +730,22 @@ assert that a type has a property by means of an attribute:
 - `#[epserde(no_utf8_scan)]` asserts that the checked methods do not scan the
   strings contained in the type to check that they are valid UTF-8.
 
-The last three attributes assert also that the type can be used with the checked
-methods. If an assertion does not hold, the compiler will report an error at the
+If an assertion does not hold, the compiler will report an error at the
 definition of the type, pointing at the offending field, so a modification of
 the type (or of the types it contains) cannot invalidate a property by mistake.
 For generic types, what depends on the type parameters is checked when a checked
 method is used on an instantiation.
 
-The macros [`assert_checkable!`], [`assert_no_padding!`],
-[`assert_no_bit_scan!`], and [`assert_no_utf8_scan!`] make the same assertions
-on given types, such as instantiations of generic types:
+The macros [`assert_no_padding!`], [`assert_no_bit_scan!`], and
+[`assert_no_utf8_scan!`] make the same assertions on given types, such as
+instantiations of generic types:
 
 ```rust
 # use epserde::prelude::*;
-// No padding and usable with the checked methods, checked at the definition
+// No padding, checked at the definition
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
-#[epserde(zero_copy, checkable, no_padding)]
+#[epserde(zero_copy, no_padding)]
 struct Point {
     x: u32,
     y: u32,
@@ -1120,6 +1116,8 @@ impl<'a> AlignHash for S<'a> {
 impl<'a> SerInner for S<'a> {
     type SerType = S<'a>;
     const IS_ZERO_COPY: bool = false;
+    // The constants are those of the type of the field
+    epserde::chain_constants!(&[u8]);
     fn _ser_inner(&self, backend: &mut impl ser::WriteWithNames) -> ser::Result<()> {
         WriteWithNames::write(backend, "0", &self.0)?;
         Ok(())
@@ -1142,13 +1140,6 @@ impl<'a> DeserEpsInner for S<'a> {
     }
 }
 
-// SAFETY: serialization writes a slice of bytes, and ε-copy deserialization
-// references a slice of bytes, which accepts every bit pattern. The macro
-// chains the constants of the field type.
-unsafe impl Checkable for S<'_> {
-    epserde::checkable_constants!(&[u8]);
-}
-
 let s = [0_u8, 1, 2, 3];
 let v = S(&s);
 let mut file = std::env::temp_dir();
@@ -1168,12 +1159,10 @@ necessary, and implementing only the traits of ε-copy deserialization
 inner field to return: `S` implements [`DeserializeEps`], and has no method
 performing full-copy deserialization. The macro [`check_covariance!`] checks
 at compile time that the deserialization type is covariant in its lifetime,
-which is necessary to store it in a [`MemCase`]. Implementing by hand the unsafe
-trait [`Checkable`] makes the checked methods available: this is possible
-because the code is sound on every input, as it only references a slice of
-bytes. The constants of the
-trait are defined by the macro [`checkable_constants!`], given the type the code
-relies upon.
+which is necessary to store it in a [`MemCase`]. The macro [`chain_constants!`]
+defines the constants of [`SerInner`] on which the assertions of the [previous
+example](#example-asserting-properties-of-types) are based, given the type the
+code relies upon.
 
 ## More examples
 
@@ -1750,12 +1739,6 @@ deserialize it as an `Arc<Vec<T>>`, obtaining an `Arc<&[T]>` if `T` is zero-copy
 
 ### Checked serialization and deserialization
 
-The checked methods of [`Serialize`] and [`Deserialize`] are available for
-types implementing the unsafe trait [`Checkable`], which the procedural macro
-[`Epserde`] implements for all types whose fields have types implementing
-[`Checkable`], and which all standard types supported by ε-serde implement
-(the type parameters of generic types must implement [`Checkable`], too).
-
 In checked mode, zero-copy values are validated by [`CopyType::is_valid_bits`],
 unless [`CopyType::ANY_BITS`] is true, which means that the type accepts every
 bit pattern (this is the property expressed by [`AnyBitPattern`] in
@@ -1787,8 +1770,8 @@ deserialization does not depend on them. All checked methods are safe, except
 for [`DeserializeEps::mmap_checked`], whose only safety requirement is that the
 file is not modified while it is mapped.
 
-The constants [`Checkable::NO_PADDING`], [`Checkable::NO_BIT_SCAN`], and
-[`Checkable::NO_UTF8_SCAN`] state the properties asserted by the attributes and
+The constants [`SerInner::NO_PADDING`], [`SerInner::NO_BIT_SCAN`], and
+[`SerInner::NO_UTF8_SCAN`] state the properties asserted by the attributes and
 macros described in a [previous
 example](#example-asserting-properties-of-types). The [assertions section] of
 the documentation of the [`checked`] module explains when the assertions are
@@ -1815,10 +1798,8 @@ conventions. The procedural macro [`TypeInfo`] can be used to generate
 [`TypeHash`] and [`AlignHash`] automatically (plus [`PadTo`] for
 zero-copy types).
 
-Types with hand-made implementations can be used only with the unchecked
-methods, unless they implement the unsafe trait [`Checkable`], whose
-documentation describes the requirements (the macro [`checkable_constants!`]
-defines its constants).
+A hand-made implementation of [`SerInner`] defines the constants of the trait
+with the macro [`chain_constants!`], given the types its code relies upon.
 
 ## Acknowledgments
 
@@ -1904,10 +1885,9 @@ European Union nor the Italian MUR can be held responsible for them.
 [`CopyType::Copy`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html#associatedtype.Copy
 [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
 [this example]: #example-advanced-structures-containing-references
-[`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
-[`Checkable::NO_PADDING`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html#associatedconstant.NO_PADDING
-[`Checkable::NO_BIT_SCAN`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html#associatedconstant.NO_BIT_SCAN
-[`Checkable::NO_UTF8_SCAN`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html#associatedconstant.NO_UTF8_SCAN
+[`SerInner::NO_PADDING`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedconstant.NO_PADDING
+[`SerInner::NO_BIT_SCAN`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedconstant.NO_BIT_SCAN
+[`SerInner::NO_UTF8_SCAN`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedconstant.NO_UTF8_SCAN
 [`CopyType::is_valid_bits`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html#method.is_valid_bits
 [`CopyType::ANY_BITS`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html#associatedconstant.ANY_BITS
 [`CopyType::NO_PADDING`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html#associatedconstant.NO_PADDING
@@ -1915,8 +1895,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`AnyBitPattern`]: https://docs.rs/bytemuck/latest/bytemuck/trait.AnyBitPattern.html
 [`bytemuck`]: https://docs.rs/bytemuck/latest/bytemuck/
 [`DeserializeEps::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap_checked
-[`assert_checkable!`]: https://docs.rs/epserde/latest/epserde/macro.assert_checkable.html
-[`checkable_constants!`]: https://docs.rs/epserde/latest/epserde/macro.checkable_constants.html
+[`chain_constants!`]: https://docs.rs/epserde/latest/epserde/macro.chain_constants.html
 [`assert_no_padding!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_padding.html
 [`assert_no_bit_scan!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_bit_scan.html
 [assertions section]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions

@@ -91,7 +91,7 @@ pub trait WriteWithNames: WriteWithPos + Sized {
     /// [`check_zero_copy`]: helpers::check_zero_copy
     fn write_values<V: ZeroCopy>(&mut self, values: &[V]) -> Result<()> {
         helpers::check_zero_copy::<V>();
-        if V::NO_PADDING {
+        if <V as CopyType>::NO_PADDING {
             self.write_bytes::<V>(helpers::bytes_of(values))
         } else {
             helpers::write_clearing_padding(values, self.pos(), |bytes| {
@@ -312,7 +312,7 @@ impl<W: WriteWithPos> WriteWithNames for SchemaWriter<'_, W> {
         helpers::check_zero_copy::<V>();
         // A single row, also if the values are written in pieces
         self.push_zero::<V>(core::mem::size_of_val(values));
-        if V::NO_PADDING {
+        if <V as CopyType>::NO_PADDING {
             self.write_all(helpers::bytes_of(values))
         } else {
             helpers::write_clearing_padding(values, self.pos(), |bytes| self.write_all(bytes))

@@ -246,7 +246,7 @@ fn test_deser_phantom_zero_copy() -> anyhow::Result<()> {
     Ok(())
 }
 
-// Types containing PhantomDeserData are checkable, too
+// Types containing PhantomDeserData satisfy the assertions, too
 epserde::assert_no_padding!(
     DataWithPhantomDeserData<Vec<i32>>,
     DataZeroWithPhantomDeserData<[i32; 4]>,

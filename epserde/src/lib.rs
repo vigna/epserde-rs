@@ -28,23 +28,6 @@ use crate::{
 pub mod checked;
 pub mod deser;
 
-/// Expands to its input. Used by the Epserde derive macro to implement
-/// `Checkable`.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __checkable_impls {
-    ($($tt:tt)*) => { $($tt)* };
-}
-
-/// Expands to its input. Used by the Epserde derive macro for types marked
-/// with `#[epserde(checkable)]`, `#[epserde(no_padding)]`,
-/// `#[epserde(no_bit_scan)]`, or `#[epserde(no_utf8_scan)]`.
-#[doc(hidden)]
-#[macro_export]
-macro_rules! __checkable_assert {
-    ($($tt:tt)*) => { $($tt)* };
-}
-
 pub mod impls;
 pub mod ser;
 pub mod traits;
@@ -57,7 +40,6 @@ pub mod utils;
 pub mod prelude {
     #[allow(deprecated)]
     pub use crate::PhantomDeserData;
-    pub use crate::checked::Checkable;
     pub use crate::deser;
     pub use crate::deser::Checked;
     pub use crate::deser::DeserEpsHelper;
@@ -225,6 +207,7 @@ impl<T> SerInner for PhantomDeserData<T> {
     // This type is nominal only; nothing will be serialized or deserialized.
     type SerType = Self;
     const IS_ZERO_COPY: bool = true;
+    crate::chain_constants!();
 
     #[inline(always)]
     fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {

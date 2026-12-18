@@ -65,12 +65,28 @@ where
 {
     type SerType = [T::SerType; N];
     const IS_ZERO_COPY: bool = T::IS_ZERO_COPY;
+    helper_constants!([T; N], <T as CopyType>::Copy);
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         SerHelper::_ser_inner(self, backend)
     }
 }
 
+/// Defines the constants of [`SerHelper`] for an array of `N` elements of type
+/// `T`: arrays have no padding between elements, and their elements are
+/// validated in time bounded by the size of the array, so the constants are
+/// those of the elements; arrays of length zero have no elements.
+macro_rules! array_constants {
+    () => {
+        const NO_PADDING: bool = N == 0 || <T as SerInner>::NO_PADDING;
+        const NO_BIT_SCAN: bool = N == 0 || <T as SerInner>::NO_BIT_SCAN;
+        const NO_UTF8_SCAN: bool = N == 0 || <T as SerInner>::NO_UTF8_SCAN;
+        const ASSERTIONS: () = crate::checked::__chain_assertions::<T>();
+    };
+}
+
 impl<T: ZeroCopy, const N: usize> SerHelper<Zero> for [T; N] {
+    array_constants!();
+
     #[inline(always)]
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         ser_zero(backend, self)
@@ -78,6 +94,8 @@ impl<T: ZeroCopy, const N: usize> SerHelper<Zero> for [T; N] {
 }
 
 impl<T: DeepCopy, const N: usize> SerHelper<Deep> for [T; N] {
+    array_constants!();
+
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         for item in self.iter() {
             backend.write("item", item)?;

@@ -25,7 +25,7 @@ use syn::{Data, DeriveInput, ImplGenerics, TypeGenerics, WhereClause};
 use crate::attrs::{EpserdeAttrs, parse_epserde_attrs, reject_epserde_attrs};
 use crate::type_info::type_info_derive_impl;
 use crate::utils::{get_type_const_params, prepare_where_clause};
-use checked::gen_checkable_impl;
+use checked::gen_attribute_assertions;
 use enums::gen_epserde_enum_impl;
 use structs::gen_epserde_struct_impl;
 
@@ -236,7 +236,7 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
         }
     };
 
-    out.extend(gen_checkable_impl(&ctx));
+    out.extend(gen_attribute_assertions(&ctx));
 
     // Automatically derive type info
     out.extend(type_info_derive_impl(

@@ -14,12 +14,10 @@
 //! derive-generated code one would obtain if the inner type was `Vec<u8>`, just
 //! replacing the inner type where necessary, and implementing only the traits
 //! of ε-copy deserialization, so the structure has no method performing
-//! full-copy deserialization. Implementing the unsafe trait [`Checkable`]
-//! by hand, with the macro [`checkable_constants!`] defining its constants,
-//! makes the safe (checked) methods available.
+//! full-copy deserialization. The macro [`chain_constants!`] defines the
+//! constants of [`SerInner`], given the type of the field.
 //!
-//! [`Checkable`]: epserde::checked::Checkable
-//! [`checkable_constants!`]: epserde::checkable_constants
+//! [`chain_constants!`]: epserde::chain_constants
 //!
 //! Please compile with the "schema" feature to see the schema output.
 
@@ -51,6 +49,8 @@ impl AlignHash for S<'_> {
 impl<'a> SerInner for S<'a> {
     type SerType = S<'a>;
     const IS_ZERO_COPY: bool = false;
+    // The constants are those of the type of the field
+    epserde::chain_constants!(&[u8]);
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         WriteWithNames::write(backend, "0", &self.0)?;
         Ok(())
@@ -71,13 +71,6 @@ impl DeserEpsInner for S<'_> {
     ) -> deser::Result<Self::DeserType<'c>> {
         Ok(S(deser_eps_slice_zero(backend)?))
     }
-}
-
-// SAFETY: serialization writes a slice of bytes, and ε-copy deserialization
-// references a slice of bytes, which accepts every bit pattern. The macro
-// chains the constants of the field type.
-unsafe impl Checkable for S<'_> {
-    epserde::checkable_constants!(&[u8]);
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {

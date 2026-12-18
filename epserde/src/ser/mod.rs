@@ -31,8 +31,6 @@ pub use write::*;
 #[cfg(feature = "std")]
 use std::{io::BufWriter, path::Path};
 
-use crate::checked::Checkable;
-
 /// The result type for serialization, using the serialization [`Error`].
 pub type Result<T> = core::result::Result<T, Error>;
 
@@ -110,11 +108,8 @@ pub enum Error {
 ///
 /// # Checked serialization
 ///
-/// The methods above are _checked_, that is, they are safe, as the
-/// implementation of the trait [`Checkable`] guarantees that the serialization
-/// code is sound. They are available for types implementing [`Checkable`]: all
-/// standard types, and all types deriving [`Epserde`] whose fields have types
-/// implementing [`Checkable`].
+/// The methods above are _checked_, that is, they are safe: the serialization
+/// code of ε-serde writes only initialized bytes (see [below](#padding)).
 ///
 /// The checked methods also evaluate at compile time the [assertions] made by
 /// the [attributes](#attributes) of the types involved, so using them on an
@@ -124,11 +119,10 @@ pub enum Error {
 /// # Unchecked serialization
 ///
 /// Each checked method has an _unchecked_ version, whose name ends with
-/// `_unchecked` (e.g., [`serialize_unchecked`]), which is available for all
-/// types, but it is unsafe (see [below](#safety)). As there is nothing to
-/// validate during serialization, a checked method and its unchecked version
-/// write the same bytes, at the same speed: the unchecked methods are useful
-/// for types not implementing [`Checkable`].
+/// `_unchecked` (e.g., [`serialize_unchecked`]), which is unsafe (see
+/// [below](#safety)). As there is nothing to validate during serialization, a
+/// checked method and its unchecked version write the same bytes, at the same
+/// speed.
 ///
 /// The methods without a suffix (e.g., `serialize`) are deprecated aliases of
 /// the unchecked methods.
@@ -145,9 +139,6 @@ pub enum Error {
 ///
 /// - `#[epserde(no_padding)]` [asserts][assertions] that a type has no padding,
 ///   so its values are serialized without copying them (see [below](#padding));
-///
-/// - `#[epserde(checkable)]` [asserts][assertions] that a type can be used with
-///   the checked methods;
 ///
 /// - `#[epserde(bound(ser = "..."))]` adds [trait bounds] to the implementation.
 ///
@@ -196,8 +187,8 @@ pub enum Error {
 ///
 /// # Safety
 ///
-/// The unchecked methods are unsafe, as they can be used also on types with
-/// hand-written serialization code not implementing [`Checkable`]: if the code
+/// The unchecked methods are unsafe, as they can be used also on types with a
+/// hand-written implementation of this trait: if its code
 /// is not sound, or if it writes uninitialized bytes (e.g., because a
 /// hand-written implementation of [`CopyType`] for a zero-copy type with
 /// padding does not define [`CopyType::NO_PADDING`]), the result is undefined
@@ -210,7 +201,6 @@ pub enum Error {
 /// [`store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
 /// [`serialize_with_schema_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema_checked
 /// [`serialize_unchecked`]: Self::serialize_unchecked
-/// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [assertions]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
 /// [padding]: https://docs.rs/epserde/latest/epserde/checked/index.html#structures-with-padding
@@ -223,27 +213,21 @@ pub enum Error {
 /// [`CopyType::NO_PADDING`]: crate::traits::CopyType::NO_PADDING
 /// [`EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
 /// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
-pub trait Serialize {
+pub trait Serialize: SerInner {
     /// Serializes the type using the given backend, returning the number of
     /// bytes written.
     ///
-    /// This method is safe, as the implementation of [`Checkable`] guarantees
-    /// that the serialization code is sound. Moreover, it checks at compile
-    /// time the [assertions] of the attributes of the types involved. See the
-    /// [`checked`] module for more details.
+    /// This method checks at compile time the [assertions] of the attributes
+    /// of the types involved. See the [`checked`] module for more details.
     ///
-    /// There is also an [unchecked version] of this method for types not
-    /// implementing [`Checkable`].
+    /// There is also an [unchecked version] of this method.
     ///
     /// [assertions]: crate::checked#assertions
     /// [`checked`]: crate::checked
     /// [unchecked version]: Self::serialize_unchecked
-    fn serialize_checked(&self, backend: &mut impl WriteNoStd) -> Result<usize>
-    where
-        Self: Checkable,
-    {
-        const { <Self as Checkable>::ASSERTIONS };
-        // SAFETY: Checkable types write only initialized bytes
+    fn serialize_checked(&self, backend: &mut impl WriteNoStd) -> Result<usize> {
+        const { <Self as SerInner>::ASSERTIONS };
+        // SAFETY: the serialization code writes only initialized bytes
         unsafe { self.serialize_unchecked(backend) }
     }
 
@@ -254,21 +238,15 @@ pub trait Serialize {
     /// interoperability.
     ///
     /// [schema]: Schema
-    fn serialize_with_schema_checked(&self, backend: &mut impl WriteNoStd) -> Result<Schema>
-    where
-        Self: Checkable,
-    {
-        const { <Self as Checkable>::ASSERTIONS };
-        // SAFETY: Checkable types write only initialized bytes
+    fn serialize_with_schema_checked(&self, backend: &mut impl WriteNoStd) -> Result<Schema> {
+        const { <Self as SerInner>::ASSERTIONS };
+        // SAFETY: the serialization code writes only initialized bytes
         unsafe { self.serialize_with_schema_unchecked(backend) }
     }
 
     /// Convenience method to serialize to a file.
     #[cfg(feature = "std")]
-    fn store_checked(&self, path: impl AsRef<Path>) -> Result<()>
-    where
-        Self: Checkable,
-    {
+    fn store_checked(&self, path: impl AsRef<Path>) -> Result<()> {
         let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
         let mut buf_writer = BufWriter::new(file);
         self.serialize_checked(&mut buf_writer)?;
@@ -279,15 +257,13 @@ pub trait Serialize {
 
     /// Unchecked version of [`serialize_checked`].
     ///
-    /// This method writes the same bytes, at the same speed, but it can be used
-    /// also with types not implementing [`Checkable`].
+    /// This method writes the same bytes, at the same speed.
     ///
     /// # Safety
     ///
     /// See the [trait documentation].
     ///
     /// [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
-    /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
     /// [trait documentation]: Serialize#safety
     #[allow(deprecated)]
     unsafe fn serialize_unchecked(&self, backend: &mut impl WriteNoStd) -> Result<usize> {
@@ -297,15 +273,13 @@ pub trait Serialize {
 
     /// Unchecked version of [`serialize_with_schema_checked`].
     ///
-    /// This method writes the same bytes, at the same speed, but it can be used
-    /// also with types not implementing [`Checkable`].
+    /// This method writes the same bytes, at the same speed.
     ///
     /// # Safety
     ///
     /// See the [trait documentation].
     ///
     /// [`serialize_with_schema_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema_checked
-    /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
     /// [trait documentation]: Serialize#safety
     #[allow(deprecated)]
     unsafe fn serialize_with_schema_unchecked(
@@ -318,15 +292,13 @@ pub trait Serialize {
 
     /// Unchecked version of [`store_checked`].
     ///
-    /// This method writes the same bytes, at the same speed, but it can be used
-    /// also with types not implementing [`Checkable`].
+    /// This method writes the same bytes, at the same speed.
     ///
     /// # Safety
     ///
     /// See the [trait documentation].
     ///
     /// [`store_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store_checked
-    /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
     /// [trait documentation]: Serialize#safety
     #[cfg(feature = "std")]
     #[allow(deprecated)]
@@ -426,6 +398,54 @@ pub trait SerInner {
     /// types that could be zero-copy, but have not been declared as such.
     const IS_ZERO_COPY: bool;
 
+    /// Whether the zero-copy types involved have no padding, so that
+    /// serialization writes their values directly, without copying them to
+    /// replace padding bytes with zeros.
+    ///
+    /// The value is the conjunction of the constants of the types involved; for
+    /// zero-copy types, it is the same as that of [`CopyType::NO_PADDING`],
+    /// which concerns only the bytes of the type itself.
+    /// See the [module documentation].
+    ///
+    /// [module documentation]: crate::checked#structures-with-padding
+    /// [`CopyType::NO_PADDING`]: crate::traits::CopyType::NO_PADDING
+    const NO_PADDING: bool;
+
+    /// Whether checked deserialization does not validate the elements of
+    /// sequences (vectors, boxed slices, or slices) of zero-copy values, that
+    /// is, whether the zero-copy element types of the sequences involved accept
+    /// every bit pattern.
+    ///
+    /// The value is the conjunction of the constants of the types involved.
+    /// See the [module documentation].
+    ///
+    /// [module documentation]: crate::checked#linear-time-validation
+    const NO_BIT_SCAN: bool;
+
+    /// Whether checked deserialization does not validate strings, that is,
+    /// whether it does not check that strings are valid UTF-8.
+    ///
+    /// The value is the conjunction of the constants of the types involved.
+    /// See the [module documentation].
+    ///
+    /// [module documentation]: crate::checked#linear-time-validation
+    const NO_UTF8_SCAN: bool;
+
+    /// A constant whose evaluation asserts at compile time the properties
+    /// that the types involved require of their instantiations.
+    ///
+    /// All checked methods evaluate this constant. The [`Epserde`] derive
+    /// macro uses it to assert the properties stated by the attributes
+    /// `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
+    /// `#[epserde(no_utf8_scan)]` on the instantiations of generic types (see
+    /// the [module documentation]). The evaluation chains the constants of the
+    /// types involved, so that the assertions of nested types are evaluated,
+    /// too.
+    ///
+    /// [module documentation]: crate::checked#assertions
+    /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
+    const ASSERTIONS: ();
+
     /// Serializes this structure using the given backend.
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> Result<()>;
 }
@@ -483,6 +503,41 @@ pub fn write_header<S: TypeHash + AlignHash>(backend: &mut impl WriteWithNames) 
     note = "the element type must implement `CopyType` (e.g., by deriving `Epserde`), and the other traits required by `ZeroCopy` or `DeepCopy`"
 )]
 pub trait SerHelper<T: CopySelector> {
+    /// The value of [`SerInner::NO_PADDING`].
+    const NO_PADDING: bool;
+    /// The value of [`SerInner::NO_BIT_SCAN`].
+    const NO_BIT_SCAN: bool;
+    /// The value of [`SerInner::NO_UTF8_SCAN`].
+    const NO_UTF8_SCAN: bool;
+    /// The value of [`SerInner::ASSERTIONS`].
+    const ASSERTIONS: ();
+
     /// The implementation of [`SerInner::_ser_inner`].
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> Result<()>;
 }
+
+/// Defines the constants of [`SerInner`] as those of the implementation of
+/// [`SerHelper`] of the given type for the given copy type.
+macro_rules! helper_constants {
+    ($ty:ty, $copy:ty) => {
+        const NO_PADDING: bool = <$ty as $crate::ser::SerHelper<$copy>>::NO_PADDING;
+        const NO_BIT_SCAN: bool = <$ty as $crate::ser::SerHelper<$copy>>::NO_BIT_SCAN;
+        const NO_UTF8_SCAN: bool = <$ty as $crate::ser::SerHelper<$copy>>::NO_UTF8_SCAN;
+        const ASSERTIONS: () = <$ty as $crate::ser::SerHelper<$copy>>::ASSERTIONS;
+    };
+}
+pub(crate) use helper_constants;
+
+/// Defines the constants of [`SerHelper`] for a sequence (a slice or an
+/// iterator) of zero-copy elements of the given type: serialization copies the
+/// elements if their type has padding, and checked deserialization validates
+/// them if their type has invalid bit patterns.
+macro_rules! zero_seq_constants {
+    ($ty:ty) => {
+        const NO_PADDING: bool = <$ty as $crate::traits::CopyType>::NO_PADDING;
+        const NO_BIT_SCAN: bool = <$ty as $crate::traits::CopyType>::ANY_BITS;
+        const NO_UTF8_SCAN: bool = <$ty as $crate::ser::SerInner>::NO_UTF8_SCAN;
+        const ASSERTIONS: () = $crate::checked::__chain_assertions::<$ty>();
+    };
+}
+pub(crate) use zero_seq_constants;

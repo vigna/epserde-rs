@@ -93,7 +93,7 @@ macro_rules! impl_tuples {
                 T::is_valid_bits(bytes)
             }
 
-            const NO_PADDING: bool = T::NO_PADDING;
+            const NO_PADDING: bool = <T as CopyType>::NO_PADDING;
             const __PADDING_KINDS: usize = ser::helpers::padding_kinds_of_elements::<T>();
 
             #[inline]
@@ -135,6 +135,12 @@ macro_rules! impl_tuples {
             // type with a hand-written implementation, serialization of the
             // tuple panics, too (see check_zero_copy).
             const IS_ZERO_COPY: bool = T::IS_ZERO_COPY;
+            // The elements fill the tuple without padding (an assumption on
+            // the layout chosen by the compiler, which is checked), so the
+            // tuple has no padding if its elements have none.
+            crate::__chain_constants!([T] { true } {
+                let () = <Self as HomogeneousTuple>::ASSERT_LAYOUT;
+            });
 
             #[inline(always)]
             fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {

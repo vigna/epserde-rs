@@ -10,14 +10,14 @@ pub struct Holder<T> {
 // An instantiation violating the attributes of the generic type is reported
 // at the field of a type with an attribute
 #[derive(Epserde)]
-#[epserde(checkable)]
+#[epserde(no_utf8_scan)]
 pub struct Outer {
     good: Holder<u8>,
     bad: Holder<bool>,
 }
 
 // And by the macros, all of which evaluate the assertions of the types
-epserde::assert_checkable!(Holder<u8>, Vec<Holder<char>>);
+epserde::assert_no_utf8_scan!(Holder<u8>, Vec<Holder<char>>);
 epserde::assert_no_padding!(Option<Holder<i32>>, Holder<bool>);
 
 fn main() {}

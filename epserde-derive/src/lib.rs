@@ -25,7 +25,7 @@ mod utils;
 ///
 /// It generates implementations for the traits [`CopyType`], [`TypeHash`],
 /// [`AlignHash`], [`SerInner`], [`HasDeserType`], [`DeserFullInner`], and
-/// [`DeserEpsInner`] (and [`PadTo`] for zero-copy types), and [`Checkable`].
+/// [`DeserEpsInner`] (and [`PadTo`] for zero-copy types).
 /// The methods of [`Serialize`] and [`Deserialize`]
 /// are then available for the type.
 ///
@@ -41,9 +41,9 @@ mod utils;
 /// - `#[epserde(zero_copy)]` and `#[epserde(deep_copy)]` declare that the type
 ///   is [zero-copy or deep-copy];
 ///
-/// - `#[epserde(checkable)]`, `#[epserde(no_padding)]`,
-///   `#[epserde(no_bit_scan)]`, and `#[epserde(no_utf8_scan)]` [assert
-///   properties of the type] at compile time;
+/// - `#[epserde(no_padding)]`, `#[epserde(no_bit_scan)]`, and
+///   `#[epserde(no_utf8_scan)]` [assert properties of the type] at compile
+///   time;
 ///
 /// - `#[epserde(full_copy(T, ...))]` declares that the listed type parameters
 ///   are [full-copy];
@@ -108,10 +108,9 @@ mod utils;
 ///
 /// # Checked serialization and deserialization
 ///
-/// The macro implements the unsafe trait [`Checkable`], which makes the safe
-/// [checked methods] of [`Serialize`] and [`Deserialize`] available. The implementation
-/// applies when the types of the fields implement [`Checkable`], so no
-/// annotation is necessary. For zero-copy types, the macro implements the
+/// The safe [checked methods] of [`Serialize`] and [`Deserialize`] are
+/// available for the type: no annotation is necessary. For zero-copy types,
+/// the macro implements the
 /// validation of bit patterns used by checked deserialization (the items
 /// `ANY_BITS` and `is_valid_bits` of [`CopyType`]): the fields of
 /// structures are validated, and the tags of enums, followed by the fields of
@@ -119,10 +118,7 @@ mod utils;
 /// replacement of padding bytes with zeros used by serialization (the items
 /// `NO_PADDING` and `clear_padding` of [`CopyType`]).
 ///
-/// Four attributes assert properties of the type at compile time:
-///
-/// - `#[epserde(checkable)]`: the type implements [`Checkable`], so it can be
-///   used with the checked methods;
+/// Three attributes assert properties of the type at compile time:
 ///
 /// - `#[epserde(no_padding)]`: the type has no padding, and neither have the
 ///   zero-copy types it contains, so serialization does not need to copy their
@@ -135,8 +131,7 @@ mod utils;
 /// - `#[epserde(no_utf8_scan)]`: checked deserialization of the type does not
 ///   validate strings.
 ///
-/// The last three attributes assert also what the first one does. If an
-/// assertion does not hold, the compiler reports an error pointing at the
+/// If an assertion does not hold, the compiler reports an error pointing at the
 /// offending field. See the [assertions section] of the documentation of the
 /// module `checked` for the details, including the meaning of the attributes on
 /// zero-copy types and on generic types.
@@ -307,7 +302,6 @@ mod utils;
 /// [`DeserializeEps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html
 /// [`Serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html
 /// [`Deserialize`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html
-/// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
 /// [checked methods]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [assertions section]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
 #[proc_macro_derive(Epserde, attributes(epserde))]

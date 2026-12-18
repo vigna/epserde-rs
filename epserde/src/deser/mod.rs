@@ -48,8 +48,6 @@ use alloc::{
 #[cfg(feature = "std")]
 use std::{io::BufReader, path::Path};
 
-use crate::checked::Checkable;
-
 /// The result type for deserialization, using the deserialization [`Error`].
 pub type Result<T> = core::result::Result<T, Error>;
 
@@ -555,9 +553,7 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 ///
 /// The methods above are _checked_: they validate the deserialized values, so
 /// they are safe whatever the input (except for [`mmap_checked`], as the file
-/// might be modified while it is mapped). They are available for types
-/// implementing [`Checkable`]: all standard types, and all types deriving
-/// [`Epserde`] whose fields have types implementing [`Checkable`].
+/// might be modified while it is mapped).
 ///
 /// Validation takes [linear time] on strings, and on sequences of zero-copy
 /// values whose type has invalid bit patterns (e.g., `bool`). Moreover, [memory
@@ -596,9 +592,6 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 /// - `#[epserde(no_bit_scan)]` and `#[epserde(no_utf8_scan)]`
 ///   [assert][assertions] that checked deserialization does not validate in
 ///   linear time sequences of zero-copy values, or strings, respectively;
-///
-/// - `#[epserde(checkable)]` [asserts][assertions] that a type can be used with
-///   the checked methods;
 ///
 /// - `#[epserde(bound(deser = "..."))]` adds [trait bounds] to the
 ///   implementation.
@@ -694,7 +687,6 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 /// [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap_checked
 /// [`mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap_checked
 /// [`deserialize_eps_unchecked`]: DeserializeEps::deserialize_eps_unchecked
-/// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [assertions]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
 /// [linear time]: https://docs.rs/epserde/latest/epserde/checked/index.html#linear-time-validation
@@ -745,11 +737,8 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     /// [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full_checked
     /// [`checked`]: crate::checked
     /// [unchecked version]: Self::deserialize_full_unchecked
-    fn deserialize_full_checked(backend: &mut impl ReadNoStd) -> Result<Self>
-    where
-        Self: Checkable,
-    {
-        const { <Self as Checkable>::ASSERTIONS };
+    fn deserialize_full_checked(backend: &mut impl ReadNoStd) -> Result<Self> {
+        const { <Self as SerInner>::ASSERTIONS };
         let mut backend = ReaderWithPos::new(backend);
         check_header::<Self>(&mut backend)?;
         Self::_deser_full_inner(&mut backend)
@@ -761,11 +750,8 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     ///
     /// [`deserialize_full_checked`]: Self::deserialize_full_checked
     #[cfg(feature = "std")]
-    fn load_full_checked(path: impl AsRef<Path>) -> anyhow::Result<Self>
-    where
-        Self: Checkable,
-    {
-        const { <Self as Checkable>::ASSERTIONS };
+    fn load_full_checked(path: impl AsRef<Path>) -> anyhow::Result<Self> {
+        const { <Self as SerInner>::ASSERTIONS };
         let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
         // The length of the file is a hint bounding the memory allocated at
         // once (pipes and some special files report a length of zero), so it
@@ -901,11 +887,8 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [linear time]: crate::checked#linear-time-validation
     /// [`checked`]: crate::checked
     /// [unchecked version]: Self::deserialize_eps_unchecked
-    fn deserialize_eps_checked(backend: &'_ [u8]) -> Result<Self::DeserType<'_>>
-    where
-        Self: Checkable,
-    {
-        const { <Self as Checkable>::ASSERTIONS };
+    fn deserialize_eps_checked(backend: &'_ [u8]) -> Result<Self::DeserType<'_>> {
+        const { <Self as SerInner>::ASSERTIONS };
         let mut backend = SliceWithPos::new(backend);
         check_header::<Self>(&mut backend)?;
         Self::_deser_eps_inner(&mut backend)
@@ -937,10 +920,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [sufficient alignment]: Deserialize#alignment
     /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
     /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_checked
-    fn read_mem_checked(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>>
-    where
-        Self: Checkable,
-    {
+    fn read_mem_checked(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: the memory is zeroed before being passed to the reader, and
         // checked deserialization is sound on every input
         unsafe { read_mem_with(read, size, true, |mem| Self::deserialize_eps_checked(mem)) }
@@ -966,10 +946,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
     /// [`read_mem_checked`]: Self::read_mem_checked
     #[cfg(feature = "std")]
-    fn load_mem_checked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>>
-    where
-        Self: Checkable,
-    {
+    fn load_mem_checked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
         let (content, len) = open_content(path)?;
         Self::read_mem_checked(content, len)
     }
@@ -1011,10 +988,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
         read: impl ReadNoStd,
         size: usize,
         flags: Flags,
-    ) -> anyhow::Result<MemCase<Self>>
-    where
-        Self: Checkable,
-    {
+    ) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: anonymous memory mappings are zero-initialized, and checked
         // deserialization is sound on every input
         unsafe { read_mmap_with(read, size, flags, |mem| Self::deserialize_eps_checked(mem)) }
@@ -1045,10 +1019,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
     /// [`read_mmap_checked`]: Self::read_mmap_checked
     #[cfg(all(feature = "mmap", feature = "std"))]
-    fn load_mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>>
-    where
-        Self: Checkable,
-    {
+    fn load_mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
         let (content, len) = open_content(path)?;
         Self::read_mmap_checked(content, len, flags)
     }
@@ -1078,10 +1049,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`load_mem_checked`]: Self::load_mem_checked
     /// [mmap's `with_file`'s documentation]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapOptions.html#method.with_file
     #[cfg(all(feature = "mmap", feature = "std"))]
-    unsafe fn mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>>
-    where
-        Self: Checkable,
-    {
+    unsafe fn mmap_checked(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: checked deserialization is sound on every input, and the
         // caller guarantees that the file is not modified or truncated while
         // mapped

@@ -38,9 +38,6 @@ pub(crate) struct EpserdeAttrs {
     pub(crate) is_zero_copy: bool,
     /// Whether `#[epserde(deep_copy)]` was specified.
     pub(crate) is_deep_copy: bool,
-    /// Whether `#[epserde(checkable)]` was specified, which asserts that the
-    /// types of the fields implement `Checkable`.
-    pub(crate) checkable: bool,
     /// Whether `#[epserde(no_padding)]` was specified, which asserts that the
     /// type and the types of its fields have no padding.
     pub(crate) no_padding: bool,
@@ -163,7 +160,6 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                 let flag = [
                     ("zero_copy", &mut attrs.is_zero_copy),
                     ("deep_copy", &mut attrs.is_deep_copy),
-                    ("checkable", &mut attrs.checkable),
                     ("no_padding", &mut attrs.no_padding),
                     ("no_bit_scan", &mut attrs.no_bit_scan),
                     ("no_utf8_scan", &mut attrs.no_utf8_scan),
@@ -173,6 +169,10 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                 if let Some((_, flag)) = flag {
                     *flag = true;
                     Ok(())
+                } else if meta.path.is_ident("checkable") {
+                    Err(meta.error(
+                        "\"checkable\" does not exist in ε-serde 1.0.0: every type is serialized and deserialized safely; remove the attribute",
+                    ))
                 } else if meta.path.is_ident("bound") {
                     meta.parse_nested_meta(|inner| {
                         if inner.path.is_ident("deser") {
@@ -189,7 +189,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                     parse_param_list(&meta, "phantom", &mut attrs.phantom_params)
                 } else {
                     Err(meta.error(
-                        "expected \"zero_copy\", \"deep_copy\", \"checkable\", \"no_padding\", \"no_bit_scan\", \"no_utf8_scan\", \"bound\", \"full_copy\", or \"phantom\"",
+                        "expected \"zero_copy\", \"deep_copy\", \"no_padding\", \"no_bit_scan\", \"no_utf8_scan\", \"bound\", \"full_copy\", or \"phantom\"",
                     ))
                 }
             })?;

@@ -252,7 +252,7 @@ pub fn sample() -> Owned {
 }
 
 /// Serializes `value` with the checked methods.
-fn serialize<T: Serialize + Checkable>(value: &T) -> Result<AlignedCursor> {
+fn serialize<T: Serialize>(value: &T) -> Result<AlignedCursor> {
     let mut cursor = <AlignedCursor>::new();
     value.serialize_checked(&mut cursor)?;
     Ok(cursor)
@@ -401,7 +401,7 @@ pub fn check_padded(bytes: &[u8]) -> Result<bool> {
 /// successful.
 pub fn compare<T>(bytes: &[u8]) -> Result<Option<T>>
 where
-    T: Deserialize + Checkable + Debug,
+    T: Deserialize + Debug,
     for<'a> DeserType<'a, T>: Debug,
 {
     // ε-copy deserialization needs aligned memory

@@ -2,7 +2,7 @@ error[E0080]: evaluation panicked: Checked deserialization of an instantiation o
  --> tests/fail/checked_field_assertions.rs:3:10
   |
 3 | #[derive(Epserde)]
-  |          ^^^^^^^ evaluation of `<Holder<bool> as epserde::checked::Checkable>::ASSERTIONS` failed here
+  |          ^^^^^^^ evaluation of `<Holder<bool> as epserde::ser::SerInner>::ASSERTIONS` failed here
 
 note: erroneous constant encountered
   --> tests/fail/checked_field_assertions.rs:16:10
@@ -14,7 +14,7 @@ error[E0080]: evaluation panicked: Checked deserialization of an instantiation o
  --> tests/fail/checked_field_assertions.rs:3:10
   |
 3 | #[derive(Epserde)]
-  |          ^^^^^^^ evaluation of `<Holder<char> as epserde::checked::Checkable>::ASSERTIONS` failed here
+  |          ^^^^^^^ evaluation of `<Holder<char> as epserde::ser::SerInner>::ASSERTIONS` failed here
 
 note: erroneous constant encountered
  --> src/checked/mod.rs
@@ -23,12 +23,25 @@ note: erroneous constant encountered
   |     ^^^^^^^^^^^^^
 
 note: erroneous constant encountered
+ --> src/ser/mod.rs
+  |
+  |         const ASSERTIONS: () = <$ty as $crate::ser::SerHelper<$copy>>::ASSERTIONS;
+  |                                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  |
+ ::: src/impls/vec.rs
+  |
+  | impl_seq!(Vec<T>, Vec<DeserType<'a, T>>);
+  | ---------------------------------------- in this macro invocation
+  |
+  = note: this note originates in the macro `helper_constants` which comes from the expansion of the macro `impl_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+note: erroneous constant encountered
   --> tests/fail/checked_field_assertions.rs:20:1
    |
-20 | epserde::assert_checkable!(Holder<u8>, Vec<Holder<char>>);
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+20 | epserde::assert_no_utf8_scan!(Holder<u8>, Vec<Holder<char>>);
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = note: this note originates in the macro `epserde::assert_checkable` (in Nightly builds, run with -Z macro-backtrace for more info)
+   = note: this note originates in the macro `$crate::__assert_constant` which comes from the expansion of the macro `epserde::assert_no_utf8_scan` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 note: erroneous constant encountered
   --> tests/fail/checked_field_assertions.rs:21:1
@@ -36,4 +49,4 @@ note: erroneous constant encountered
 21 | epserde::assert_no_padding!(Option<Holder<i32>>, Holder<bool>);
    | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
    |
-   = note: this note originates in the macro `$crate::__assert_checkable_constant` which comes from the expansion of the macro `epserde::assert_no_padding` (in Nightly builds, run with -Z macro-backtrace for more info)
+   = note: this note originates in the macro `$crate::__assert_constant` which comes from the expansion of the macro `epserde::assert_no_padding` (in Nightly builds, run with -Z macro-backtrace for more info)

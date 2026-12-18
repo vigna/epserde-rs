@@ -305,3 +305,25 @@ fn test_bound_attr() -> anyhow::Result<()> {
     assert_eq!(eps.word, val.word);
     Ok(())
 }
+
+/// The bound on the slice is what the sequences of T need.
+fn ser_seqs<T>(values: &[T]) -> anyhow::Result<usize>
+where
+    T: CopyType + Clone + SerInner<SerType: TypeHash + AlignHash>,
+    [T]: SerHelper<<T as CopyType>::Copy>,
+{
+    let mut cursor = <AlignedCursor<Aligned64>>::new();
+    let mut written = values.to_vec().serialize_checked(&mut cursor)?;
+    written += values
+        .to_vec()
+        .into_boxed_slice()
+        .serialize_checked(&mut cursor)?;
+    Ok(written)
+}
+
+#[test]
+fn test_seqs_from_slice_bound() -> anyhow::Result<()> {
+    assert!(ser_seqs(&[1_u64, 2])? > 0);
+    assert!(ser_seqs(&["a".to_string()])? > 0);
+    Ok(())
+}

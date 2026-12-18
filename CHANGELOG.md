@@ -76,6 +76,26 @@
 - `ser::helpers::ser_zero_unchecked` does not exist: use
   `WriteWithNames::write_values` on a slice of one element.
 
+- The trait `Checkable` does not exist: the safe methods are available for
+  all types. Remove the bounds `T: Checkable`, the attribute
+  `#[epserde(checkable)]` (the derive macros report it as an error), and the
+  invocations of `assert_checkable!`.
+
+- The constants `NO_PADDING`, `NO_BIT_SCAN`, `NO_UTF8_SCAN`, and `ASSERTIONS`,
+  on which the attributes and the macros asserting properties of types are
+  based, are required constants of `SerInner` (they were in `Checkable`), and
+  of the helper trait `SerHelper`. A hand-written implementation of `SerInner`
+  defines them with the macro `chain_constants!`, which replaces
+  `checkable_constants!` and has the same syntax: move the invocation from the
+  implementation of `Checkable` to that of `SerInner`.
+
+- `SerInner` is a supertrait of `Serialize`.
+
+- `SerHelper` is no longer implemented for `Vec<T>` and `Box<[T]>`, whose
+  implementations of `SerInner` are bounded by
+  `[T]: SerHelper<<T as CopyType>::Copy>`, as those of `&[T]` and `&mut [T]`:
+  generic code serializing sequences of `T` needs that bound only.
+
 - The deprecated deserialization methods without suffix (`deserialize_full`,
   `deserialize_eps`, `load_full`, `read_mem`, `load_mem`, `read_mmap`,
   `load_mmap`, `mmap`) do not exist: use the `_checked` or `_unchecked`

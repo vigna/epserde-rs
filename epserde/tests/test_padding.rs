@@ -103,11 +103,11 @@ enum Filled {
 struct Zst;
 
 /// Asserts the value of NO_PADDING, which is the same in CopyType and, for
-/// zero-copy types, in Checkable.
+/// zero-copy types, in SerInner.
 macro_rules! assert_no_padding_is {
     ($value:literal: $($ty:ty),* $(,)?) => {$(
         const _: () = assert!(<$ty as CopyType>::NO_PADDING == $value);
-        const _: () = assert!(<$ty as Checkable>::NO_PADDING == $value);
+        const _: () = assert!(<$ty as SerInner>::NO_PADDING == $value);
     )*};
 }
 

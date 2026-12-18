@@ -59,6 +59,7 @@ fn test_tuple_is_zero_copy_forwarded() {
     impl SerInner for Fake {
         type SerType = Self;
         const IS_ZERO_COPY: bool = false;
+        epserde::chain_constants!();
         fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> epserde::ser::Result<()> {
             Ok(())
         }

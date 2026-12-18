@@ -1,7 +1,7 @@
 error[E0277]: `EpsOnly<'static>` does not support full-copy deserialization
-  --> tests/fail/eps_only_concrete_field.rs:63:11
+  --> tests/fail/eps_only_concrete_field.rs:58:11
    |
-63 |     data: EpsOnly<'static>,
+58 |     data: EpsOnly<'static>,
    |           ^^^^^^^ unsatisfied trait bound
    |
 help: the trait `DeserFullInner` is not implemented for `EpsOnly<'static>`

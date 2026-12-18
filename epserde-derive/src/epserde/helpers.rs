@@ -16,6 +16,7 @@ use super::bounds::{
     WhereClauses, bound_ser_deser_types, gen_generics_for_deser_type, gen_generics_for_ser_type,
     gen_ser_deser_where_clauses,
 };
+use super::checked::gen_assertion_constants;
 use super::checks::{
     gen_fixed_point_check, gen_full_copy_consistency_check, gen_seq_deep_check, gen_zero_copy_exprs,
 };
@@ -239,6 +240,7 @@ pub(crate) fn gen_zero_copy_impl(
     }
     let valid_bits_items = gen_valid_bits_items(ctx);
     let padding_items = gen_padding_items(ctx);
+    let assertion_constants = gen_assertion_constants(ctx);
 
     quote! {
         #[automatically_derived]
@@ -255,6 +257,8 @@ pub(crate) fn gen_zero_copy_impl(
             type SerType = Self;
             // Whether the type is repr(C) and all its fields are zero-copy
             const IS_ZERO_COPY: bool = #is_zero_copy_expr;
+
+            #assertion_constants
 
             fn _ser_inner(&self, backend: &mut impl ::epserde::ser::WriteWithNames) -> ::epserde::ser::Result<()> {
                 ::epserde::ser::helpers::ser_zero(backend, self)
@@ -368,6 +372,7 @@ pub(crate) fn gen_deep_copy_impl(
     let generics_for_type = &ctx.generics_for_type;
     let where_clause = &ctx.where_clause;
     let is_deep_copy = ctx.attrs.is_deep_copy;
+    let assertion_constants = gen_assertion_constants(ctx);
     let msg = format!(
         "{kind} {name} could be zero-copy, but it has not been declared as such; use either #[epserde(zero_copy)] or #[epserde(deep_copy)] to silence this error"
     );
@@ -401,6 +406,8 @@ pub(crate) fn gen_deep_copy_impl(
             type SerType = #name<#(#generics_for_ser_type,)*>;
             // Whether the type is repr(C) and all its fields are zero-copy
             const IS_ZERO_COPY: bool = #is_zero_copy_expr;
+
+            #assertion_constants
 
             fn _ser_inner(&self, backend: &mut impl ::epserde::ser::WriteWithNames) -> ::epserde::ser::Result<()> {
                 use ::epserde::ser::WriteWithNames;

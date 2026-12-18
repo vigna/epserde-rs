@@ -120,11 +120,11 @@ pub unsafe trait CopyType: Sized {
     /// types. Checked deserialization validates with [`is_valid_bits`] the
     /// zero-copy values it reads or references in place, unless this constant
     /// is `true`; the constant is also used by the constant `NO_BIT_SCAN` of
-    /// the trait `Checkable`. The default values are correct only for types
+    /// the trait `SerInner`. The default values are correct only for types
     /// accepting every bit pattern, such as the primitive numeric types: the
     /// standard types with invalid bit patterns and the [`Epserde`] derive
-    /// macro override them, and implementations of the trait `Checkable` for
-    /// zero-copy types rely on these items being correct. In particular, an
+    /// macro override them, and the soundness of checked deserialization of
+    /// zero-copy types relies on these items being correct. In particular, an
     /// implementation overriding [`is_valid_bits`] must set this constant to
     /// `false`, as otherwise checked deserialization never calls the method.
     ///
@@ -172,12 +172,12 @@ pub unsafe trait CopyType: Sized {
     ///
     /// This constant is meaningful only for zero-copy types, and concerns only
     /// the bytes of the type itself: the constant with the same name of
-    /// [`Checkable`] is meaningful for all types, and concerns also the
+    /// [`SerInner`] is meaningful for all types, and concerns also the
     /// zero-copy values that a deep-copy type contains (e.g., the elements of a
     /// vector). For zero-copy types, the two constants have the same value.
     ///
     /// [`clear_padding`]: CopyType::clear_padding
-    /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
+    /// [`SerInner`]: crate::ser::SerInner
     /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
     const NO_PADDING: bool = true;
 

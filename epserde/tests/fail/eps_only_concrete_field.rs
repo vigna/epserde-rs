@@ -30,6 +30,7 @@ impl AlignHash for EpsOnly<'_> {
 impl SerInner for EpsOnly<'_> {
     type SerType = Self;
     const IS_ZERO_COPY: bool = false;
+    epserde::chain_constants!(&[u8]);
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         WriteWithNames::write(backend, "0", &self.0)
     }
@@ -47,12 +48,6 @@ impl DeserEpsInner for EpsOnly<'_> {
     ) -> deser::Result<Self::DeserType<'a>> {
         Ok(EpsOnly(deser_eps_slice_zero(backend)?))
     }
-}
-
-// SAFETY: serialization writes a slice of bytes, and ε-copy deserialization
-// references a slice of bytes, which accepts every bit pattern
-unsafe impl Checkable for EpsOnly<'_> {
-    epserde::checkable_constants!(&[u8]);
 }
 
 // A field whose type has no parameters is read in full by both kinds of

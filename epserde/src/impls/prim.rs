@@ -61,6 +61,7 @@ macro_rules! impl_prim_ser_des {
             // be part of zero-copy types, but we actually deserialize
             // them in isolation as values.
             const IS_ZERO_COPY: bool = true;
+            crate::chain_constants!();
 
             #[inline(always)]
             fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
@@ -117,6 +118,8 @@ macro_rules! impl_prim_ser_des_via {
         impl SerInner for $ty {
             type SerType = Self;
             const IS_ZERO_COPY: bool = true;
+            // Validated in checked mode, in constant time
+            crate::chain_constants!();
 
             #[inline(always)]
             fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
@@ -243,6 +246,7 @@ macro_rules! impl_unit_ser_des {
         impl<$($g)*> SerInner for $ty {
             type SerType = Self;
             const IS_ZERO_COPY: bool = $is_zero_copy;
+            crate::chain_constants!();
 
             #[inline(always)]
             fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
@@ -374,6 +378,8 @@ macro_rules! impl_enum {
         impl<$($p: SerInner),+> SerInner for $ty<$($p),+> {
             type SerType = $ty<$($p::SerType),+>;
             const IS_ZERO_COPY: bool = false;
+            // Tags are validated in checked mode
+            crate::chain_constants!($($p),+);
 
             #[inline(always)]
             fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {

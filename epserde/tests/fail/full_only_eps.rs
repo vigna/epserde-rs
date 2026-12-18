@@ -29,6 +29,7 @@ impl AlignHash for FullOnly {
 impl SerInner for FullOnly {
     type SerType = Self;
     const IS_ZERO_COPY: bool = false;
+    epserde::chain_constants!(Vec<u8>);
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         WriteWithNames::write(backend, "0", &self.0)
     }
@@ -38,12 +39,6 @@ impl DeserFullInner for FullOnly {
     fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(FullOnly(<Vec<u8>>::_deser_full_inner(backend)?))
     }
-}
-
-// SAFETY: serialization writes a vector of bytes, and full-copy
-// deserialization reads a vector of bytes, which accepts every bit pattern
-unsafe impl Checkable for FullOnly {
-    epserde::checkable_constants!(Vec<u8>);
 }
 
 // A type supporting full-copy deserialization only has no ε-copy methods

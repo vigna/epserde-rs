@@ -18,7 +18,7 @@ struct Block([u8; 64]);
 
 /// Returns whether a value can be ε-copy deserialized from memory that is
 /// aligned to a given power of two, but not to the next one.
-fn deser_at<T: Serialize + Deserialize + Checkable>(value: &T, align: usize) -> Result<bool> {
+fn deser_at<T: Serialize + Deserialize>(value: &T, align: usize) -> Result<bool> {
     let mut cursor = <AlignedCursor>::new();
     // SAFETY: the types of the tests have standard or derived implementations
     unsafe { value.serialize_unchecked(&mut cursor)? };
@@ -51,11 +51,7 @@ fn deser_at<T: Serialize + Deserialize + Checkable>(value: &T, align: usize) -> 
 
 /// Checks that the alignment of a type is the expected one, that it is
 /// sufficient, and, if `tight` is true, that it is necessary.
-fn check<T: Serialize + Deserialize + Checkable>(
-    value: T,
-    expected: usize,
-    tight: bool,
-) -> Result<()> {
+fn check<T: Serialize + Deserialize>(value: T, expected: usize, tight: bool) -> Result<()> {
     let name = core::any::type_name::<T>();
     let align = T::EPS_ALIGN_OF;
     assert_eq!(align, expected, "{name}");
@@ -432,6 +428,7 @@ mod too_small {
     impl SerInner for TooSmall {
         type SerType = Self;
         const IS_ZERO_COPY: bool = true;
+        epserde::chain_constants!();
 
         fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
             ser_zero(backend, self)
@@ -459,19 +456,13 @@ mod too_small {
             deser_eps_zero(backend)
         }
     }
-
-    // SAFETY: the type is an array of bytes, without padding, and its
-    // implementations use the helpers of ε-serde
-    unsafe impl Checkable for TooSmall {
-        epserde::checkable_constants!();
-    }
 }
 
 /// Deserializes with a safe and an unsafe method the given data at all
 /// addresses modulo 16, and returns the number of addresses at which the
 /// two methods succeed; at the other addresses, they must return an
 /// alignment error.
-fn count_successes<T: Deserialize + Checkable, U: PartialEq + core::fmt::Debug>(
+fn count_successes<T: Deserialize, U: PartialEq + core::fmt::Debug>(
     data: &[u8],
     expected: &U,
 ) -> Result<usize>

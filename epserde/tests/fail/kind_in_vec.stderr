@@ -1,7 +1,7 @@
 error[E0277]: `EpsOnly<'_>` does not support full-copy deserialization
-  --> tests/fail/kind_in_vec.rs:63:12
+  --> tests/fail/kind_in_vec.rs:58:12
    |
-63 |     full::<Vec<EpsOnly>>();
+58 |     full::<Vec<EpsOnly>>();
    |            ^^^^^^^^^^^^ unsatisfied trait bound
    |
 help: the trait `DeserFullInner` is not implemented for `EpsOnly<'_>`
@@ -23,7 +23,7 @@ help: the trait `DeserFullInner` is not implemented for `EpsOnly<'_>`
    = note: required for `Vec<EpsOnly<'_>>` to implement `DeserFullInner`
    = note: required for `Vec<EpsOnly<'_>>` to implement `epserde::deser::DeserializeFull`
 note: required by a bound in `full`
-  --> tests/fail/kind_in_vec.rs:60:12
+  --> tests/fail/kind_in_vec.rs:55:12
    |
-60 | fn full<T: DeserializeFull>() {}
+55 | fn full<T: DeserializeFull>() {}
    |            ^^^^^^^^^^^^^^^ required by this bound in `full`

@@ -58,6 +58,7 @@ where
 {
     type SerType = Box<[T::SerType]>;
     const IS_ZERO_COPY: bool = false;
+    helper_constants!(Self, <T as CopyType>::Copy);
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         <Self as SerHelper<<T as CopyType>::Copy>>::_ser_inner(self, backend)
     }
@@ -97,6 +98,8 @@ where
     I::Item: Borrow<T>,
     T: ZeroCopy,
 {
+    zero_seq_constants!(T);
+
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         check_zero_copy::<T>();
         let mut iter = self.0.borrow_mut();
@@ -115,6 +118,8 @@ where
     I::Item: Borrow<T>,
     T: DeepCopy,
 {
+    crate::chain_constants!(T);
+
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         let mut iter = self.0.borrow_mut();
         let len = iter.len();

@@ -13,7 +13,6 @@
 use crate::deser;
 use crate::deser::*;
 use crate::ser;
-use crate::ser::helpers::*;
 use crate::ser::*;
 use crate::traits::*;
 use core::hash::Hash;
@@ -42,26 +41,14 @@ macro_rules! impl_seq {
 
         impl<T: CopyType + SerInner> SerInner for $ty
         where
-            $ty: SerHelper<<T as CopyType>::Copy>,
+            [T]: SerHelper<<T as CopyType>::Copy>,
         {
             type SerType = Box<[T::SerType]>;
             const IS_ZERO_COPY: bool = false;
-            fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-                SerHelper::_ser_inner(self, backend)
-            }
-        }
+            helper_constants!([T], <T as CopyType>::Copy);
 
-        impl<T: ZeroCopy> SerHelper<Zero> for $ty {
-            #[inline(always)]
             fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-                ser_slice_zero(backend, self)
-            }
-        }
-
-        impl<T: DeepCopy> SerHelper<Deep> for $ty {
-            #[inline(always)]
-            fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-                ser_slice_deep(backend, self)
+                SerHelper::_ser_inner(&**self, backend)
             }
         }
 

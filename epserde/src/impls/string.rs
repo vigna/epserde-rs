@@ -51,6 +51,8 @@ macro_rules! impl_ser_string {
             // The bytes of a string are written as a zero-copy slice, but
             // strings themselves are not zero-copy.
             const IS_ZERO_COPY: bool = false;
+            // Checked to be valid UTF-8 in checked mode, in linear time
+            crate::chain_constants!(; no_utf8_scan = false);
 
             fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
                 ser_slice_zero(backend, self.as_bytes())

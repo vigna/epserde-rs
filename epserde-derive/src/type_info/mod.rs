@@ -307,7 +307,7 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
         if attr.path().is_ident("epserde") {
             // The attributes with arguments have been rejected above
             attr.parse_nested_meta(|meta| {
-                match ["checkable", "no_padding", "no_bit_scan", "no_utf8_scan"]
+                match ["no_padding", "no_bit_scan", "no_utf8_scan"]
                     .into_iter()
                     .find(|name| meta.path.is_ident(name))
                 {

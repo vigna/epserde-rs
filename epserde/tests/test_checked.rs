@@ -43,7 +43,7 @@ struct Pair<A: ZeroCopy, B: ZeroCopy> {
 // Single values with invalid bit patterns and strings are allowed by
 // no_bit_scan
 #[derive(Epserde, Debug, PartialEq, Clone)]
-#[epserde(checkable, no_bit_scan)]
+#[epserde(no_bit_scan)]
 struct Shape<P> {
     points: P,
     origin: Point,
@@ -127,7 +127,7 @@ enum PaddedEnum<T: ZeroCopy> {
     C,
 }
 
-// Static assertions on the implementations of the marker traits
+// Static assertions on the implementations of the traits
 
 macro_rules! assert_impl {
     ($trait:path: $($ty:ty),* $(,)?) => {$(
@@ -139,7 +139,7 @@ macro_rules! assert_impl {
 }
 
 assert_impl!(
-    Checkable: bool,
+    SerInner: bool,
     char,
     NonZeroU32,
     Option<bool>,
@@ -191,7 +191,6 @@ struct DerivedStruct<T> {
 }
 
 #[derive(Epserde)]
-#[epserde(checkable)]
 #[allow(dead_code)]
 enum DerivedEnum<T> {
     A,
@@ -203,7 +202,7 @@ enum DerivedEnum<T> {
 }
 
 assert_impl!(
-    Checkable: DerivedStruct<u32>,
+    SerInner: DerivedStruct<u32>,
     DerivedStruct<Option<bool>>,
     DerivedStruct<bool>,
     DerivedEnum<u32>,
@@ -250,7 +249,7 @@ struct BoundWrapper<T: Copy + 'static> {
 
 epserde::assert_no_bit_scan!(Vec<BoundWrapper<u32>>);
 
-// Types containing linear-time validation compile, and are checkable
+// Types containing linear-time validation compile
 
 #[derive(Epserde)]
 #[allow(dead_code)]
@@ -259,7 +258,7 @@ struct WithFlags {
     name: String,
 }
 
-assert_impl!(Checkable: WithFlags);
+assert_impl!(SerInner: WithFlags);
 
 // Single values are validated in time bounded by the size of their type, so
 // only the elements of sequences count
@@ -305,9 +304,28 @@ epserde::assert_no_bit_scan!(
 );
 epserde::assert_no_utf8_scan!([String; 0], Vec<[String; 0]>, [[String; 2]; 0]);
 
-const _: () = assert!(!<Vec<[bool; 1]> as Checkable>::NO_BIT_SCAN);
-const _: () = assert!(!<[Vec<bool>; 1] as Checkable>::NO_BIT_SCAN);
-const _: () = assert!(!<[String; 1] as Checkable>::NO_UTF8_SCAN);
+const _: () = assert!(!<Vec<[bool; 1]> as SerInner>::NO_BIT_SCAN);
+const _: () = assert!(!<[Vec<bool>; 1] as SerInner>::NO_BIT_SCAN);
+const _: () = assert!(!<[String; 1] as SerInner>::NO_UTF8_SCAN);
+
+/// Implements SerInner for a type whose serialization code writes nothing,
+/// defining the constants with the given arguments of chain_constants!.
+macro_rules! impl_ser_inner {
+    ($ty:ty; $($args:tt)*) => {
+        impl SerInner for $ty {
+            type SerType = Self;
+            const IS_ZERO_COPY: bool = false;
+            epserde::chain_constants!($($args)*);
+
+            fn _ser_inner(
+                &self,
+                _backend: &mut impl epserde::ser::WriteWithNames,
+            ) -> epserde::ser::Result<()> {
+                Ok(())
+            }
+        }
+    };
+}
 
 // A hand-written implementation defining its constants with the macro
 // chains the constants of the given types
@@ -317,78 +335,64 @@ struct HandWritten(String, Vec<bool>);
 #[allow(dead_code)]
 struct HandPadded(Vec<Padding>);
 
-unsafe impl Checkable for HandPadded {
-    epserde::checkable_constants!(Vec<Padding>);
-}
+impl_ser_inner!(HandPadded; Vec<Padding>);
 
-unsafe impl Checkable for HandWritten {
-    epserde::checkable_constants!(String, Vec<bool>);
-}
+impl_ser_inner!(HandWritten; String, Vec<bool>);
 
-const _: () = assert!(!<HandPadded as Checkable>::NO_PADDING);
-const _: () = assert!(<HandWritten as Checkable>::NO_PADDING);
-const _: () = assert!(!<HandWritten as Checkable>::NO_BIT_SCAN);
-const _: () = assert!(!<HandWritten as Checkable>::NO_UTF8_SCAN);
+const _: () = assert!(!<HandPadded as SerInner>::NO_PADDING);
+const _: () = assert!(<HandWritten as SerInner>::NO_PADDING);
+const _: () = assert!(!<HandWritten as SerInner>::NO_BIT_SCAN);
+const _: () = assert!(!<HandWritten as SerInner>::NO_UTF8_SCAN);
 
 // A hand-written implementation for a type whose code relies on no other
 // type: with no types, the macro defines constants asserting nothing
 #[allow(dead_code)]
 struct HandLeaf([u8; 4]);
 
-unsafe impl Checkable for HandLeaf {
-    epserde::checkable_constants!();
-}
+impl_ser_inner!(HandLeaf;);
 
 // Hand-written implementations whose own code validates data in linear time
 #[allow(dead_code)]
 struct HandBits(Vec<u8>);
 
-unsafe impl Checkable for HandBits {
-    epserde::checkable_constants!(Vec<u8>; no_bit_scan = false);
-}
+impl_ser_inner!(HandBits; Vec<u8>; no_bit_scan = false);
 
 #[allow(dead_code)]
 struct HandUtf8(Vec<u8>);
 
-unsafe impl Checkable for HandUtf8 {
-    epserde::checkable_constants!(Vec<u8>; no_utf8_scan = false,);
-}
+impl_ser_inner!(HandUtf8; Vec<u8>; no_utf8_scan = false,);
 
 #[allow(dead_code)]
 struct HandBoth;
 
-unsafe impl Checkable for HandBoth {
-    epserde::checkable_constants!(; no_bit_scan = false, no_utf8_scan = false);
-}
+impl_ser_inner!(HandBoth; ; no_bit_scan = false, no_utf8_scan = false);
 
 // The options can be in any order
 #[allow(dead_code)]
 struct HandAll;
 
-unsafe impl Checkable for HandAll {
-    epserde::checkable_constants!(; no_utf8_scan = false, no_padding = false, no_bit_scan = false);
-}
+impl_ser_inner!(HandAll; ; no_utf8_scan = false, no_padding = false, no_bit_scan = false);
 
-const _: () = assert!(!<HandAll as Checkable>::NO_PADDING);
-const _: () = assert!(!<HandAll as Checkable>::NO_BIT_SCAN);
-const _: () = assert!(!<HandAll as Checkable>::NO_UTF8_SCAN);
+const _: () = assert!(!<HandAll as SerInner>::NO_PADDING);
+const _: () = assert!(!<HandAll as SerInner>::NO_BIT_SCAN);
+const _: () = assert!(!<HandAll as SerInner>::NO_UTF8_SCAN);
 
-const _: () = assert!(!<HandBits as Checkable>::NO_BIT_SCAN);
-const _: () = assert!(<HandBits as Checkable>::NO_UTF8_SCAN);
-const _: () = assert!(<HandUtf8 as Checkable>::NO_BIT_SCAN);
-const _: () = assert!(!<HandUtf8 as Checkable>::NO_UTF8_SCAN);
-const _: () = assert!(!<HandBoth as Checkable>::NO_BIT_SCAN);
-const _: () = assert!(!<HandBoth as Checkable>::NO_UTF8_SCAN);
-const _: () = assert!(<HandBoth as Checkable>::NO_PADDING);
-const _: () = <HandBoth as Checkable>::ASSERTIONS;
+const _: () = assert!(!<HandBits as SerInner>::NO_BIT_SCAN);
+const _: () = assert!(<HandBits as SerInner>::NO_UTF8_SCAN);
+const _: () = assert!(<HandUtf8 as SerInner>::NO_BIT_SCAN);
+const _: () = assert!(!<HandUtf8 as SerInner>::NO_UTF8_SCAN);
+const _: () = assert!(!<HandBoth as SerInner>::NO_BIT_SCAN);
+const _: () = assert!(!<HandBoth as SerInner>::NO_UTF8_SCAN);
+const _: () = assert!(<HandBoth as SerInner>::NO_PADDING);
+const _: () = <HandBoth as SerInner>::ASSERTIONS;
 
-const _: () = assert!(<HandLeaf as Checkable>::NO_PADDING);
-const _: () = <HandLeaf as Checkable>::ASSERTIONS;
-const _: () = assert!(<HandLeaf as Checkable>::NO_BIT_SCAN);
-const _: () = assert!(<HandLeaf as Checkable>::NO_UTF8_SCAN);
-const _: () = assert!(<Vec<Option<bool>> as Checkable>::NO_BIT_SCAN);
-const _: () = assert!(!<Vec<WithBool> as Checkable>::NO_BIT_SCAN);
-const _: () = assert!(<Vec<Point> as Checkable>::NO_BIT_SCAN);
+const _: () = assert!(<HandLeaf as SerInner>::NO_PADDING);
+const _: () = <HandLeaf as SerInner>::ASSERTIONS;
+const _: () = assert!(<HandLeaf as SerInner>::NO_BIT_SCAN);
+const _: () = assert!(<HandLeaf as SerInner>::NO_UTF8_SCAN);
+const _: () = assert!(<Vec<Option<bool>> as SerInner>::NO_BIT_SCAN);
+const _: () = assert!(!<Vec<WithBool> as SerInner>::NO_BIT_SCAN);
+const _: () = assert!(<Vec<Point> as SerInner>::NO_BIT_SCAN);
 
 // A structure with padding can be used with all checked methods, but the
 // constant NO_PADDING of the types containing it is false
@@ -402,13 +406,13 @@ struct Padding {
     b: u32,
 }
 
-assert_impl!(Checkable: Padding);
+assert_impl!(SerInner: Padding);
 
-const _: () = assert!(!<Padding as Checkable>::NO_PADDING);
-const _: () = assert!(!<Vec<Option<Padding>> as Checkable>::NO_PADDING);
-const _: () = assert!(!<Pair<u32, Pair<u8, u32>> as Checkable>::NO_PADDING);
-const _: () = assert!(!<PaddedEnum<u16> as Checkable>::NO_PADDING);
-const _: () = assert!(<[Padding; 0] as Checkable>::NO_PADDING);
+const _: () = assert!(!<Padding as SerInner>::NO_PADDING);
+const _: () = assert!(!<Vec<Option<Padding>> as SerInner>::NO_PADDING);
+const _: () = assert!(!<Pair<u32, Pair<u8, u32>> as SerInner>::NO_PADDING);
+const _: () = assert!(!<PaddedEnum<u16> as SerInner>::NO_PADDING);
+const _: () = assert!(<[Padding; 0] as SerInner>::NO_PADDING);
 
 epserde::assert_no_padding!(
     Point,
@@ -431,19 +435,19 @@ epserde::assert_no_padding!(
     Vec<DataEnum>,
 );
 
-// An enum without variants is checkable: deserialization always fails
+// An enum without variants can be derived: deserialization always fails
 #[derive(Epserde, Debug)]
 enum Never {}
 
 /// Serializes a value with the checked API into an aligned cursor.
-fn ser<T: Serialize + Checkable>(value: &T) -> Result<AlignedCursor> {
+fn ser<T: Serialize>(value: &T) -> Result<AlignedCursor> {
     let mut cursor = <AlignedCursor>::new();
     value.serialize_checked(&mut cursor)?;
     Ok(cursor)
 }
 
 /// Fully deserializes from (a copy of) the bytes with the checked API.
-fn full<T: Deserialize + Checkable>(bytes: &[u8]) -> Result<T, Error> {
+fn full<T: Deserialize>(bytes: &[u8]) -> Result<T, Error> {
     let mut reader = std::io::Cursor::new(bytes);
     T::deserialize_full_checked(&mut reader)
 }
@@ -459,9 +463,7 @@ fn corrupt_tail(cursor: &AlignedCursor, tail: &[u8]) -> AlignedCursor {
     corrupted
 }
 
-fn round_trip_full<T: Serialize + Deserialize + Checkable + PartialEq + Debug>(
-    value: T,
-) -> Result<()> {
+fn round_trip_full<T: Serialize + Deserialize + PartialEq + Debug>(value: T) -> Result<()> {
     let cursor = ser(&value)?;
     assert_eq!(full::<T>(cursor.as_bytes())?, value);
     Ok(())
@@ -796,7 +798,7 @@ fn test_mem_case() -> Result<()> {
 // All proper prefixes of a serialized value must be rejected: in particular, the
 // zeros following the data in the memory allocated by the loading methods must
 // not be read as part of the data.
-fn assert_truncated<T: Serialize + Deserialize + Checkable>(value: &T) -> Result<()> {
+fn assert_truncated<T: Serialize + Deserialize>(value: &T) -> Result<()> {
     let cursor = ser(value)?;
     let bytes = cursor.as_bytes();
     let dir = std::env::temp_dir().join(format!("epserde_test_truncated_{}", std::process::id()));
@@ -1021,9 +1023,8 @@ fn test_empty_enum() -> Result<()> {
     Ok(())
 }
 
-// The deserialization types of checkable types are checkable, too, so ε-copy
-// deserialized values can be serialized again with the checked methods,
-// yielding the same bytes
+// ε-copy deserialized values can be serialized again with the checked
+// methods, yielding the same bytes
 
 #[derive(Epserde, Debug, PartialEq)]
 struct Reser<P> {
@@ -1041,9 +1042,9 @@ enum ReserEnum<T> {
     C,
 }
 
-fn reser<T: Serialize + Deserialize + Checkable>(value: &T) -> Result<()>
+fn reser<T: Serialize + Deserialize>(value: &T) -> Result<()>
 where
-    for<'a> DeserType<'a, T>: Serialize + Checkable,
+    for<'a> DeserType<'a, T>: Serialize,
 {
     let cursor = ser(value)?;
     let eps = T::deserialize_eps_checked(cursor.as_bytes())?;
@@ -1094,7 +1095,7 @@ fn test_reserialize_eps() -> Result<()> {
 
 /// Asserts that full-copy and ε-copy checked deserialization of the bytes of
 /// the cursor fail with an invalid value.
-fn assert_invalid<T: Deserialize + Checkable>(cursor: &AlignedCursor) {
+fn assert_invalid<T: Deserialize>(cursor: &AlignedCursor) {
     assert!(matches!(
         full::<T>(cursor.as_bytes()),
         Err(Error::InvalidValue(_))
@@ -1108,7 +1109,7 @@ fn assert_invalid<T: Deserialize + Checkable>(cursor: &AlignedCursor) {
 /// Returns the full-copy and ε-copy checked deserializations of the bytes of
 /// the cursor with the last bytes replaced by `tail`, checking that the
 /// ε-copy deserialization succeeds whenever the full-copy one does.
-fn with_tail<T: Deserialize + Checkable>(cursor: &AlignedCursor, tail: &[u8]) -> Result<T, Error> {
+fn with_tail<T: Deserialize>(cursor: &AlignedCursor, tail: &[u8]) -> Result<T, Error> {
     let corrupted = corrupt_tail(cursor, tail);
     let res = full::<T>(corrupted.as_bytes());
     assert_eq!(
@@ -1443,13 +1444,13 @@ type BoolIter = SerIter<bool, core::slice::Iter<'static, bool>>;
 type U32Iter = SerIter<u32, core::slice::Iter<'static, u32>>;
 type StringIter = SerIter<String, core::slice::Iter<'static, String>>;
 
-const _: () = assert!(<BoolIter as Checkable>::NO_PADDING);
-const _: () = <BoolIter as Checkable>::ASSERTIONS;
-const _: () = assert!(!<BoolIter as Checkable>::NO_BIT_SCAN);
-const _: () = assert!(<U32Iter as Checkable>::NO_BIT_SCAN);
-const _: () = assert!(<U32Iter as Checkable>::NO_UTF8_SCAN);
-const _: () = assert!(<StringIter as Checkable>::NO_BIT_SCAN);
-const _: () = assert!(!<StringIter as Checkable>::NO_UTF8_SCAN);
+const _: () = assert!(<BoolIter as SerInner>::NO_PADDING);
+const _: () = <BoolIter as SerInner>::ASSERTIONS;
+const _: () = assert!(!<BoolIter as SerInner>::NO_BIT_SCAN);
+const _: () = assert!(<U32Iter as SerInner>::NO_BIT_SCAN);
+const _: () = assert!(<U32Iter as SerInner>::NO_UTF8_SCAN);
+const _: () = assert!(<StringIter as SerInner>::NO_BIT_SCAN);
+const _: () = assert!(!<StringIter as SerInner>::NO_UTF8_SCAN);
 
 #[test]
 fn test_ser_iter() -> Result<()> {
@@ -1606,10 +1607,9 @@ impl Serialize for NoFlush {
     }
 }
 
-// SAFETY: the type writes only initialized bytes, and cannot be deserialized
-unsafe impl Checkable for NoFlush {
-    epserde::checkable_constants!();
-}
+// The constants of the checked methods; as the serialization type does not
+// implement TypeHash, the blanket implementation of Serialize does not apply
+impl_ser_inner!(NoFlush;);
 
 // The methods storing to a file must report the errors of the last write also
 // if the implementation of Serialize does not flush: here the last write fails
@@ -1656,7 +1656,6 @@ mod framed {
     use epserde::deser::{
         self, DeserEpsInner, DeserFullInner, HasDeserType, Mode, ReadWithPos, SliceWithPos,
     };
-    use epserde::prelude::Checkable;
     use epserde::ser::{self, SerInner, WriteWithNames, WriterWithPos};
     use epserde::traits::{AlignHash, CopyType, Deep, PadTo, TypeHash};
 
@@ -1681,6 +1680,7 @@ mod framed {
     impl SerInner for Framed {
         type SerType = Self;
         const IS_ZERO_COPY: bool = false;
+        epserde::chain_constants!(Vec<u8>, Vec<bool>);
         fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
             let mut blob = Vec::new();
             self.0._ser_inner(&mut WriterWithPos::new(&mut blob))?;
@@ -1712,12 +1712,6 @@ mod framed {
             let mut inner = backend.slice_in_mode(blob);
             Ok(Framed(<Vec<bool>>::_deser_full_inner(&mut inner)?))
         }
-    }
-
-    // SAFETY: the deserialization code creates backends in the same mode as
-    // the one it is given
-    unsafe impl Checkable for Framed {
-        epserde::checkable_constants!(Vec<u8>, Vec<bool>);
     }
 }
 
