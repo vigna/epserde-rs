@@ -60,7 +60,6 @@ pub(crate) fn gen_epserde_struct_impl(
         ctx,
         &parts,
         "Structure",
-        &field_types,
         quote! {
             #(
                 unsafe { WriteWithNames::write(backend, stringify!(#field_names), &self.#field_names)?; }

@@ -116,10 +116,14 @@ pub(crate) struct FieldClassification<'a> {
     pub(crate) full_params: HashSet<&'a syn::Ident>,
     /// All the [replaceable] parameters of an ε-copy field, including those
     /// listed in `#[epserde(full_copy(...))]`. For ε-copy fields the field-type
-    /// bound is suppressed (it would [shadow the `DeserType<'_>` projection]),
-    /// so the caller emits an explicit `T: DeserFullInner + DeserEpsInner` bound for each of these.
-    /// Parameters of full-copy fields instead obtain `DeserFullInner`/`DeserEpsInner` from their
-    /// field-type bound, so they are not collected here.
+    /// bound is suppressed in the `HasDeserType` and `DeserEpsInner`
+    /// implementations (it would [shadow the `DeserType<'_>` projection]), so
+    /// the caller emits explicit bounds for each of these: `T: HasDeserType`
+    /// and `T: DeserEpsInner` for the ε-copy ones, and `T: DeserFullInner`, in
+    /// the `DeserEpsInner` implementation, for those listed in
+    /// `#[epserde(full_copy(...))]`. Parameters of full-copy fields are instead
+    /// covered by the bound on the type of the field, so they are not
+    /// collected here.
     ///
     /// [shadow the `DeserType<'_>` projection]: https://github.com/rust-lang/rust/issues/152409
     /// [replaceable]: collect_repl_param_occs
@@ -211,9 +215,10 @@ impl<'a> FieldClassification<'a> {
         }
 
         if has_eps {
-            // The field-type DeserFullInner/DeserEpsInner bound is suppressed for ε-copy fields,
-            // so each parameter of this field, listed in full_copy(...) or not,
-            // needs an explicit DeserFullInner/DeserEpsInner bound emitted by the caller.
+            // The field-type bound is suppressed for ε-copy fields in the
+            // HasDeserType and DeserEpsInner implementations, so each
+            // parameter of this field, listed in full_copy(...) or not, needs
+            // explicit bounds emitted by the caller.
             self.deser_inner_params.extend(&field_occ);
             let mut field_seq_deep = HashSet::new();
             collect_seq_forced_deep_params(

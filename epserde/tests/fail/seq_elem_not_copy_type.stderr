@@ -94,53 +94,8 @@ help: the trait `CopyType` is not implemented for `Foo`
              (T, T, T)
              (T, T, T, T)
            and $N others
-   = note: required for `Vec<Foo>` to implement `DeserEpsInner`
+   = note: required for `Vec<Foo>` to implement `DeserFullInner`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0277]: `Foo` has no deserialization type
-  --> tests/fail/seq_elem_not_copy_type.rs:12:10
-   |
-12 | #[derive(Epserde)]
-   |          ^^^^^^^ unsatisfied trait bound
-   |
-help: the trait `HasDeserType` is not implemented for `Foo`
-  --> tests/fail/seq_elem_not_copy_type.rs:10:1
-   |
-10 | struct Foo(u32);
-   | ^^^^^^^^^^
-   = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
-   = help: the following other types implement trait `HasDeserType`:
-             ()
-             (T,)
-             (T, T)
-             (T, T, T)
-             (T, T, T, T)
-             (T, T, T, T, T)
-             (T, T, T, T, T, T)
-             (T, T, T, T, T, T, T)
-           and $N others
-   = note: required for `Vec<Foo>` to implement `DeserEpsInner`
-   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0277]: `Vec<Foo>` does not support ε-copy deserialization
-  --> tests/fail/seq_elem_not_copy_type.rs:12:10
-   |
-12 | #[derive(Epserde)]
-   |          ^^^^^^^ the trait `DeserEpsHelper<_>` is not implemented for `Vec<Foo>`
-   |
-help: `Vec<T>` implements trait `DeserEpsHelper<T>`
-  --> src/impls/vec.rs
-   |
-   |         impl<T: ZeroCopy> DeserEpsHelper<Zero> for $ty {
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserEpsHelper<epserde::traits::Zero>`
-...
-   |         impl<T: DeepCopy + DeserEpsInner> DeserEpsHelper<Deep> for $ty {
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserEpsHelper<Deep>`
-...
-   | impl_seq!(Vec<T>, Vec<DeserType<'a, T>>);
-   | ---------------------------------------- in this macro invocation
-   = note: required for `Vec<Foo>` to implement `DeserEpsInner`
-   = note: this error originates in the derive macro `Epserde` which comes from the expansion of the macro `impl_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `Vec<Foo>` does not support full-copy deserialization
   --> tests/fail/seq_elem_not_copy_type.rs:12:10

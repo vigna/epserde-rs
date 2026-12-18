@@ -139,36 +139,6 @@ error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice,
    |
    = note: types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap
    = note: if `A` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`
-   = note: required for `Vec<A>` to implement `DeserFullInner`
-
-error[E0277]: `Vec<A>` does not support full-copy deserialization
-  --> tests/fail/seq_param_not_deep.rs:12:14
-   |
-12 |     payload: Vec<A>,
-   |              ^^^^^^ the trait `DeserFullHelper<_>` is not implemented for `Vec<A>`
-   |
-help: `Vec<T>` implements trait `DeserFullHelper<T>`
-  --> src/impls/vec.rs
-   |
-   |         impl<T: ZeroCopy> DeserFullHelper<Zero> for $ty {
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserFullHelper<epserde::traits::Zero>`
-...
-   |         impl<T: DeepCopy + DeserFullInner> DeserFullHelper<Deep> for $ty {
-   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserFullHelper<Deep>`
-...
-   | impl_seq!(Vec<T>, Vec<DeserType<'a, T>>);
-   | ---------------------------------------- in this macro invocation
-   = note: required for `Vec<A>` to implement `DeserFullInner`
-   = note: this error originates in the macro `impl_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
-  --> tests/fail/seq_param_not_deep.rs:12:14
-   |
-12 |     payload: Vec<A>,
-   |              ^^^^^^ `A` does not implement `CopyType`
-   |
-   = note: types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap
-   = note: if `A` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`
    = note: required for `Vec<A>` to implement `HasDeserType`
 note: required by a bound in `EPS_ALIGN_OF`
   --> src/deser/mod.rs

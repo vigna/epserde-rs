@@ -33,6 +33,17 @@
   implements `HasDeserType` and `DeserEpsInner`; one supporting full-copy
   deserialization only implements `DeserFullInner`.
 
+- A derived deep-copy type supports each kind of deserialization that its
+  fields support: the implementation of `DeserFullInner` requires that the
+  type of every field implements `DeserFullInner`, and the implementation of
+  `DeserEpsInner` that every ε-copy parameter implements `DeserEpsInner` and
+  the type of every full-copy field implements `DeserFullInner`. Thus, if
+  `S` supports ε-copy deserialization only, so does a derived `Pair<S>`. The
+  bounds of `#[epserde(bound(deser = "..."))]` apply to the implementations of
+  `HasDeserType` and `DeserEpsInner`. A parameter listed in
+  `#[epserde(full_copy(...))]` needs to support full-copy deserialization
+  only.
+
 - The helper trait `DeserHelper` is split into `DeserHelper` (the
   deserialization type), `DeserFullHelper`, and `DeserEpsHelper`; its
   associated type `FullType` does not exist.

@@ -1,0 +1,22 @@
+error[E0277]: `EpsOnly<'static>` does not support full-copy deserialization
+  --> tests/fail/eps_only_concrete_field.rs:61:10
+   |
+61 | #[derive(Epserde)]
+   |          ^^^^^^^ unsatisfied trait bound
+   |
+help: the trait `DeserFullInner` is not implemented for `EpsOnly<'static>`
+  --> tests/fail/eps_only_concrete_field.rs:14:1
+   |
+14 | struct EpsOnly<'a>(&'a [u8]);
+   | ^^^^^^^^^^^^^^^^^^
+   = help: the following other types implement trait `DeserFullInner`:
+             ()
+             (T,)
+             (T, T)
+             (T, T, T)
+             (T, T, T, T)
+             (T, T, T, T, T)
+             (T, T, T, T, T, T)
+             (T, T, T, T, T, T, T)
+           and $N others
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)

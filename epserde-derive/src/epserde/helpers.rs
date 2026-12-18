@@ -13,7 +13,7 @@ use syn::WhereClause;
 
 use super::EpserdeContext;
 use super::bounds::{
-    bound_ser_deser_types, gen_generics_for_deser_type, gen_generics_for_ser_type,
+    WhereClauses, bound_ser_deser_types, gen_generics_for_deser_type, gen_generics_for_ser_type,
     gen_ser_deser_where_clauses,
 };
 use super::checks::{
@@ -51,9 +51,12 @@ pub(crate) struct EpserdeParts {
     pub(crate) could_be_zero_copy: proc_macro2::TokenStream,
     /// The where clause of the `SerInner` implementation.
     pub(crate) ser_where_clause: WhereClause,
-    /// The where clause of the deserialization implementations (`HasDeserType`,
-    /// `DeserFullInner`, and `DeserEpsInner`).
-    pub(crate) deser_where_clause: WhereClause,
+    /// The where clause of the `HasDeserType` implementation.
+    pub(crate) has_deser_type_where_clause: WhereClause,
+    /// The where clause of the `DeserFullInner` implementation.
+    pub(crate) deser_full_where_clause: WhereClause,
+    /// The where clause of the `DeserEpsInner` implementation.
+    pub(crate) deser_eps_where_clause: WhereClause,
     /// The types of the ε-copy fields (for enums, of all variants): only
     /// their data is referenced by a deserialized instance, as full-copy
     /// fields are copied.
@@ -95,12 +98,6 @@ pub(crate) fn gen_epserde_parts(
         &mut conflict_params,
     );
     let fixed_point_check = gen_fixed_point_check(&conflict_params);
-    let deser_eps_lifetime: syn::Lifetime = syn::parse_quote!('__epserde__deser__eps);
-    let full_copy_consistency_check = gen_full_copy_consistency_check(
-        &cls.full_copy_check_fields,
-        &cls.eps_params,
-        &deser_eps_lifetime,
-    );
     let seq_deep_check = gen_seq_deep_check(
         &cls.seq_deep_idents,
         &ctx.generics_for_impl,
@@ -108,30 +105,57 @@ pub(crate) fn gen_epserde_parts(
     );
     let (is_zero_copy_expr, could_be_zero_copy) =
         gen_zero_copy_exprs(ctx.attrs.is_repr_c, field_types);
-    let (mut ser_where_clause, mut deser_where_clause) =
-        gen_ser_deser_where_clauses(field_types, ctx.attrs.is_zero_copy, full_deser_fields);
+    let WhereClauses {
+        mut ser,
+        mut has_deser_type,
+        mut deser_full,
+        mut deser_eps,
+    } = gen_ser_deser_where_clauses(field_types, ctx.attrs.is_zero_copy, full_deser_fields);
 
-    // Add user-specified bounds from #[epserde(bound(...))]
-    ser_where_clause
-        .predicates
-        .extend(ctx.attrs.ser_bounds.iter().cloned());
-    deser_where_clause
-        .predicates
-        .extend(ctx.attrs.deser_bounds.iter().cloned());
+    // Add user-specified bounds from #[epserde(bound(...))]. Those for
+    // deserialization concern deserialization types, so they apply to the
+    // two implementations in which the replacement happens: full-copy
+    // deserialization returns Self.
+    ser.predicates.extend(ctx.attrs.ser_bounds.iter().cloned());
+    for where_clause in [&mut has_deser_type, &mut deser_eps] {
+        where_clause
+            .predicates
+            .extend(ctx.attrs.deser_bounds.iter().cloned());
+    }
+    // A zero-copy type has no replacement, and its three deserialization
+    // implementations have the same where clause.
+    if ctx.attrs.is_zero_copy {
+        deser_full
+            .predicates
+            .extend(ctx.attrs.deser_bounds.iter().cloned());
+    }
 
-    // Emit T: SerInner for every parameter substituted in SerType, and T:
-    // DeserFullInner/DeserEpsInner for every parameter occurring in an ε-copy field, whose
-    // field-type bound has been skipped (see gen_ser_deser_where_clauses).
+    // The field-type bounds of ε-copy fields have been skipped (see
+    // gen_ser_deser_where_clauses), so we bound the parameters instead: T:
+    // SerInner for every parameter substituted in SerType; T: HasDeserType
+    // and T: DeserEpsInner, in the respective implementations, for every
+    // ε-copy parameter; and T: DeserFullInner, in the DeserEpsInner
+    // implementation, for every parameter listed in full_copy(...) that occurs
+    // in an ε-copy field, as the type of the field holds it full-copy.
     if !ctx.attrs.is_zero_copy {
         for ident in &params {
-            ser_where_clause.predicates.push(syn::parse_quote!(
+            ser.predicates.push(syn::parse_quote!(
                 #ident: ::epserde::ser::SerInner
             ));
         }
         for ident in &cls.deser_inner_params {
-            deser_where_clause.predicates.push(syn::parse_quote!(
-                #ident: ::epserde::deser::DeserFullInner + ::epserde::deser::DeserEpsInner
-            ));
+            if cls.eps_params.contains(ident) {
+                has_deser_type.predicates.push(syn::parse_quote!(
+                    #ident: ::epserde::deser::HasDeserType
+                ));
+                deser_eps.predicates.push(syn::parse_quote!(
+                    #ident: ::epserde::deser::DeserEpsInner
+                ));
+            } else {
+                deser_eps.predicates.push(syn::parse_quote!(
+                    #ident: ::epserde::deser::DeserFullInner
+                ));
+            }
         }
 
         // In zero-copy types, instead, parameters are not substituted with
@@ -140,10 +164,26 @@ pub(crate) fn gen_epserde_parts(
             ctx.derive_input,
             &params,
             &cls.eps_params,
-            &mut ser_where_clause,
-            &mut deser_where_clause,
+            &mut ser,
+            &mut [&mut has_deser_type, &mut deser_eps],
         );
     }
+
+    // The parameters listed in full_copy(...) that occur in an ε-copy field
+    let pinned_params: Vec<&syn::Ident> = cls
+        .deser_inner_params
+        .iter()
+        .filter(|ident| !cls.eps_params.contains(*ident))
+        .copied()
+        .collect();
+    let full_copy_consistency_check = gen_full_copy_consistency_check(
+        &cls.full_copy_check_fields,
+        &cls.eps_params,
+        &syn::parse_quote!('__epserde__deser__eps),
+        &ctx.derive_input.generics,
+        &deser_eps,
+        &pinned_params,
+    );
 
     EpserdeParts {
         generics_for_ser_type,
@@ -153,8 +193,10 @@ pub(crate) fn gen_epserde_parts(
         seq_deep_check,
         is_zero_copy_expr,
         could_be_zero_copy,
-        ser_where_clause,
-        deser_where_clause,
+        ser_where_clause: ser,
+        has_deser_type_where_clause: has_deser_type,
+        deser_full_where_clause: deser_full,
+        deser_eps_where_clause: deser_eps,
         eps_field_types: field_types
             .iter()
             .zip(full_deser_fields)
@@ -177,7 +219,9 @@ pub(crate) fn gen_zero_copy_impl(
     let EpserdeParts {
         is_zero_copy_expr,
         ser_where_clause,
-        deser_where_clause,
+        has_deser_type_where_clause,
+        deser_full_where_clause,
+        deser_eps_where_clause,
         ..
     } = parts;
     let name = &ctx.derive_input.ident;
@@ -218,7 +262,7 @@ pub(crate) fn gen_zero_copy_impl(
         }
 
         #[automatically_derived]
-        impl #generics_for_impl ::epserde::deser::HasDeserType for #name #generics_for_type #deser_where_clause
+        impl #generics_for_impl ::epserde::deser::HasDeserType for #name #generics_for_type #has_deser_type_where_clause
         {
             type DeserType<'__epserde__desertype> = &'__epserde__desertype Self;
 
@@ -231,7 +275,7 @@ pub(crate) fn gen_zero_copy_impl(
         }
 
         #[automatically_derived]
-        impl #generics_for_impl ::epserde::deser::DeserFullInner for #name #generics_for_type #deser_where_clause
+        impl #generics_for_impl ::epserde::deser::DeserFullInner for #name #generics_for_type #deser_full_where_clause
         {
             unsafe fn _deser_full_inner(
                 backend: &mut impl ::epserde::deser::ReadWithPos,
@@ -241,7 +285,7 @@ pub(crate) fn gen_zero_copy_impl(
         }
 
         #[automatically_derived]
-        impl #generics_for_impl ::epserde::deser::DeserEpsInner for #name #generics_for_type #deser_where_clause
+        impl #generics_for_impl ::epserde::deser::DeserEpsInner for #name #generics_for_type #deser_eps_where_clause
         {
             const EPS_ALIGN_OF: usize = ::epserde::deser::__max_align(
                 ::core::mem::align_of::<Self>(),
@@ -310,13 +354,11 @@ pub(crate) fn gen_eps_deser_method_call(
 /// deep-copy type, which for structs and enums differ only in the bodies of
 /// `_ser_inner`, `_deser_full_inner`, and `_deser_eps_inner`.
 ///
-/// `kind` is the kind of type to be used in diagnostics, and `field_types`
-/// contains the types of all fields (for enums, of all variants).
+/// `kind` is the kind of type to be used in diagnostics.
 pub(crate) fn gen_deep_copy_impl(
     ctx: &EpserdeContext,
     parts: &EpserdeParts,
     kind: &str,
-    field_types: &[&syn::Type],
     ser_body: proc_macro2::TokenStream,
     full_body: proc_macro2::TokenStream,
     eps_body: proc_macro2::TokenStream,
@@ -338,12 +380,16 @@ pub(crate) fn gen_deep_copy_impl(
         is_zero_copy_expr,
         could_be_zero_copy,
         ser_where_clause,
-        deser_where_clause,
+        has_deser_type_where_clause,
+        deser_full_where_clause,
+        deser_eps_where_clause,
         eps_field_types,
     } = parts;
 
     quote! {
         #seq_deep_check
+
+        #full_copy_consistency_check
 
         #[automatically_derived]
         unsafe impl #generics_for_impl ::epserde::traits::CopyType for #name #generics_for_type #where_clause {
@@ -369,7 +415,7 @@ pub(crate) fn gen_deep_copy_impl(
         }
 
         #[automatically_derived]
-        impl #generics_for_impl ::epserde::deser::HasDeserType for #name #generics_for_type #deser_where_clause {
+        impl #generics_for_impl ::epserde::deser::HasDeserType for #name #generics_for_type #has_deser_type_where_clause {
             type DeserType<'__epserde__desertype> = #name<#(#generics_for_deser_type,)*>;
 
             #[allow(clippy::useless_transmute)]
@@ -377,18 +423,20 @@ pub(crate) fn gen_deep_copy_impl(
             fn __check_covariance<'__epserde__long: '__epserde__short, '__epserde__short>(
                 proof: ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__long>>,
             ) -> ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__short>> {
-                // SAFETY: structs and enums are covariant in all their fields,
-                // and each field's DeserType is covariant (enforced by its own
+                // SAFETY: structs and enums are covariant in all their fields.
+                // The slot of a full-copy field is the type of the field,
+                // which does not depend on the lifetime, and the DeserType of
+                // each ε-copy field is covariant (enforced by its own
                 // __check_covariance, which is called below).
                 #(
-                    ::epserde::deser::__check_type_covariance::<#field_types>();
+                    ::epserde::deser::__check_type_covariance::<#eps_field_types>();
                 )*
                 unsafe { ::core::mem::transmute(proof) }
             }
         }
 
         #[automatically_derived]
-        impl #generics_for_impl ::epserde::deser::DeserFullInner for #name #generics_for_type #deser_where_clause {
+        impl #generics_for_impl ::epserde::deser::DeserFullInner for #name #generics_for_type #deser_full_where_clause {
             unsafe fn _deser_full_inner(
                 backend: &mut impl ::epserde::deser::ReadWithPos,
             ) -> ::core::result::Result<Self, ::epserde::deser::Error> {
@@ -399,7 +447,7 @@ pub(crate) fn gen_deep_copy_impl(
         }
 
         #[automatically_derived]
-        impl #generics_for_impl ::epserde::deser::DeserEpsInner for #name #generics_for_type #deser_where_clause {
+        impl #generics_for_impl ::epserde::deser::DeserEpsInner for #name #generics_for_type #deser_eps_where_clause {
             const EPS_ALIGN_OF: usize = {
                 #[allow(unused_mut)]
                 let mut eps_align_of = 1;
@@ -420,7 +468,6 @@ pub(crate) fn gen_deep_copy_impl(
                 use ::epserde::deser::{DeserEpsInner, DeserFullInner};
 
                 #fixed_point_check
-                #full_copy_consistency_check
 
                 #eps_body
             }

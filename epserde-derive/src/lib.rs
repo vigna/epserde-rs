@@ -71,6 +71,41 @@ mod utils;
 /// generated `_ser_inner`) will be raised when you serialize an instance of the
 /// type, unless you add the explicit attribute `#[epserde(deep_copy)]`.
 ///
+/// # Kinds of deserialization
+///
+/// A deep-copy type supports each kind of deserialization that its fields
+/// support, as each generated implementation has its own bounds:
+///
+/// - [`DeserFullInner`] requires that the type of every field implements
+///   [`DeserFullInner`];
+///
+/// - [`HasDeserType`] requires that every ε-copy parameter implements
+///   [`HasDeserType`];
+///
+/// - [`DeserEpsInner`] requires that every ε-copy parameter implements
+///   [`DeserEpsInner`], and that the type of every full-copy field implements
+///   [`DeserFullInner`], as both kinds of deserialization read full-copy
+///   fields in full; for the same reason, a parameter listed in
+///   `#[epserde(full_copy(...))]` that occurs in an ε-copy field must implement
+///   [`DeserFullInner`].
+///
+/// For example, given
+///
+/// ```ignore
+/// #[derive(Epserde)]
+/// struct Pair<T> {
+///     data: T,
+///     len: usize,
+/// }
+/// ```
+///
+/// the type `Pair<Vec<u64>>` supports both kinds of deserialization, and the
+/// methods of [`Deserialize`] are available for it; if `S` supports ε-copy
+/// deserialization only, `Pair<S>` supports ε-copy deserialization only, and
+/// just the methods of [`DeserializeEps`] are available for it. The type of a
+/// field that mentions no type parameter must support full-copy
+/// deserialization.
+///
 /// # Checked serialization and deserialization
 ///
 /// The macro implements the unsafe trait [`Checkable`], which makes the safe
@@ -112,7 +147,10 @@ mod utils;
 /// (de)serialization implementations using `#[epserde(bound(deser = "...", ser
 /// = "..."))]`. This is useful when a field type involves an associated type
 /// of an ε-copy type parameter, as the associated type needs to be pinned
-/// to remain the same after replacement. For example:
+/// to remain the same after replacement. The bounds of `deser` concern
+/// deserialization types, so they are added to the implementations of
+/// [`HasDeserType`] and [`DeserEpsInner`] (for a zero-copy type, to the
+/// implementation of [`DeserFullInner`], too). For example:
 ///
 /// ```ignore
 /// #[derive(Epserde)]
@@ -266,6 +304,7 @@ mod utils;
 /// [`HasDeserType`]: https://docs.rs/epserde/latest/epserde/deser/trait.HasDeserType.html
 /// [`DeserFullInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserFullInner.html
 /// [`DeserEpsInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserEpsInner.html
+/// [`DeserializeEps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html
 /// [`Serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html
 /// [`Deserialize`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html
 /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html

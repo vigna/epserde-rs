@@ -141,9 +141,9 @@ impl syn::fold::Fold for EpsParamSubst<'_> {
     }
 }
 
-/// Generates the consistency assertion injected into `_deser_eps_inner` for
-/// each ε-copy field that carries a `#[epserde(full_copy(...))]`-pinned
-/// parameter (collected in `check_fields`).
+/// Generates the consistency assertion emitted, as a standalone item, for each
+/// ε-copy field that carries a `#[epserde(full_copy(...))]`-pinned parameter
+/// (collected in `check_fields`).
 ///
 /// For each such field the assertion requires `<Field as
 /// HasDeserType>::DeserType<'_>: FullCopyConsistent<Slot>`, where `Slot` is the
@@ -154,17 +154,32 @@ impl syn::fold::Fold for EpsParamSubst<'_> {
 /// coincides with the slot — so a field that genuinely holds the pinned
 /// parameter full-copy is silent; otherwise, the
 /// `#[diagnostic::on_unimplemented]` message on `FullCopyConsistent` surfaces
-/// alongside rustc's slot mismatch.
+/// before rustc's raw errors.
+///
+/// The assertion is a free generic function inside a `const _` block, with the
+/// generics of the type (`generics`) and the where clause of the
+/// `DeserEpsInner` implementation (`deser_eps_where_clause`), to which it adds
+/// the bound `P: HasDeserType` for each pinned parameter `P` of an ε-copy field
+/// (`pinned_params`). The derived implementations require a pinned parameter to
+/// support full-copy deserialization only, so in their bodies the
+/// deserialization type of a field that ε-copy deserializes the parameter
+/// cannot even be named, and the error would be a bare unsatisfied bound on the
+/// parameter; under the additional assumption the two types can be compared.
+/// Being a standalone item preceding the implementations, its hint is reported
+/// before their errors.
 ///
 /// Each call is emitted with `quote_spanned!` at the field span so the
-/// diagnostic points at the offending field. `lifetime` is the lifetime of the
-/// enclosing `_deser_eps_inner`, shared by both type arguments.
+/// diagnostic points at the offending field. `lifetime` is the name of the
+/// lifetime of the function, shared by both type arguments.
 ///
 /// Returns an empty token stream when there are no such fields.
 pub(crate) fn gen_full_copy_consistency_check(
     check_fields: &[&syn::Type],
     eps_params: &HashSet<&syn::Ident>,
     lifetime: &syn::Lifetime,
+    generics: &syn::Generics,
+    deser_eps_where_clause: &syn::WhereClause,
+    pinned_params: &[&syn::Ident],
 ) -> proc_macro2::TokenStream {
     if check_fields.is_empty() {
         return quote!();
@@ -182,12 +197,31 @@ pub(crate) fn gen_full_copy_consistency_check(
             >();
         }
     });
+    // The generics of the type, preceded by the lifetime of the
+    // deserialization type; the implementation generics carry no defaults,
+    // which functions do not accept.
+    let mut generics = generics.clone();
+    generics.params.insert(0, syn::parse_quote!(#lifetime));
+    let (generics_for_impl, _, _) = generics.split_for_impl();
+    let mut where_clause = deser_eps_where_clause.clone();
+    for ident in pinned_params {
+        where_clause.predicates.push(syn::parse_quote!(
+            #ident: ::epserde::deser::HasDeserType
+        ));
+    }
     quote! {
-        fn __epserde__full__copy__consistency<__Epserde__A: ?Sized, __Epserde__B: ?Sized>()
-        where
-            __Epserde__A: ::epserde::deser::FullCopyConsistent<__Epserde__B>,
-        {}
-        #(#checks)*
+        const _: () = {
+            // The bounds of the parameters of the type are in the generics,
+            // and those of the implementation in the where clause
+            #[allow(clippy::multiple_bound_locations)]
+            fn __epserde__full__copy__consistency__assert #generics_for_impl () #where_clause {
+                fn __epserde__full__copy__consistency<__Epserde__A: ?Sized, __Epserde__B: ?Sized>()
+                where
+                    __Epserde__A: ::epserde::deser::FullCopyConsistent<__Epserde__B>,
+                {}
+                #(#checks)*
+            }
+        };
     }
 }
 
