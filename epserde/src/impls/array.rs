@@ -65,22 +65,22 @@ where
 {
     type SerType = [T::SerType; N];
     const IS_ZERO_COPY: bool = T::IS_ZERO_COPY;
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { SerHelper::_ser_inner(self, backend) }
+    fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+        SerHelper::_ser_inner(self, backend)
     }
 }
 
 impl<T: ZeroCopy, const N: usize> SerHelper<Zero> for [T; N] {
     #[inline(always)]
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { ser_zero(backend, self) }
+    fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+        ser_zero(backend, self)
     }
 }
 
 impl<T: DeepCopy, const N: usize> SerHelper<Deep> for [T; N] {
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+    fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         for item in self.iter() {
-            unsafe { backend.write("item", item) }?;
+            backend.write("item", item)?;
         }
         Ok(())
     }
@@ -103,10 +103,8 @@ where
     [T; N]: DeserFullHelper<<T as CopyType>::Copy>,
 {
     #[inline(always)]
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        unsafe {
-            <[T; N] as DeserFullHelper<<T as CopyType>::Copy>>::_deser_full_inner_impl(backend)
-        }
+    fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+        <[T; N] as DeserFullHelper<<T as CopyType>::Copy>>::_deser_full_inner_impl(backend)
     }
 }
 
@@ -118,10 +116,10 @@ where
         <[T; N] as DeserEpsHelper<<T as CopyType>::Copy>>::EPS_ALIGN_OF_IMPL;
 
     #[inline(always)]
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
+    fn _deser_eps_inner<'a, M: Mode>(
+        backend: &mut SliceWithPos<'a, M>,
     ) -> deser::Result<Self::DeserType<'a>> {
-        unsafe { <[T; N] as DeserEpsHelper<<T as CopyType>::Copy>>::_deser_eps_inner_impl(backend) }
+        <[T; N] as DeserEpsHelper<<T as CopyType>::Copy>>::_deser_eps_inner_impl(backend)
     }
 }
 
@@ -131,8 +129,8 @@ impl<T: ZeroCopy, const N: usize> DeserHelper<Zero> for [T; N] {
 
 impl<T: ZeroCopy, const N: usize> DeserFullHelper<Zero> for [T; N] {
     #[inline(always)]
-    unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        unsafe { deser_full_zero(backend) }
+    fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+        deser_full_zero(backend)
     }
 }
 
@@ -140,10 +138,10 @@ impl<T: ZeroCopy, const N: usize> DeserEpsHelper<Zero> for [T; N] {
     const EPS_ALIGN_OF_IMPL: usize = crate::deser::__max_align(align_of::<T>(), T::PAD_TO);
 
     #[inline(always)]
-    unsafe fn _deser_eps_inner_impl<'a>(
-        backend: &mut SliceWithPos<'a>,
+    fn _deser_eps_inner_impl<'a, M: Mode>(
+        backend: &mut SliceWithPos<'a, M>,
     ) -> deser::Result<<Self as DeserHelper<Zero>>::DeserType<'a>> {
-        unsafe { deser_eps_zero(backend) }
+        deser_eps_zero(backend)
     }
 }
 
@@ -187,17 +185,17 @@ impl<T: DeepCopy + HasDeserType, const N: usize> DeserHelper<Deep> for [T; N] {
 }
 
 impl<T: DeepCopy + DeserFullInner, const N: usize> DeserFullHelper<Deep> for [T; N] {
-    unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        try_init_array(|| unsafe { T::_deser_full_inner(backend) })
+    fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+        try_init_array(|| T::_deser_full_inner(backend))
     }
 }
 
 impl<T: DeepCopy + DeserEpsInner, const N: usize> DeserEpsHelper<Deep> for [T; N] {
     const EPS_ALIGN_OF_IMPL: usize = T::EPS_ALIGN_OF;
 
-    unsafe fn _deser_eps_inner_impl<'a>(
-        backend: &mut SliceWithPos<'a>,
+    fn _deser_eps_inner_impl<'a, M: Mode>(
+        backend: &mut SliceWithPos<'a, M>,
     ) -> deser::Result<<Self as DeserHelper<Deep>>::DeserType<'a>> {
-        try_init_array(|| unsafe { T::_deser_eps_inner(backend) })
+        try_init_array(|| T::_deser_eps_inner(backend))
     }
 }

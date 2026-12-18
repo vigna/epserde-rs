@@ -101,8 +101,8 @@ macro_rules! impl_ser {
             const IS_ZERO_COPY: bool = false;
 
             #[inline(always)]
-            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-                unsafe { <T as SerInner>::_ser_inner(self, backend) }
+            fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+                <T as SerInner>::_ser_inner(self, backend)
             }
         }
     };
@@ -147,8 +147,8 @@ macro_rules! impl_all {
 
         impl<T: DeserFullInner> DeserFullInner for $type<T> {
             #[inline(always)]
-            unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-                unsafe { <T as DeserFullInner>::_deser_full_inner(backend).map($type::new) }
+            fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+                <T as DeserFullInner>::_deser_full_inner(backend).map($type::new)
             }
         }
 
@@ -156,10 +156,10 @@ macro_rules! impl_all {
             const EPS_ALIGN_OF: usize = T::EPS_ALIGN_OF;
 
             #[inline(always)]
-            unsafe fn _deser_eps_inner<'a>(
-                backend: &mut SliceWithPos<'a>,
+            fn _deser_eps_inner<'a, M: Mode>(
+                backend: &mut SliceWithPos<'a, M>,
             ) -> deser::Result<Self::DeserType<'a>> {
-                unsafe { <T as DeserEpsInner>::_deser_eps_inner(backend).map($type::new) }
+                <T as DeserEpsInner>::_deser_eps_inner(backend).map($type::new)
             }
         }
     };

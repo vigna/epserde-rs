@@ -137,9 +137,9 @@ macro_rules! impl_tuples {
             const IS_ZERO_COPY: bool = T::IS_ZERO_COPY;
 
             #[inline(always)]
-            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+            fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
                 const { Self::ASSERT_LAYOUT };
-                unsafe { ser_zero(backend, self) }
+                ser_zero(backend, self)
             }
         }
 
@@ -149,20 +149,20 @@ macro_rules! impl_tuples {
         }
 
         impl<T: ZeroCopy> DeserFullInner for ($($t,)*) {
-            unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
                 const { Self::ASSERT_LAYOUT };
-                unsafe { deser_full_zero::<($($t,)*)>(backend) }
+                deser_full_zero::<($($t,)*)>(backend)
             }
         }
 
         impl<T: ZeroCopy> DeserEpsInner for ($($t,)*) {
             const EPS_ALIGN_OF: usize = crate::deser::__max_align(align_of::<Self>(), Self::PAD_TO);
 
-            unsafe fn _deser_eps_inner<'a>(
-                backend: &mut SliceWithPos<'a>,
+            fn _deser_eps_inner<'a, M: Mode>(
+                backend: &mut SliceWithPos<'a, M>,
                 ) -> deser::Result<Self::DeserType<'a>> {
                 const { Self::ASSERT_LAYOUT };
-                unsafe { deser_eps_zero::<($($t,)*)>(backend) }
+                deser_eps_zero::<($($t,)*)>(backend)
             }
         }
     };

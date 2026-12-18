@@ -85,15 +85,13 @@ where
     Vec<T>: SerInner,
 {
     let mut expected = vec![];
-    // SAFETY: the types of the tests have derived implementations
-    unsafe { SerInner::_ser_inner(&values, &mut WriterWithPos::new(&mut expected))? };
+    SerInner::_ser_inner(&values, &mut WriterWithPos::new(&mut expected))?;
     let mut bytes = vec![0xFF; expected.len()];
     for &(limit, largest) in limits {
         bytes.fill(0xFF);
         let mut out = &mut bytes[..];
         let (result, actual) = with_limit(limit, || {
-            // SAFETY: the types of the tests have derived implementations
-            unsafe { SerInner::_ser_inner(&values, &mut WriterWithPos::new(&mut out)) }
+            SerInner::_ser_inner(&values, &mut WriterWithPos::new(&mut out))
         });
         result?;
         assert!(out.is_empty());

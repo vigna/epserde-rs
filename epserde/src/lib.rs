@@ -18,7 +18,9 @@ use core::{hash::Hash, marker::PhantomData, mem::transmute};
 pub use epserde_derive::{Epserde, TypeInfo};
 
 use crate::{
-    deser::{DeserEpsInner, DeserFullInner, DeserType, HasDeserType, ReadWithPos, SliceWithPos},
+    deser::{
+        DeserEpsInner, DeserFullInner, DeserType, HasDeserType, Mode, ReadWithPos, SliceWithPos,
+    },
     ser::{SerInner, WriteWithNames},
     traits::{AlignHash, CopyType, PadTo, TypeHash, Zero},
 };
@@ -57,6 +59,7 @@ pub mod prelude {
     pub use crate::PhantomDeserData;
     pub use crate::checked::Checkable;
     pub use crate::deser;
+    pub use crate::deser::Checked;
     pub use crate::deser::DeserEpsHelper;
     pub use crate::deser::DeserEpsInner;
     pub use crate::deser::DeserFullHelper;
@@ -69,8 +72,10 @@ pub mod prelude {
     pub use crate::deser::Flags;
     pub use crate::deser::HasDeserType;
     pub use crate::deser::MemCase;
+    pub use crate::deser::Mode;
     pub use crate::deser::ReadWithPos;
     pub use crate::deser::SliceWithPos;
+    pub use crate::deser::Unchecked;
     pub use crate::impls::iter::SerIter;
     pub use crate::ser;
     pub use crate::ser::SerHelper;
@@ -177,13 +182,9 @@ pub struct PhantomDeserData<T>(pub PhantomData<T>);
 impl<T: HasDeserType> PhantomDeserData<T> {
     /// A custom deserialization method for [`PhantomDeserData`] that transmutes
     /// the inner type.
-    ///
-    /// # Safety
-    ///
-    /// See [`DeserEpsInner::_deser_eps_inner`].
     #[inline(always)]
-    pub unsafe fn _deser_eps_inner_special<'a>(
-        _backend: &mut SliceWithPos<'a>,
+    pub fn _deser_eps_inner_special<'a, M: Mode>(
+        _backend: &mut SliceWithPos<'a, M>,
     ) -> deser::Result<PhantomDeserData<T::DeserType<'a>>> {
         // SAFETY: it is a zero-sized type
         Ok(unsafe {
@@ -226,7 +227,7 @@ impl<T> SerInner for PhantomDeserData<T> {
     const IS_ZERO_COPY: bool = true;
 
     #[inline(always)]
-    unsafe fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
+    fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
         Ok(())
     }
 }
@@ -241,7 +242,7 @@ impl<T: HasDeserType> HasDeserType for PhantomDeserData<T> {
 #[allow(deprecated)]
 impl<T: DeserFullInner> DeserFullInner for PhantomDeserData<T> {
     #[inline(always)]
-    unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+    fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(PhantomDeserData(PhantomData))
     }
 }
@@ -251,8 +252,8 @@ impl<T: DeserEpsInner> DeserEpsInner for PhantomDeserData<T> {
     const EPS_ALIGN_OF: usize = align_of::<Self>();
 
     #[inline(always)]
-    unsafe fn _deser_eps_inner<'a>(
-        _backend: &mut SliceWithPos<'a>,
+    fn _deser_eps_inner<'a, M: Mode>(
+        _backend: &mut SliceWithPos<'a, M>,
     ) -> deser::Result<Self::DeserType<'a>> {
         Ok(PhantomDeserData(PhantomData))
     }

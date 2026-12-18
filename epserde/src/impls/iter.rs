@@ -58,8 +58,8 @@ where
 {
     type SerType = Box<[T::SerType]>;
     const IS_ZERO_COPY: bool = false;
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { <Self as SerHelper<<T as CopyType>::Copy>>::_ser_inner(self, backend) }
+    fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+        <Self as SerHelper<<T as CopyType>::Copy>>::_ser_inner(self, backend)
     }
 }
 
@@ -97,14 +97,14 @@ where
     I::Item: Borrow<T>,
     T: ZeroCopy,
 {
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+    fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         check_zero_copy::<T>();
         let mut iter = self.0.borrow_mut();
         let len = iter.len();
-        unsafe { backend.write("len", &len) }?;
+        backend.write("len", &len)?;
         backend.align::<T>()?;
-        write_items(iter.deref_mut(), len, |item| unsafe {
-            ser_zero_unchecked(backend, item.borrow())
+        write_items(iter.deref_mut(), len, |item| {
+            backend.write_values(core::slice::from_ref(item.borrow()))
         })
     }
 }
@@ -115,13 +115,13 @@ where
     I::Item: Borrow<T>,
     T: DeepCopy,
 {
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+    fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         let mut iter = self.0.borrow_mut();
         let len = iter.len();
-        unsafe { backend.write("len", &len) }?;
+        backend.write("len", &len)?;
         // We go through write so that schema-recording backends see the same
         // per-item structure as the serialization of a vector.
-        write_items(iter.deref_mut(), len, |item| unsafe {
+        write_items(iter.deref_mut(), len, |item| {
             backend.write("item", item.borrow())
         })
     }

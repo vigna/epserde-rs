@@ -83,14 +83,14 @@ pub(crate) fn gen_epserde_enum_impl(
 
         variant_arm.push(quote! { #ident{ #( #field_names: #field_bindings, )* } });
         variant_ser.push(quote! {
-            unsafe { WriteWithNames::write(backend, "tag", &#variant_id)? };
+            WriteWithNames::write(backend, "tag", &#variant_id)?;
             #(
-                unsafe { WriteWithNames::write(backend, #field_labels, #field_bindings)? };
+                WriteWithNames::write(backend, #field_labels, #field_bindings)?;
             )*
         });
         variant_full_des.push(quote! {
             #(
-                #field_names: unsafe { <#field_types as DeserFullInner>::_deser_full_inner(backend)? },
+                #field_names: <#field_types as DeserFullInner>::_deser_full_inner(backend)?,
             )*
         });
         variant_eps_des.push(quote! { #( #method_calls, )* });
@@ -124,7 +124,7 @@ pub(crate) fn gen_epserde_enum_impl(
     let gen_deser_body = |ty: proc_macro2::TokenStream, fields: &[proc_macro2::TokenStream]| {
         let tag = tag.clone();
         quote! {
-            match unsafe { <usize as DeserFullInner>::_deser_full_inner(backend)? } {
+            match <usize as DeserFullInner>::_deser_full_inner(backend)? {
                 #(
                     #tag => Ok(#ty::#variant_ids{ #fields }),
                 )*

@@ -1654,7 +1654,7 @@ mod framed {
     use super::Framed;
     use core::hash::Hash;
     use epserde::deser::{
-        self, DeserEpsInner, DeserFullInner, HasDeserType, ReadWithPos, ReaderWithPos, SliceWithPos,
+        self, DeserEpsInner, DeserFullInner, HasDeserType, Mode, ReadWithPos, SliceWithPos,
     };
     use epserde::prelude::Checkable;
     use epserde::ser::{self, SerInner, WriteWithNames, WriterWithPos};
@@ -1681,10 +1681,10 @@ mod framed {
     impl SerInner for Framed {
         type SerType = Self;
         const IS_ZERO_COPY: bool = false;
-        unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+        fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
             let mut blob = Vec::new();
-            unsafe { self.0._ser_inner(&mut WriterWithPos::new(&mut blob)) }?;
-            unsafe { backend.write("blob", &blob) }
+            self.0._ser_inner(&mut WriterWithPos::new(&mut blob))?;
+            backend.write("blob", &blob)
         }
     }
 
@@ -1694,35 +1694,23 @@ mod framed {
     }
 
     impl DeserFullInner for Framed {
-        unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-            let blob = unsafe { <Vec<u8>>::_deser_full_inner(backend) }?;
+        fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            let blob = <Vec<u8>>::_deser_full_inner(backend)?;
             let mut blob = blob.as_slice();
-            let mut inner = if backend.is_checked() {
-                ReaderWithPos::new_checked(&mut blob)
-            } else {
-                ReaderWithPos::new(&mut blob)
-            };
-            Ok(Framed(unsafe {
-                <Vec<bool>>::_deser_full_inner(&mut inner)
-            }?))
+            let mut inner = backend.reader_in_mode(&mut blob);
+            Ok(Framed(<Vec<bool>>::_deser_full_inner(&mut inner)?))
         }
     }
 
     impl DeserEpsInner for Framed {
         const EPS_ALIGN_OF: usize = <Vec<u8>>::EPS_ALIGN_OF;
 
-        unsafe fn _deser_eps_inner<'a>(
-            backend: &mut SliceWithPos<'a>,
+        fn _deser_eps_inner<'a, M: Mode>(
+            backend: &mut SliceWithPos<'a, M>,
         ) -> deser::Result<Self::DeserType<'a>> {
-            let blob = unsafe { <Vec<u8>>::_deser_eps_inner(backend) }?;
-            let mut inner = if backend.is_checked() {
-                SliceWithPos::new_checked(blob)
-            } else {
-                SliceWithPos::new(blob)
-            };
-            Ok(Framed(unsafe {
-                <Vec<bool>>::_deser_full_inner(&mut inner)
-            }?))
+            let blob = <Vec<u8>>::_deser_eps_inner(backend)?;
+            let mut inner = backend.slice_in_mode(blob);
+            Ok(Framed(<Vec<bool>>::_deser_full_inner(&mut inner)?))
         }
     }
 

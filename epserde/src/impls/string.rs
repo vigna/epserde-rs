@@ -52,8 +52,8 @@ macro_rules! impl_ser_string {
             // strings themselves are not zero-copy.
             const IS_ZERO_COPY: bool = false;
 
-            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-                unsafe { ser_slice_zero(backend, self.as_bytes()) }
+            fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+                ser_slice_zero(backend, self.as_bytes())
             }
         }
     )*};
@@ -67,13 +67,14 @@ impl HasDeserType for String {
 }
 
 impl DeserFullInner for String {
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        let slice = unsafe { deser_full_vec_zero(backend) }?;
+    fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+        let slice = deser_full_vec_zero(backend)?;
         if backend.is_checked() {
             return String::from_utf8(slice).map_err(|e| deser::Error::InvalidUtf8(e.utf8_error()));
         }
-        // SAFETY: the bytes are valid UTF-8 because the data comes from a
-        // correct serialization (see the Deserialize contract).
+        // SAFETY: the backend is in unchecked mode, as in checked mode we
+        // returned above after validating the bytes; the promise of the
+        // unchecked backend is that the bytes are valid UTF-8.
         Ok(unsafe { String::from_utf8_unchecked(slice) })
     }
 }
@@ -82,15 +83,16 @@ impl DeserEpsInner for String {
     // Strings are serialized as sequences of bytes
     const EPS_ALIGN_OF: usize = align_of::<u8>();
 
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
+    fn _deser_eps_inner<'a, M: Mode>(
+        backend: &mut SliceWithPos<'a, M>,
     ) -> deser::Result<Self::DeserType<'a>> {
-        let slice = unsafe { deser_eps_slice_zero(backend) }?;
+        let slice = deser_eps_slice_zero(backend)?;
         if backend.is_checked() {
             return core::str::from_utf8(slice).map_err(deser::Error::InvalidUtf8);
         }
-        // SAFETY: the bytes are valid UTF-8 because the data comes from a
-        // correct serialization (see the Deserialize contract).
+        // SAFETY: the backend is in unchecked mode, as in checked mode we
+        // returned above after validating the bytes; the promise of the
+        // unchecked backend is that the bytes are valid UTF-8.
         Ok({
             unsafe {
                 #[allow(clippy::transmute_bytes_to_str)]
@@ -121,8 +123,8 @@ impl HasDeserType for Box<str> {
 
 impl DeserFullInner for Box<str> {
     #[inline(always)]
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        Ok(unsafe { String::_deser_full_inner(backend) }?.into_boxed_str())
+    fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+        Ok(String::_deser_full_inner(backend)?.into_boxed_str())
     }
 }
 
@@ -131,10 +133,10 @@ impl DeserEpsInner for Box<str> {
     const EPS_ALIGN_OF: usize = align_of::<u8>();
 
     #[inline(always)]
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
+    fn _deser_eps_inner<'a, M: Mode>(
+        backend: &mut SliceWithPos<'a, M>,
     ) -> deser::Result<Self::DeserType<'a>> {
-        unsafe { String::_deser_eps_inner(backend) }
+        String::_deser_eps_inner(backend)
     }
 }
 

@@ -90,10 +90,10 @@ macro_rules! impl_range {
             const IS_ZERO_COPY: bool = false;
 
             #[inline(always)]
-            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+            fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
                 let $range = self;
                 $($check?;)?
-                $(unsafe { backend.write(stringify!($field), $get) }?;)+
+                $(backend.write(stringify!($field), $get)?;)+
                 Ok(())
             }
         }
@@ -107,8 +107,8 @@ macro_rules! impl_range {
 
         impl<Idx: DeserFullInner> DeserFullInner for $ty<Idx> {
             #[inline(always)]
-            unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-                $(let $field = unsafe { Idx::_deser_full_inner(backend) }?;)+
+            fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+                $(let $field = Idx::_deser_full_inner(backend)?;)+
                 Ok($new)
             }
         }
@@ -117,10 +117,10 @@ macro_rules! impl_range {
             const EPS_ALIGN_OF: usize = Idx::EPS_ALIGN_OF;
 
             #[inline(always)]
-            unsafe fn _deser_eps_inner<'a>(
-                backend: &mut SliceWithPos<'a>,
+            fn _deser_eps_inner<'a, M: Mode>(
+                backend: &mut SliceWithPos<'a, M>,
             ) -> deser::Result<Self::DeserType<'a>> {
-                $(let $field = unsafe { Idx::_deser_eps_inner(backend) }?;)+
+                $(let $field = Idx::_deser_eps_inner(backend)?;)+
                 Ok($new)
             }
         }

@@ -30,8 +30,8 @@ impl AlignHash for EpsOnly<'_> {
 impl SerInner for EpsOnly<'_> {
     type SerType = Self;
     const IS_ZERO_COPY: bool = false;
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { WriteWithNames::write(backend, "0", &self.0) }
+    fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+        WriteWithNames::write(backend, "0", &self.0)
     }
 }
 
@@ -42,10 +42,10 @@ impl HasDeserType for EpsOnly<'_> {
 
 impl DeserEpsInner for EpsOnly<'_> {
     const EPS_ALIGN_OF: usize = <Vec<u8>>::EPS_ALIGN_OF;
-    unsafe fn _deser_eps_inner<'a>(
-        backend: &mut SliceWithPos<'a>,
+    fn _deser_eps_inner<'a, M: Mode>(
+        backend: &mut SliceWithPos<'a, M>,
     ) -> deser::Result<Self::DeserType<'a>> {
-        Ok(EpsOnly(unsafe { deser_eps_slice_zero(backend)? }))
+        Ok(EpsOnly(deser_eps_slice_zero(backend)?))
     }
 }
 

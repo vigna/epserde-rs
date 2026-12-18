@@ -63,7 +63,7 @@ macro_rules! impl_prim_ser_des {
             const IS_ZERO_COPY: bool = true;
 
             #[inline(always)]
-            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+            fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
                 backend.write_all(&self.to_ne_bytes())
             }
         }
@@ -75,7 +75,7 @@ macro_rules! impl_prim_ser_des {
 
         impl DeserFullInner for $ty {
             #[inline(always)]
-            unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<$ty> {
+            fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<$ty> {
                 let mut buf = [0; size_of::<$ty>()];
                 backend.read_exact(&mut buf)?;
                 Ok(<$ty>::from_ne_bytes(buf))
@@ -87,12 +87,12 @@ macro_rules! impl_prim_ser_des {
             const EPS_ALIGN_OF: usize = 1;
 
             #[inline(always)]
-            unsafe fn _deser_eps_inner<'a>(
-                backend: &mut SliceWithPos<'a>,
+            fn _deser_eps_inner<'a, M: Mode>(
+                backend: &mut SliceWithPos<'a, M>,
             ) -> deser::Result<Self::DeserType<'a>> {
                 // Primitive types are copied. Reading the slice directly and
                 // then skipping the bytes is much slower.
-                unsafe { Self::_deser_full_inner(backend) }
+                Self::_deser_full_inner(backend)
             }
         }
     )*};
@@ -119,8 +119,8 @@ macro_rules! impl_prim_ser_des_via {
             const IS_ZERO_COPY: bool = true;
 
             #[inline(always)]
-            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-                unsafe { $to(*self)._ser_inner(backend) }
+            fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+                $to(*self)._ser_inner(backend)
             }
         }
 
@@ -138,14 +138,14 @@ macro_rules! impl_prim_ser_des_via {
             // clippy, makes the unchecked-conversion contract explicit: no
             // validation happens there.
             #[allow(clippy::transmute_int_to_bool)]
-            unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-                let value = unsafe { <$base>::_deser_full_inner(backend)? };
+            fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+                let value = <$base>::_deser_full_inner(backend)?;
                 if backend.is_checked() && !$is_valid(value) {
                     return Err(deser::Error::InvalidValue(stringify!($ty)));
                 }
-                // SAFETY: the value is valid because we checked it or because
-                // the data comes from a correct serialization (see the
-                // Deserialize contract).
+                // SAFETY: in checked mode the value has just been validated;
+                // in unchecked mode the promise of the unchecked backend is
+                // that the value is valid for the type.
                 Ok(unsafe { $new_unchecked(value) })
             }
         }
@@ -155,10 +155,10 @@ macro_rules! impl_prim_ser_des_via {
             const EPS_ALIGN_OF: usize = 1;
 
             #[inline(always)]
-            unsafe fn _deser_eps_inner<'a>(
-                backend: &mut SliceWithPos<'a>,
+            fn _deser_eps_inner<'a, M: Mode>(
+                backend: &mut SliceWithPos<'a, M>,
             ) -> deser::Result<Self::DeserType<'a>> {
-                unsafe { Self::_deser_full_inner(backend) }
+                Self::_deser_full_inner(backend)
             }
         }
     )*};
@@ -245,7 +245,7 @@ macro_rules! impl_unit_ser_des {
             const IS_ZERO_COPY: bool = $is_zero_copy;
 
             #[inline(always)]
-            unsafe fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
+            fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
                 Ok(())
             }
         }
@@ -259,7 +259,7 @@ macro_rules! impl_unit_ser_des {
 
         impl<$($g)*> DeserFullInner for $ty {
             #[inline(always)]
-            unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
                 Ok($value)
             }
         }
@@ -269,8 +269,8 @@ macro_rules! impl_unit_ser_des {
             const EPS_ALIGN_OF: usize = 1;
 
             #[inline(always)]
-            unsafe fn _deser_eps_inner<'a>(
-                _backend: &mut SliceWithPos<'a>,
+            fn _deser_eps_inner<'a, M: Mode>(
+                _backend: &mut SliceWithPos<'a, M>,
             ) -> deser::Result<Self::DeserType<'a>> {
                 Ok($value)
             }
@@ -376,11 +376,11 @@ macro_rules! impl_enum {
             const IS_ZERO_COPY: bool = false;
 
             #[inline(always)]
-            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+            fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
                 match self {$(
                     $ty::$variant $(($val))? => {
-                        unsafe { backend.write("Tag", &$tag) }?;
-                        $(unsafe { backend.write(stringify!($variant), $val) }?;)?
+                        backend.write("Tag", &$tag)?;
+                        $(backend.write(stringify!($variant), $val)?;)?
                     }
                 )+}
                 Ok(())
@@ -397,9 +397,9 @@ macro_rules! impl_enum {
 
         impl<$($p: DeserFullInner),+> DeserFullInner for $ty<$($p),+> {
             #[inline(always)]
-            unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-                match unsafe { u8::_deser_full_inner(backend) }? {
-                    $($tag => Ok($ty::$variant $((unsafe { $q::_deser_full_inner(backend) }?))?),)+
+            fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+                match u8::_deser_full_inner(backend)? {
+                    $($tag => Ok($ty::$variant $(($q::_deser_full_inner(backend)?))?),)+
                     tag => Err(deser::Error::InvalidTag(tag as usize)),
                 }
             }
@@ -413,11 +413,11 @@ macro_rules! impl_enum {
             };
 
             #[inline(always)]
-            unsafe fn _deser_eps_inner<'a>(
-                backend: &mut SliceWithPos<'a>,
+            fn _deser_eps_inner<'a, M: Mode>(
+                backend: &mut SliceWithPos<'a, M>,
             ) -> deser::Result<Self::DeserType<'a>> {
-                match unsafe { u8::_deser_full_inner(backend) }? {
-                    $($tag => Ok($ty::$variant $((unsafe { $q::_deser_eps_inner(backend) }?))?),)+
+                match u8::_deser_full_inner(backend)? {
+                    $($tag => Ok($ty::$variant $(($q::_deser_eps_inner(backend)?))?),)+
                     tag => Err(deser::Error::InvalidTag(tag as usize)),
                 }
             }

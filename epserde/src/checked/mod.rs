@@ -371,11 +371,9 @@ mod impls;
 /// - serializing a value of the type is sound, and writes only initialized
 ///   bytes.
 ///
-/// For the first guarantee, if the deserialization code passes to other code a
-/// backend wrapping the one it received, the wrapper must forward
-/// [`ReadWithPos::is_checked`]; if it creates a backend (e.g., for part of its
-/// input), the backend must be in checked mode whenever the one it received is
-/// (see [`SliceWithPos::new_checked`] and [`ReaderWithPos::new_checked`]).
+/// Deserialization code that creates a backend (e.g., for part of its input)
+/// uses [`ReadWithPos::slice_in_mode`] or [`ReadWithPos::reader_in_mode`],
+/// which return a backend in the mode of the one the code received.
 ///
 /// For a zero-copy type, the deserialization code of ε-serde validates values
 /// read in checked mode using [`CopyType::is_valid_bits`], unless
@@ -397,8 +395,8 @@ mod impls;
 /// [`Deserialize`]: crate::deser::Deserialize
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [`ReadWithPos::is_checked`]: crate::deser::ReadWithPos::is_checked
-/// [`SliceWithPos::new_checked`]: crate::deser::SliceWithPos::new_checked
-/// [`ReaderWithPos::new_checked`]: crate::deser::ReaderWithPos::new_checked
+/// [`ReadWithPos::slice_in_mode`]: crate::deser::ReadWithPos::slice_in_mode
+/// [`ReadWithPos::reader_in_mode`]: crate::deser::ReadWithPos::reader_in_mode
 /// [`NO_PADDING`]: Checkable::NO_PADDING
 /// [`NO_BIT_SCAN`]: Checkable::NO_BIT_SCAN
 /// [`NO_UTF8_SCAN`]: Checkable::NO_UTF8_SCAN
@@ -1331,7 +1329,7 @@ macro_rules! assert_no_utf8_scan {
 /// impl SerInner for HandWritten {
 ///     type SerType = Self;
 ///     const IS_ZERO_COPY: bool = false;
-///     unsafe fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
+///     fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
 ///         Ok(())
 ///     }
 /// }
@@ -1341,7 +1339,7 @@ macro_rules! assert_no_utf8_scan {
 /// }
 /// impl DeserEpsInner for HandWritten {
 ///     const EPS_ALIGN_OF: usize = 128;
-///     unsafe fn _deser_eps_inner<'a>(_backend: &mut SliceWithPos<'a>) -> deser::Result<Self> {
+///     fn _deser_eps_inner<'a, M: Mode>(_backend: &mut SliceWithPos<'a, M>) -> deser::Result<Self> {
 ///         Ok(Self)
 ///     }
 /// }
@@ -1371,7 +1369,7 @@ macro_rules! assert_no_utf8_scan {
 /// impl SerInner for HandWritten {
 ///     type SerType = Self;
 ///     const IS_ZERO_COPY: bool = false;
-///     unsafe fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
+///     fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
 ///         Ok(())
 ///     }
 /// }
@@ -1381,7 +1379,7 @@ macro_rules! assert_no_utf8_scan {
 /// }
 /// impl DeserEpsInner for HandWritten {
 ///     const EPS_ALIGN_OF: usize = 100;
-///     unsafe fn _deser_eps_inner<'a>(_backend: &mut SliceWithPos<'a>) -> deser::Result<Self> {
+///     fn _deser_eps_inner<'a, M: Mode>(_backend: &mut SliceWithPos<'a, M>) -> deser::Result<Self> {
 ///         Ok(Self)
 ///     }
 /// }

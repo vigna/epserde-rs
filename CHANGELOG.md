@@ -48,6 +48,34 @@
   deserialization type), `DeserFullHelper`, and `DeserEpsHelper`; its
   associated type `FullType` does not exist.
 
+- The mode of a deserialization backend is part of its type: `SliceWithPos`
+  and `ReaderWithPos` have a new type parameter `M: Mode`, which is `Checked`
+  (the default) or `Unchecked`. `SliceWithPos::new` and `ReaderWithPos::new`
+  create a backend in checked mode (in 0.13, in unchecked mode), the unsafe
+  `new_unchecked` creates a backend in unchecked mode, and `new_checked` does
+  not exist. `ReadWithPos` has an associated type `Mode` and the new required
+  methods `slice_in_mode` and `reader_in_mode`, which return a backend in the
+  mode of their receiver, for code creating a backend while deserializing;
+  `is_checked` returns a constant of the type. `ReadWithPos` and `Mode` are
+  sealed: `SliceWithPos` and `ReaderWithPos` are the only backends.
+
+- The inner methods are safe functions: `SerInner::_ser_inner`,
+  `DeserFullInner::_deser_full_inner`, `DeserEpsInner::_deser_eps_inner`, the
+  methods of the helper traits, `WriteWithNames::write`, and the helpers
+  `ser_zero`, `ser_slice_zero`, `ser_slice_deep`, `deser_full_zero`,
+  `deser_full_vec_zero`, `deser_full_vec_deep`, `deser_eps_zero`,
+  `deser_eps_slice_zero`, and `deser_eps_vec_deep`. `_deser_eps_inner` has a
+  new type parameter for the mode of its backend:
+  `fn _deser_eps_inner<'a, M: Mode>(backend: &mut SliceWithPos<'a, M>)`.
+  In hand-written implementations, remove `unsafe` from the methods and from
+  the blocks around their invocations, and add the parameter. The unchecked
+  deserialization methods and the constructors of unchecked backends are the
+  only way to deserialize without validation, and the documentation of
+  `Deserialize` states what who invokes them promises.
+
+- `ser::helpers::ser_zero_unchecked` does not exist: use
+  `WriteWithNames::write_values` on a slice of one element.
+
 - The deprecated deserialization methods without suffix (`deserialize_full`,
   `deserialize_eps`, `load_full`, `read_mem`, `load_mem`, `read_mmap`,
   `load_mmap`, `mmap`) do not exist: use the `_checked` or `_unchecked`

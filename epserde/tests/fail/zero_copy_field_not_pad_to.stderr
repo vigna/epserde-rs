@@ -60,8 +60,8 @@ note: required for `Holder` to implement `PadTo`
 note: required by a bound in `deser_full_zero`
   --> src/deser/helpers.rs
    |
-   | pub unsafe fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<T> {
-   |                                  ^^^^^^^^ required by this bound in `deser_full_zero`
+   | pub fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<T> {
+   |                           ^^^^^^^^ required by this bound in `deser_full_zero`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0271]: type mismatch resolving `<Option<u32> as CopyType>::Copy == Zero`
@@ -84,8 +84,8 @@ note: required for `Holder` to implement `epserde::ser::SerInner`
 note: required by a bound in `deser_full_zero`
   --> src/deser/helpers.rs
    |
-   | pub unsafe fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<T> {
-   |                                  ^^^^^^^^ required by this bound in `deser_full_zero`
+   | pub fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<T> {
+   |                           ^^^^^^^^ required by this bound in `deser_full_zero`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `Option<u32>` is not zero-copy, as it does not implement `PadTo`, so it cannot be the type of a field of a zero-copy type
@@ -150,8 +150,8 @@ note: required for `Holder` to implement `PadTo`
 note: required by a bound in `deser_eps_zero`
   --> src/deser/helpers.rs
    |
-   | pub unsafe fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
-   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `deser_eps_zero`
+   | pub fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
+   |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `deser_eps_zero`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0271]: type mismatch resolving `<Option<u32> as CopyType>::Copy == Zero`
@@ -174,6 +174,6 @@ note: required for `Holder` to implement `epserde::ser::SerInner`
 note: required by a bound in `deser_eps_zero`
   --> src/deser/helpers.rs
    |
-   | pub unsafe fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
-   |                                     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `deser_eps_zero`
+   | pub fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
+   |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `deser_eps_zero`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)

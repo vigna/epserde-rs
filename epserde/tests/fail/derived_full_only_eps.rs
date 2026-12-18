@@ -29,14 +29,14 @@ impl AlignHash for FullOnly {
 impl SerInner for FullOnly {
     type SerType = Self;
     const IS_ZERO_COPY: bool = false;
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { WriteWithNames::write(backend, "0", &self.0) }
+    fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+        WriteWithNames::write(backend, "0", &self.0)
     }
 }
 
 impl DeserFullInner for FullOnly {
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        Ok(FullOnly(unsafe { <Vec<u8>>::_deser_full_inner(backend)? }))
+    fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+        Ok(FullOnly(<Vec<u8>>::_deser_full_inner(backend)?))
     }
 }
 

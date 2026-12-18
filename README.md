@@ -1120,10 +1120,8 @@ impl<'a> AlignHash for S<'a> {
 impl<'a> SerInner for S<'a> {
     type SerType = S<'a>;
     const IS_ZERO_COPY: bool = false;
-    unsafe fn _ser_inner(&self, backend: &mut impl ser::WriteWithNames) -> ser::Result<()> {
-        unsafe {
-            WriteWithNames::write(backend, "0", &self.0)?;
-        }
+    fn _ser_inner(&self, backend: &mut impl ser::WriteWithNames) -> ser::Result<()> {
+        WriteWithNames::write(backend, "0", &self.0)?;
         Ok(())
     }
 }
@@ -1137,10 +1135,10 @@ impl<'a> HasDeserType for S<'a> {
 impl<'a> DeserEpsInner for S<'a> {
     const EPS_ALIGN_OF: usize = <Box<[u8]>>::EPS_ALIGN_OF;
 
-    unsafe fn _deser_eps_inner<'c>(
-        backend: &mut SliceWithPos<'c>,
+    fn _deser_eps_inner<'c, M: Mode>(
+        backend: &mut SliceWithPos<'c, M>,
     ) -> deser::Result<Self::DeserType<'c>> {
-        unsafe { Ok(S(deser_eps_slice_zero(backend)?)) }
+        Ok(S(deser_eps_slice_zero(backend)?))
     }
 }
 

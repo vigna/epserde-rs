@@ -7,8 +7,7 @@
 
 //! Helpers for deserialization.
 
-use super::SliceWithPos;
-use super::{DeserEpsInner, DeserFullInner, read::*};
+use super::{DeserEpsInner, DeserFullInner, Mode, SliceWithPos, read::*};
 use crate::deser;
 use crate::traits::*;
 use core::mem::MaybeUninit;
@@ -76,31 +75,33 @@ pub(crate) fn check_zero_bits<T: CopyType>(bytes: &[u8]) -> deser::Result<()> {
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
 /// validated with [`CopyType::is_valid_bits`].
-///
-/// # Safety
-///
-/// See the documentation of [`Deserialize`].
-///
-/// [`Deserialize`]: super::Deserialize#safety
-pub unsafe fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<T> {
+pub fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<T> {
     // The data is copied, so its address is irrelevant
     backend.skip_padding::<T>()?;
-    unsafe {
-        let mut buf = MaybeUninit::<T>::uninit();
-        let ptr = buf.as_mut_ptr() as *mut u8;
-        if backend.is_checked() {
-            // In checked mode read_exact must not see uninitialized memory.
-            // The memory is zeroed in place, as moving a MaybeUninit<T> does
-            // not preserve the padding of T.
-            ptr.write_bytes(0, core::mem::size_of::<T>());
-        }
-        let slice = core::slice::from_raw_parts_mut(ptr, core::mem::size_of::<T>());
-        backend.read_exact(slice)?;
-        if backend.is_checked() {
-            check_zero_bits::<T>(slice)?;
-        }
-        Ok(buf.assume_init())
+    let mut buf = MaybeUninit::<T>::uninit();
+    let ptr = buf.as_mut_ptr() as *mut u8;
+    if backend.is_checked() {
+        // In checked mode read_exact must not see uninitialized memory.
+        // The memory is zeroed in place, as moving a MaybeUninit<T> does
+        // not preserve the padding of T.
+        //
+        // SAFETY: ptr points to the size_of::<T>() bytes of buf
+        unsafe { ptr.write_bytes(0, core::mem::size_of::<T>()) };
     }
+    // SAFETY: ptr points to the size_of::<T>() bytes of buf. In checked mode
+    // they have just been zeroed; in unchecked mode they are uninitialized,
+    // and the promise of the unchecked backend is that read_exact does not
+    // read the buffer it receives.
+    let slice = unsafe { core::slice::from_raw_parts_mut(ptr, core::mem::size_of::<T>()) };
+    backend.read_exact(slice)?;
+    if backend.is_checked() {
+        check_zero_bits::<T>(slice)?;
+    }
+    // SAFETY: in checked mode the bytes, which were initialized before the
+    // read, have just been validated as a value of T; in unchecked mode the
+    // promise of the unchecked backend is that read_exact filled the buffer
+    // with a valid value of T.
+    Ok(unsafe { buf.assume_init() })
 }
 
 /// Full-copy deserializes a vector of zero-copy structures.
@@ -111,16 +112,8 @@ pub unsafe fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> de
 /// Note that this method uses a single [`ReadNoStd::read_exact`] call to read
 /// the entire vector, unless it reads in checked mode a vector longer than the
 /// input might be.
-///
-/// # Safety
-///
-/// See the documentation of [`Deserialize`].
-///
-/// [`Deserialize`]: super::Deserialize#safety
-pub unsafe fn deser_full_vec_zero<T: ZeroCopy>(
-    backend: &mut impl ReadWithPos,
-) -> deser::Result<Vec<T>> {
-    let len = unsafe { usize::_deser_full_inner(backend) }?;
+pub fn deser_full_vec_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<Vec<T>> {
+    let len = usize::_deser_full_inner(backend)?;
     // The data is copied, so its address is irrelevant
     backend.skip_padding::<T>()?;
     // Compute the byte count explicitly so we never rely on a panicking
@@ -153,7 +146,8 @@ pub unsafe fn deser_full_vec_zero<T: ZeroCopy>(
             let bytes = unsafe { core::slice::from_raw_parts_mut(ptr as *mut u8, num_bytes) };
             backend.read_exact(bytes)?;
             check_zero_bits::<T>(bytes)?;
-            // SAFETY: read_exact filled all len elements, which are valid
+            // SAFETY: the bytes of all len elements, which were initialized
+            // before the read, have just been validated as values of T
             unsafe { res.set_len(len) };
             return Ok(res);
         }
@@ -173,7 +167,8 @@ pub unsafe fn deser_full_vec_zero<T: ZeroCopy>(
             };
             backend.read_exact(bytes)?;
             check_zero_bits::<T>(bytes)?;
-            // SAFETY: read_exact filled n more elements, which are valid.
+            // SAFETY: the bytes of n more elements, which were initialized
+            // before the read, have just been validated as values of T
             unsafe { res.set_len(res.len() + n) };
             remaining -= n;
         }
@@ -185,30 +180,27 @@ pub unsafe fn deser_full_vec_zero<T: ZeroCopy>(
     // of type T is ever created, and set the length only afterwards.
     let spare = res.spare_capacity_mut();
     // SAFETY: the spare capacity contains at least len elements, and
-    // MaybeUninit<T> has the same layout as T. Note that the byte buffer is
-    // uninitialized, which is covered by the read_exact caveat in the
-    // Deserialize contract.
+    // MaybeUninit<T> has the same layout as T. The byte buffer is
+    // uninitialized: here the backend is in unchecked mode, or the buffer is
+    // empty, and the promise of the unchecked backend is that read_exact does
+    // not read the buffer it receives.
     let bytes =
         unsafe { core::slice::from_raw_parts_mut(spare.as_mut_ptr() as *mut u8, num_bytes) };
     backend.read_exact(bytes)?;
-    // SAFETY: read_exact filled all len elements.
+    // SAFETY: the backend is in unchecked mode, or the vector contains no
+    // bytes (it is empty, or its elements are zero-sized, and their only
+    // value is valid). The promise of the unchecked backend is that
+    // read_exact filled the buffer with len valid values of T.
     unsafe { res.set_len(len) };
 
     Ok(res)
 }
 
 /// Full-copy deserializes a vector of deep-copy structures.
-///
-/// # Safety
-///
-/// See the documentation of [`Deserialize`].
-///
-/// [`Deserialize`]: super::Deserialize#safety
-pub unsafe fn deser_full_vec_deep<T: DeepCopy + DeserFullInner>(
+pub fn deser_full_vec_deep<T: DeepCopy + DeserFullInner>(
     backend: &mut impl ReadWithPos,
 ) -> deser::Result<Vec<T>> {
-    // SAFETY: the caller guarantees the safety requirements
-    unsafe { read_vec(backend, |backend| T::_deser_full_inner(backend)) }
+    read_vec(backend, |backend| T::_deser_full_inner(backend))
 }
 
 /// ε-copy deserializes a reference to a zero-copy structure backed by the `data`
@@ -216,20 +208,13 @@ pub unsafe fn deser_full_vec_deep<T: DeepCopy + DeserFullInner>(
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
 /// validated with [`CopyType::is_valid_bits`].
-///
-/// # Safety
-///
-/// See the documentation of [`Deserialize`].
-///
-/// [`Deserialize`]: super::Deserialize#safety
-pub unsafe fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
-    backend: &mut SliceWithPos<'a>,
+pub fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
+    backend: &mut SliceWithPos<'a, impl Mode>,
 ) -> deser::Result<&'a T> {
     // Even for zero-sized types we must consume the alignment padding written by
     // serialization, or the stream desynchronizes.
     backend.align::<T>()?;
-    // SAFETY: the caller guarantees the safety requirements
-    Ok(unsafe { &eps_values(backend, 1)?[0] })
+    Ok(&eps_values(backend, 1)?[0])
 }
 
 /// ε-copy deserializes a reference to a slice of zero-copy structures backed by
@@ -237,50 +222,39 @@ pub unsafe fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
 /// validated with [`CopyType::is_valid_bits`].
-///
-/// # Safety
-///
-/// See the documentation of [`Deserialize`].
-///
-/// [`Deserialize`]: super::Deserialize#safety
-pub unsafe fn deser_eps_slice_zero<'a, T: ZeroCopy>(
-    backend: &mut SliceWithPos<'a>,
+pub fn deser_eps_slice_zero<'a, T: ZeroCopy>(
+    backend: &mut SliceWithPos<'a, impl Mode>,
 ) -> deser::Result<&'a [T]> {
-    let len = unsafe { usize::_deser_full_inner(backend) }?;
+    let len = usize::_deser_full_inner(backend)?;
     backend.align::<T>()?;
-    // SAFETY: the caller guarantees the safety requirements
-    unsafe { eps_values(backend, len) }
+    eps_values(backend, len)
 }
 
 /// ε-copy deserializes a vector of deep-copy structures.
-///
-/// # Safety
-///
-/// See the documentation of [`Deserialize`].
-///
-/// [`Deserialize`]: super::Deserialize#safety
-pub unsafe fn deser_eps_vec_deep<'a, T: DeepCopy + DeserEpsInner>(
-    backend: &mut SliceWithPos<'a>,
+pub fn deser_eps_vec_deep<'a, T: DeepCopy + DeserEpsInner>(
+    backend: &mut SliceWithPos<'a, impl Mode>,
 ) -> deser::Result<Vec<DeserType<'a, T>>> {
-    // SAFETY: the caller guarantees the safety requirements
-    unsafe { read_vec(backend, |backend| T::_deser_eps_inner(backend)) }
+    read_vec(backend, |backend| T::_deser_eps_inner(backend))
 }
 
 /// Returns a reference to a sequence of `len` zero-copy values starting at the
 /// current position, which must be already aligned for `T`, and moves the
 /// position after the sequence.
 ///
-/// # Safety
+/// In checked mode (see [`ReadWithPos::is_checked`]), the values are
+/// validated with [`CopyType::is_valid_bits`]. In both modes, the address of
+/// the values is tested, and [`AlignmentError`] is returned if it is not
+/// sufficiently aligned for `T`.
 ///
-/// See the documentation of [`Deserialize`].
-///
-/// [`Deserialize`]: super::Deserialize#safety
-unsafe fn eps_values<'a, T: ZeroCopy>(
-    backend: &mut SliceWithPos<'a>,
+/// [`AlignmentError`]: deser::Error::AlignmentError
+fn eps_values<'a, T: ZeroCopy>(
+    backend: &mut SliceWithPos<'a, impl Mode>,
     len: usize,
 ) -> deser::Result<&'a [T]> {
     if core::mem::size_of::<T>() == 0 {
-        // SAFETY: T is zero-sized (see the from_raw_parts docs)
+        // SAFETY: T is zero-sized (see the from_raw_parts docs), and its only
+        // value is valid, as no zero-copy type is uninhabited (see
+        // check_zero_bits)
         return Ok(unsafe { core::slice::from_raw_parts(NonNull::dangling().as_ref(), len) });
     }
     let bytes = len
@@ -290,11 +264,18 @@ unsafe fn eps_values<'a, T: ZeroCopy>(
     if backend.is_checked() {
         check_zero_bits::<T>(block)?;
     }
-    let (pre, data, after) = unsafe { block.align_to::<T>() };
-    if !pre.is_empty() {
+    // The address is tested before the reference is created, as the block
+    // contains the bytes of len values of T only when read from its start
+    let ptr = block.as_ptr();
+    if ptr.addr() % core::mem::align_of::<T>() != 0 {
         return Err(deser::Error::AlignmentError);
     }
-    debug_assert!(after.is_empty());
+    // SAFETY: the block contains the bytes of len values of T, at an address
+    // aligned for T, as just tested, and it lives for 'a; T is zero-copy, so
+    // its values can be referenced in place. In checked mode the bytes have
+    // just been validated as values of T; in unchecked mode the promise of
+    // the unchecked backend is that they are valid values of T.
+    let data = unsafe { core::slice::from_raw_parts(ptr as *const T, len) };
     backend.skip(bytes)?;
     Ok(data)
 }
@@ -303,18 +284,11 @@ unsafe fn eps_values<'a, T: ZeroCopy>(
 ///
 /// This function must not be marked `#[inline(always)]`: inlining it at every
 /// level of nested vectors makes deserialization much slower.
-///
-/// # Safety
-///
-/// The data must start with a length written by the serialization of a sequence
-/// (see the documentation of [`Deserialize`]).
-///
-/// [`Deserialize`]: super::Deserialize#safety
-unsafe fn read_vec<B: ReadWithPos, U>(
+fn read_vec<B: ReadWithPos, U>(
     backend: &mut B,
     mut read: impl FnMut(&mut B) -> deser::Result<U>,
 ) -> deser::Result<Vec<U>> {
-    let len = unsafe { usize::_deser_full_inner(backend)? };
+    let len = usize::_deser_full_inner(backend)?;
     let mut res = Vec::new();
     // In checked mode the length comes from untrusted input, so we limit
     // preallocation (see checked_prealloc_len) and let the vector grow as

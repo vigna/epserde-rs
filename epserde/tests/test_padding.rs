@@ -213,8 +213,7 @@ where
     // Single values
     for (value, expected) in values.iter().zip(expected.chunks(size_of::<T>())) {
         let mut out = vec![];
-        // SAFETY: the types of the tests have derived implementations
-        unsafe { value._ser_inner(&mut ser::WriterWithPos::new(&mut out))? };
+        value._ser_inner(&mut ser::WriterWithPos::new(&mut out))?;
         assert_eq!(out, expected, "{name}");
     }
 

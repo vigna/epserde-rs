@@ -30,6 +30,8 @@ pub mod helpers;
 pub use helpers::*;
 pub mod mem_case;
 pub use mem_case::*;
+pub mod mode;
+pub use mode::*;
 pub mod read;
 pub use read::*;
 pub mod reader_with_pos;
@@ -631,27 +633,43 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 ///
 /// # Safety
 ///
-/// The unchecked methods are unsafe for the following reasons, the first two of
-/// which do not concern the checked methods:
+/// Invoking an unchecked method, or creating a backend in [unchecked mode]
+/// with [`SliceWithPos::new_unchecked`] or [`ReaderWithPos::new_unchecked`],
+/// is a promise the deserialization code relies upon:
 ///
-/// - No validation is performed on deserialized values, whether the
-///   deserialization is full-copy or ε-copy. Types with invalid bit patterns
+/// - The data comes from a correct serialization: all the deserialization
+///   code that reads from the backend, and from the backends created from it,
+///   reads only values that are valid for the types it reads them as. No
+///   validation is performed on deserialized values, whether the
+///   deserialization is full-copy or ε-copy: types with invalid bit patterns
 ///   are reinterpreted or converted without checking them, so an altered
-///   serialized form can produce an invalid value, which is undefined behavior.
-///   For example, this can yield an invalid `bool` (not `0`/`1`), an invalid
-///   `char` (a surrogate or a value above `0x10FFFF`), a zero [`NonZeroUsize`],
-///   or an ill-formed `str`/[`String`]. The data passed to a deserialization
-///   method must come from a correct serialization. Structural metadata is
-///   still checked: besides the header hashes, tags of types such as [`Option`]
-///   are validated and yield [`Error::InvalidTag`] on unknown values.
+///   serialized form can produce an invalid value, which is undefined
+///   behavior. For example, this can yield an invalid `bool` (not `0`/`1`), an
+///   invalid `char` (a surrogate or a value above `0x10FFFF`), a zero
+///   [`NonZeroUsize`], or an ill-formed `str`/[`String`]. The promise holds
+///   when the data was written by the serialization code of a type, it is
+///   read by the deserialization code of the same type, and the serialization
+///   and the deserialization code of the types involved correspond to each
+///   other. Structural metadata is still checked: besides the header hashes,
+///   tags of types such as [`Option`] are validated and yield
+///   [`Error::InvalidTag`] on unknown values.
 ///
-/// - The code assumes that the [`read_exact`] method of the backend does not
-///   read the buffer, which might be uninitialized. If the method reads the
-///   buffer, it will cause undefined behavior. This is a general issue with
-///   Rust as the I/O traits were written before [`MaybeUninit`] was
-///   stabilized: the documentation of [`Read::read`] does not allow passing
-///   an uninitialized buffer, even if in practice the readers of the
-///   standard library do not read it.
+/// - The [`read_exact`] method of the reader does not read the buffer it
+///   receives, which might be uninitialized, and fills it entirely when it
+///   returns successfully. This is a general issue with Rust, as the I/O
+///   traits were written before [`MaybeUninit`] was stabilized: the
+///   documentation of [`Read::read`] does not allow passing an uninitialized
+///   buffer, even if in practice the readers of the standard library do not
+///   read it.
+///
+/// The promise covers the code of the types involved as well as the data: if
+/// the deserialization code of a type with hand-written implementations does
+/// not correspond to its serialization code, a checked method returns an
+/// error or a wrong value, whereas an unchecked method can cause undefined
+/// behavior, even if the implementations contain no unsafe code. Who invokes
+/// an unchecked method vouches for both.
+///
+/// The following issues concern all methods:
 ///
 /// - Memory-mapped files might be modified externally. For this reason,
 ///   [`mmap_checked`] is unsafe, too, but its only safety requirement is that
@@ -666,6 +684,7 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 /// The last issue is more an issue of security than undefined behavior, but
 /// that is in the eye of the beholder.
 ///
+/// [unchecked mode]: Unchecked
 /// [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full_checked
 /// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps_checked
 /// [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full_checked
@@ -731,10 +750,9 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
         Self: Checkable,
     {
         const { <Self as Checkable>::ASSERTIONS };
-        let mut backend = ReaderWithPos::new_checked(backend);
+        let mut backend = ReaderWithPos::new(backend);
         check_header::<Self>(&mut backend)?;
-        // SAFETY: Self is Checkable and the backend is in checked mode
-        unsafe { Self::_deser_full_inner(&mut backend) }
+        Self::_deser_full_inner(&mut backend)
     }
 
     /// Convenience method to fully deserialize from a file.
@@ -758,10 +776,9 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
             .ok()
             .and_then(|metadata| usize::try_from(metadata.len()).ok());
         let mut buf_reader = BufReader::new(file);
-        let mut backend = ReaderWithPos::new_checked_with_hint(&mut buf_reader, hint);
+        let mut backend = ReaderWithPos::<_, Checked>::in_mode(&mut buf_reader, hint);
         check_header::<Self>(&mut backend)?;
-        // SAFETY: Self is Checkable and the backend is in checked mode
-        Ok(unsafe { Self::_deser_full_inner(&mut backend) }?)
+        Ok(Self::_deser_full_inner(&mut backend)?)
     }
 
     /// Unchecked version of [`deserialize_full_checked`].
@@ -777,10 +794,11 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     /// [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full_checked
     /// [trait documentation]: Deserialize#safety
     unsafe fn deserialize_full_unchecked(backend: &mut impl ReadNoStd) -> Result<Self> {
-        let mut backend = ReaderWithPos::new(backend);
+        // SAFETY: the caller makes the promise of unchecked mode (see the
+        // safety section of the documentation of Deserialize)
+        let mut backend = unsafe { ReaderWithPos::new_unchecked(backend) };
         check_header::<Self>(&mut backend)?;
-        // SAFETY: the caller guarantees the safety requirements
-        unsafe { Self::_deser_full_inner(&mut backend) }
+        Self::_deser_full_inner(&mut backend)
     }
 
     /// Unchecked version of [`load_full_checked`].
@@ -888,10 +906,9 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
         Self: Checkable,
     {
         const { <Self as Checkable>::ASSERTIONS };
-        let mut backend = SliceWithPos::new_checked(backend);
+        let mut backend = SliceWithPos::new(backend);
         check_header::<Self>(&mut backend)?;
-        // SAFETY: Self is Checkable and the backend is in checked mode
-        unsafe { Self::_deser_eps_inner(&mut backend) }
+        Self::_deser_eps_inner(&mut backend)
     }
 
     /// Reads data from a reader into heap-allocated memory and ε-copy
@@ -1085,10 +1102,11 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps_checked
     /// [trait documentation]: Deserialize#safety
     unsafe fn deserialize_eps_unchecked(backend: &'_ [u8]) -> Result<Self::DeserType<'_>> {
-        let mut backend = SliceWithPos::new(backend);
+        // SAFETY: the caller makes the promise of unchecked mode (see the
+        // safety section of the documentation of Deserialize)
+        let mut backend = unsafe { SliceWithPos::new_unchecked(backend) };
         check_header::<Self>(&mut backend)?;
-        // SAFETY: the caller guarantees the safety requirements
-        unsafe { Self::_deser_eps_inner(&mut backend) }
+        Self::_deser_eps_inner(&mut backend)
     }
 
     /// Unchecked version of [`read_mem_checked`].
@@ -1377,17 +1395,14 @@ pub trait HasDeserType: Sized {
 ///
 /// The user should not implement this trait directly, but rather derive it.
 ///
-/// # Safety
-///
-/// See [`Deserialize`].
-///
 /// [`_deser_full_inner`]: DeserFullInner::_deser_full_inner
 #[diagnostic::on_unimplemented(message = "`{Self}` does not support full-copy deserialization")]
 pub trait DeserFullInner: Sized {
-    /// # Safety
+    /// Full-copy deserializes an instance from `backend`, in the [mode] of
+    /// the backend.
     ///
-    /// See the documentation of [`Deserialize`].
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> Result<Self>;
+    /// [mode]: ReadWithPos::Mode
+    fn _deser_full_inner(backend: &mut impl ReadWithPos) -> Result<Self>;
 }
 
 /// Inner trait to implement ε-copy deserialization of a type.
@@ -1400,10 +1415,6 @@ pub trait DeserFullInner: Sized {
 /// modifying the methods in [`DeserializeEps`].
 ///
 /// The user should not implement this trait directly, but rather derive it.
-///
-/// # Safety
-///
-/// See [`Deserialize`].
 ///
 /// [`_deser_eps_inner`]: DeserEpsInner::_deser_eps_inner
 /// [deserialization type]: HasDeserType::DeserType
@@ -1468,10 +1479,13 @@ pub trait DeserEpsInner: HasDeserType {
     /// [`_deser_full_inner`]: DeserFullInner::_deser_full_inner
     const EPS_ALIGN_OF: usize;
 
-    /// # Safety
+    /// ε-copy deserializes an instance from `backend`, in the [mode] of the
+    /// backend.
     ///
-    /// See the documentation of [`Deserialize`].
-    unsafe fn _deser_eps_inner<'a>(backend: &mut SliceWithPos<'a>) -> Result<Self::DeserType<'a>>;
+    /// [mode]: ReadWithPos::Mode
+    fn _deser_eps_inner<'a, M: Mode>(
+        backend: &mut SliceWithPos<'a, M>,
+    ) -> Result<Self::DeserType<'a>>;
 }
 
 /// Marker trait identifying types that are a fixed point of deserialization
@@ -1595,11 +1609,6 @@ fn check_header_with(
     self_type_name: &str,
     self_ser_type_name: &str,
 ) -> Result<()> {
-    // SAFETY (for all the unsafe blocks in this function): the header
-    // contains only primitive values and a byte sequence, which are valid
-    // for any bit pattern, so the validity hazard that makes deserialization
-    // unsafe cannot arise; this is why this function can be safe.
-
     /// Reads the serialized type name, which is diagnostic data possibly
     /// coming from a foreign file, without assuming it is valid UTF-8 and
     /// without letting its length prefix drive an unbounded allocation:
@@ -1607,7 +1616,7 @@ fn check_header_with(
     /// name is kept.
     fn read_type_name(backend: &mut impl ReadWithPos) -> Result<String> {
         const MAX_NAME_LEN: usize = 8192;
-        let len = unsafe { usize::_deser_full_inner(backend) }?;
+        let len = usize::_deser_full_inner(backend)?;
         let mut name = Vec::with_capacity(len.min(MAX_NAME_LEN));
         let mut buf = [0u8; 256];
         let mut remaining = len;
@@ -1621,31 +1630,31 @@ fn check_header_with(
         Ok(String::from_utf8_lossy(&name).into_owned())
     }
 
-    let magic = unsafe { u64::_deser_full_inner(backend)? };
+    let magic = u64::_deser_full_inner(backend)?;
     match magic {
         MAGIC => Ok(()),
         MAGIC_REV => Err(Error::EndiannessMismatch),
         magic => Err(Error::InvalidMagicCookie(magic)),
     }?;
 
-    let major = unsafe { u16::_deser_full_inner(backend)? };
+    let major = u16::_deser_full_inner(backend)?;
     if major != VERSION.0 {
         return Err(Error::MajorVersionMismatch(major));
     }
-    let minor = unsafe { u16::_deser_full_inner(backend)? };
+    let minor = u16::_deser_full_inner(backend)?;
     if minor > VERSION.1 {
         return Err(Error::MinorVersionMismatch(minor));
     };
 
-    let usize_size = unsafe { u8::_deser_full_inner(backend)? };
+    let usize_size = u8::_deser_full_inner(backend)?;
     let usize_size = usize_size as usize;
     let native_usize_size = core::mem::size_of::<usize>();
     if usize_size != native_usize_size {
         return Err(Error::UsizeSizeMismatch(usize_size));
     };
 
-    let ser_type_hash = unsafe { <[u8; 32]>::_deser_full_inner(backend)? };
-    let ser_align_hash = unsafe { <[u8; 32]>::_deser_full_inner(backend)? };
+    let ser_type_hash = <[u8; 32]>::_deser_full_inner(backend)?;
+    let ser_align_hash = <[u8; 32]>::_deser_full_inner(backend)?;
 
     if ser_type_hash != self_type_hash {
         // Do not let a failing name read mask the mismatch diagnostic.
@@ -1700,10 +1709,8 @@ pub trait DeserHelper<T: CopySelector> {
     note = "the element type must be zero-copy, or deep-copy and implement `DeserFullInner`"
 )]
 pub trait DeserFullHelper<T: CopySelector>: Sized {
-    /// # Safety
-    ///
-    /// See the documentation of [`Deserialize`].
-    unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> Result<Self>;
+    /// The implementation of [`DeserFullInner::_deser_full_inner`].
+    fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> Result<Self>;
 }
 
 /// A helper trait that makes it possible to implement differently ε-copy
@@ -1719,11 +1726,9 @@ pub trait DeserEpsHelper<T: CopySelector>: DeserHelper<T> {
     /// The value of [`DeserEpsInner::EPS_ALIGN_OF`].
     const EPS_ALIGN_OF_IMPL: usize;
 
-    /// # Safety
-    ///
-    /// See the documentation of [`Deserialize`].
-    unsafe fn _deser_eps_inner_impl<'a>(
-        backend: &mut SliceWithPos<'a>,
+    /// The implementation of [`DeserEpsInner::_deser_eps_inner`].
+    fn _deser_eps_inner_impl<'a, M: Mode>(
+        backend: &mut SliceWithPos<'a, M>,
     ) -> Result<<Self as DeserHelper<T>>::DeserType<'a>>;
 }
 

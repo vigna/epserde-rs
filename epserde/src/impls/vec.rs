@@ -46,22 +46,22 @@ macro_rules! impl_seq {
         {
             type SerType = Box<[T::SerType]>;
             const IS_ZERO_COPY: bool = false;
-            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-                unsafe { SerHelper::_ser_inner(self, backend) }
+            fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+                SerHelper::_ser_inner(self, backend)
             }
         }
 
         impl<T: ZeroCopy> SerHelper<Zero> for $ty {
             #[inline(always)]
-            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-                unsafe { ser_slice_zero(backend, self) }
+            fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+                ser_slice_zero(backend, self)
             }
         }
 
         impl<T: DeepCopy> SerHelper<Deep> for $ty {
             #[inline(always)]
-            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-                unsafe { ser_slice_deep(backend, self) }
+            fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+                ser_slice_deep(backend, self)
             }
         }
 
@@ -85,10 +85,8 @@ macro_rules! impl_seq {
             $ty: DeserFullHelper<<T as CopyType>::Copy>,
         {
             #[inline(always)]
-            unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-                unsafe {
-                    <$ty as DeserFullHelper<<T as CopyType>::Copy>>::_deser_full_inner_impl(backend)
-                }
+            fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+                <$ty as DeserFullHelper<<T as CopyType>::Copy>>::_deser_full_inner_impl(backend)
             }
         }
 
@@ -100,12 +98,10 @@ macro_rules! impl_seq {
                 <$ty as DeserEpsHelper<<T as CopyType>::Copy>>::EPS_ALIGN_OF_IMPL;
 
             #[inline(always)]
-            unsafe fn _deser_eps_inner<'a>(
-                backend: &mut SliceWithPos<'a>,
+            fn _deser_eps_inner<'a, M: Mode>(
+                backend: &mut SliceWithPos<'a, M>,
             ) -> deser::Result<Self::DeserType<'a>> {
-                unsafe {
-                    <$ty as DeserEpsHelper<<T as CopyType>::Copy>>::_deser_eps_inner_impl(backend)
-                }
+                <$ty as DeserEpsHelper<<T as CopyType>::Copy>>::_deser_eps_inner_impl(backend)
             }
         }
 
@@ -115,20 +111,18 @@ macro_rules! impl_seq {
 
         impl<T: ZeroCopy> DeserFullHelper<Zero> for $ty {
             #[inline(always)]
-            unsafe fn _deser_full_inner_impl(
-                backend: &mut impl ReadWithPos,
-            ) -> deser::Result<Self> {
-                Ok(unsafe { deser_full_vec_zero(backend) }?.into())
+            fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+                Ok(deser_full_vec_zero(backend)?.into())
             }
         }
 
         impl<T: ZeroCopy> DeserEpsHelper<Zero> for $ty {
             const EPS_ALIGN_OF_IMPL: usize = crate::deser::__max_align(align_of::<T>(), T::PAD_TO);
             #[inline(always)]
-            unsafe fn _deser_eps_inner_impl<'a>(
-                backend: &mut SliceWithPos<'a>,
+            fn _deser_eps_inner_impl<'a, M: Mode>(
+                backend: &mut SliceWithPos<'a, M>,
             ) -> deser::Result<<Self as DeserHelper<Zero>>::DeserType<'a>> {
-                unsafe { deser_eps_slice_zero(backend) }
+                deser_eps_slice_zero(backend)
             }
         }
 
@@ -138,20 +132,18 @@ macro_rules! impl_seq {
 
         impl<T: DeepCopy + DeserFullInner> DeserFullHelper<Deep> for $ty {
             #[inline(always)]
-            unsafe fn _deser_full_inner_impl(
-                backend: &mut impl ReadWithPos,
-            ) -> deser::Result<Self> {
-                Ok(unsafe { deser_full_vec_deep(backend) }?.into())
+            fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+                Ok(deser_full_vec_deep(backend)?.into())
             }
         }
 
         impl<T: DeepCopy + DeserEpsInner> DeserEpsHelper<Deep> for $ty {
             const EPS_ALIGN_OF_IMPL: usize = T::EPS_ALIGN_OF;
             #[inline(always)]
-            unsafe fn _deser_eps_inner_impl<'a>(
-                backend: &mut SliceWithPos<'a>,
+            fn _deser_eps_inner_impl<'a, M: Mode>(
+                backend: &mut SliceWithPos<'a, M>,
             ) -> deser::Result<<Self as DeserHelper<Deep>>::DeserType<'a>> {
-                Ok(unsafe { deser_eps_vec_deep::<T>(backend) }?.into())
+                Ok(deser_eps_vec_deep::<T>(backend)?.into())
             }
         }
     };

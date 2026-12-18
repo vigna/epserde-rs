@@ -256,8 +256,8 @@ pub(crate) fn gen_zero_copy_impl(
             // Whether the type is repr(C) and all its fields are zero-copy
             const IS_ZERO_COPY: bool = #is_zero_copy_expr;
 
-            unsafe fn _ser_inner(&self, backend: &mut impl ::epserde::ser::WriteWithNames) -> ::epserde::ser::Result<()> {
-                unsafe { ::epserde::ser::helpers::ser_zero(backend, self) }
+            fn _ser_inner(&self, backend: &mut impl ::epserde::ser::WriteWithNames) -> ::epserde::ser::Result<()> {
+                ::epserde::ser::helpers::ser_zero(backend, self)
             }
         }
 
@@ -277,10 +277,10 @@ pub(crate) fn gen_zero_copy_impl(
         #[automatically_derived]
         impl #generics_for_impl ::epserde::deser::DeserFullInner for #name #generics_for_type #deser_full_where_clause
         {
-            unsafe fn _deser_full_inner(
+            fn _deser_full_inner(
                 backend: &mut impl ::epserde::deser::ReadWithPos,
             ) -> ::core::result::Result<Self, ::epserde::deser::Error> {
-                unsafe { ::epserde::deser::helpers::deser_full_zero::<Self>(backend) }
+                ::epserde::deser::helpers::deser_full_zero::<Self>(backend)
             }
         }
 
@@ -292,11 +292,11 @@ pub(crate) fn gen_zero_copy_impl(
                 <Self as ::epserde::traits::PadTo>::PAD_TO,
             );
 
-            unsafe fn _deser_eps_inner<'__epserde__deser__eps>(
-                backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps>,
+            fn _deser_eps_inner<'__epserde__deser__eps, __Epserde__Mode: ::epserde::deser::Mode>(
+                backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps, __Epserde__Mode>,
             ) -> ::core::result::Result<Self::DeserType<'__epserde__deser__eps>, ::epserde::deser::Error>
             {
-                unsafe { ::epserde::deser::helpers::deser_eps_zero::<Self>(backend) }
+                ::epserde::deser::helpers::deser_eps_zero::<Self>(backend)
             }
         }
     }
@@ -332,7 +332,7 @@ pub(crate) fn gen_eps_deser_method_call(
         // replaceable-parameter walk.
         if let Some(segment) = segments.last() {
             if segment.ident == "PhantomDeserData" {
-                return syn::parse_quote!(#field_name: unsafe { <#field_type>::_deser_eps_inner_special(backend)? });
+                return syn::parse_quote!(#field_name: <#field_type>::_deser_eps_inner_special(backend)?);
             }
             // PhantomData<...> is handled natively: emit a literal
             // PhantomData whose generic parameter is inferred from the
@@ -344,9 +344,9 @@ pub(crate) fn gen_eps_deser_method_call(
     }
 
     if deser_full {
-        syn::parse_quote!(#field_name: unsafe { <#field_type as DeserFullInner>::_deser_full_inner(backend)? })
+        syn::parse_quote!(#field_name: <#field_type as DeserFullInner>::_deser_full_inner(backend)?)
     } else {
-        syn::parse_quote!(#field_name: unsafe { <#field_type as DeserEpsInner>::_deser_eps_inner(backend)? })
+        syn::parse_quote!(#field_name: <#field_type as DeserEpsInner>::_deser_eps_inner(backend)?)
     }
 }
 
@@ -402,7 +402,7 @@ pub(crate) fn gen_deep_copy_impl(
             // Whether the type is repr(C) and all its fields are zero-copy
             const IS_ZERO_COPY: bool = #is_zero_copy_expr;
 
-            unsafe fn _ser_inner(&self, backend: &mut impl ::epserde::ser::WriteWithNames) -> ::epserde::ser::Result<()> {
+            fn _ser_inner(&self, backend: &mut impl ::epserde::ser::WriteWithNames) -> ::epserde::ser::Result<()> {
                 use ::epserde::ser::WriteWithNames;
 
                 // Check whether the type could be zero-copy but it is not
@@ -437,7 +437,7 @@ pub(crate) fn gen_deep_copy_impl(
 
         #[automatically_derived]
         impl #generics_for_impl ::epserde::deser::DeserFullInner for #name #generics_for_type #deser_full_where_clause {
-            unsafe fn _deser_full_inner(
+            fn _deser_full_inner(
                 backend: &mut impl ::epserde::deser::ReadWithPos,
             ) -> ::core::result::Result<Self, ::epserde::deser::Error> {
                 use ::epserde::deser::DeserFullInner;
@@ -460,8 +460,8 @@ pub(crate) fn gen_deep_copy_impl(
                 eps_align_of
             };
 
-            unsafe fn _deser_eps_inner<'__epserde__deser__eps>(
-                backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps>,
+            fn _deser_eps_inner<'__epserde__deser__eps, __Epserde__Mode: ::epserde::deser::Mode>(
+                backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps, __Epserde__Mode>,
             ) -> ::core::result::Result<Self::DeserType<'__epserde__deser__eps>, ::epserde::deser::Error>
             {
                 #[allow(unused_imports)]

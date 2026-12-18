@@ -62,13 +62,13 @@ pub(crate) fn gen_epserde_struct_impl(
         "Structure",
         quote! {
             #(
-                unsafe { WriteWithNames::write(backend, stringify!(#field_names), &self.#field_names)?; }
+                WriteWithNames::write(backend, stringify!(#field_names), &self.#field_names)?;
             )*
             Ok(())
         },
         quote! {
             Ok(#name{
-                #( #field_names: unsafe { <#field_types as DeserFullInner>::_deser_full_inner(backend)? }, )*
+                #( #field_names: <#field_types as DeserFullInner>::_deser_full_inner(backend)?, )*
             })
         },
         quote! {

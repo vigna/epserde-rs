@@ -427,11 +427,7 @@ pub trait SerInner {
     const IS_ZERO_COPY: bool;
 
     /// Serializes this structure using the given backend.
-    ///
-    /// # Safety
-    ///
-    /// See the documentation of [`Serialize`].
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> Result<()>;
+    fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> Result<()>;
 }
 
 /// Blanket implementation that prevents the user from overwriting the
@@ -451,7 +447,7 @@ pub trait SerInner {
 impl<T: SerInner<SerType: TypeHash + AlignHash>> Serialize for T {
     unsafe fn ser_on_field_write(&self, backend: &mut impl WriteWithNames) -> Result<()> {
         write_header::<SerType<Self>>(backend)?;
-        unsafe { backend.write("ROOT", self) }?;
+        backend.write("ROOT", self)?;
         backend.flush()
     }
 }
@@ -467,19 +463,15 @@ impl<T: SerInner<SerType: TypeHash + AlignHash>> Serialize for T {
 ///
 /// [`SerType<Self>`]: SerType
 pub fn write_header<S: TypeHash + AlignHash>(backend: &mut impl WriteWithNames) -> Result<()> {
-    // SAFETY (for all the unsafe blocks in this function): the header
-    // contains only primitive values and a str, whose memory representation
-    // has no padding, so the uninitialized-bytes hazard that makes write
-    // unsafe cannot arise; this is why this function can be safe.
-    unsafe { backend.write("MAGIC", &MAGIC) }?;
-    unsafe { backend.write("VERSION_MAJOR", &VERSION.0) }?;
-    unsafe { backend.write("VERSION_MINOR", &VERSION.1) }?;
-    unsafe { backend.write("USIZE_SIZE", &(core::mem::size_of::<usize>() as u8)) }?;
+    backend.write("MAGIC", &MAGIC)?;
+    backend.write("VERSION_MAJOR", &VERSION.0)?;
+    backend.write("VERSION_MINOR", &VERSION.1)?;
+    backend.write("USIZE_SIZE", &(core::mem::size_of::<usize>() as u8))?;
 
     let (type_hash, align_hash) = header_hashes::<S>();
-    unsafe { backend.write("TYPE_HASH", &type_hash) }?;
-    unsafe { backend.write("ALIGN_HASH", &align_hash) }?;
-    unsafe { backend.write("TYPE_NAME", &core::any::type_name::<S>()) }
+    backend.write("TYPE_HASH", &type_hash)?;
+    backend.write("ALIGN_HASH", &align_hash)?;
+    backend.write("TYPE_NAME", &core::any::type_name::<S>())
 }
 
 /// A helper trait that makes it possible to implement differently serialization
@@ -491,8 +483,6 @@ pub fn write_header<S: TypeHash + AlignHash>(backend: &mut impl WriteWithNames) 
     note = "the element type must implement `CopyType` (e.g., by deriving `Epserde`), and the other traits required by `ZeroCopy` or `DeepCopy`"
 )]
 pub trait SerHelper<T: CopySelector> {
-    /// # Safety
-    ///
-    /// See the documentation of [`Serialize`].
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> Result<()>;
+    /// The implementation of [`SerInner::_ser_inner`].
+    fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> Result<()>;
 }

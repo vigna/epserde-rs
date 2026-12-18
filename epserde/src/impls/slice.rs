@@ -54,15 +54,15 @@ impl<T: TypeHash> TypeHash for &mut [T] {
 
 impl<T: ZeroCopy> SerHelper<Zero> for [T] {
     #[inline(always)]
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { ser_slice_zero(backend, self) }
+    fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+        ser_slice_zero(backend, self)
     }
 }
 
 impl<T: DeepCopy> SerHelper<Deep> for [T] {
     #[inline(always)]
-    unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        unsafe { ser_slice_deep(backend, self) }
+    fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+        ser_slice_deep(backend, self)
     }
 }
 
@@ -81,8 +81,8 @@ macro_rules! impl_slice_ref {
             type SerType = Box<[T::SerType]>;
             const IS_ZERO_COPY: bool = false;
 
-            unsafe fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-                unsafe { SerHelper::_ser_inner(&**self, backend) }
+            fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+                SerHelper::_ser_inner(&**self, backend)
             }
         }
     )*};

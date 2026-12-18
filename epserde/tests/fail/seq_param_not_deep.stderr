@@ -57,8 +57,8 @@ note: required by a bound in `epserde::ser::WriteWithNames::write`
    |
    | pub trait WriteWithNames: WriteWithPos + Sized {
 ...
-   |     unsafe fn write<V: SerInner>(&mut self, _field_name: &str, value: &V) -> Result<()> {
-   |                        ^^^^^^^^ required by this bound in `WriteWithNames::write`
+   |     fn write<V: SerInner>(&mut self, _field_name: &str, value: &V) -> Result<()> {
+   |                 ^^^^^^^^ required by this bound in `WriteWithNames::write`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `Vec<A>` cannot be serialized by ε-serde, as it does not implement `SerInner`
@@ -86,8 +86,8 @@ note: required by a bound in `epserde::ser::WriteWithNames::write`
    |
    | pub trait WriteWithNames: WriteWithPos + Sized {
 ...
-   |     unsafe fn write<V: SerInner>(&mut self, _field_name: &str, value: &V) -> Result<()> {
-   |                        ^^^^^^^^ required by this bound in `WriteWithNames::write`
+   |     fn write<V: SerInner>(&mut self, _field_name: &str, value: &V) -> Result<()> {
+   |                 ^^^^^^^^ required by this bound in `WriteWithNames::write`
    = note: this error originates in the derive macro `Epserde` which comes from the expansion of the macro `impl_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
@@ -168,6 +168,24 @@ help: `Vec<T>` implements trait `DeserEpsHelper<T>`
    | ---------------------------------------- in this macro invocation
    = note: required for `Vec<A>` to implement `DeserEpsInner`
    = note: this error originates in the macro `impl_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
+  --> tests/fail/seq_param_not_deep.rs:12:14
+   |
+12 |     payload: Vec<A>,
+   |              ^^^^^^ `A` does not implement `CopyType`
+   |
+   = note: types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap
+   = note: if `A` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`
+   = note: required for `Vec<A>` to implement `HasDeserType`
+note: required by a bound in `_deser_eps_inner`
+  --> src/deser/mod.rs
+   |
+   | pub trait DeserEpsInner: HasDeserType {
+   |                          ^^^^^^^^^^^^ required by this bound in `DeserEpsInner::_deser_eps_inner`
+...
+   |     fn _deser_eps_inner<'a, M: Mode>(
+   |
 
 error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
   --> tests/fail/seq_param_not_deep.rs:10:10

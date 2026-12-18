@@ -395,3 +395,135 @@ fn test_load() -> Result<()> {
 fn test_load_huge() -> Result<()> {
     check_load("huge", &vec![Huge([1; 131072]), Huge([2; 131072])])
 }
+
+/// A zero-copy type whose hand-written implementations declare alignments
+/// smaller than the alignment of the type.
+mod too_small {
+    use core::hash::Hash;
+    use epserde::deser::helpers::{deser_eps_zero, deser_full_zero};
+    use epserde::prelude::*;
+    use epserde::ser::WriteWithNames;
+    use epserde::ser::helpers::ser_zero;
+
+    #[repr(C, align(16))]
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct TooSmall(pub [u8; 16]);
+
+    // SAFETY: the type is repr(C), and it contains an array of bytes
+    unsafe impl CopyType for TooSmall {
+        type Copy = Zero;
+    }
+
+    impl TypeHash for TooSmall {
+        fn type_hash(hasher: &mut impl core::hash::Hasher) {
+            "TooSmall".hash(hasher);
+        }
+    }
+
+    impl AlignHash for TooSmall {
+        fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
+    }
+
+    impl PadTo for TooSmall {
+        // The alignment of the type is 16
+        const PAD_TO: usize = 1;
+    }
+
+    impl SerInner for TooSmall {
+        type SerType = Self;
+        const IS_ZERO_COPY: bool = true;
+
+        fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+            ser_zero(backend, self)
+        }
+    }
+
+    impl HasDeserType for TooSmall {
+        type DeserType<'a> = &'a Self;
+        epserde::check_covariance!();
+    }
+
+    impl DeserFullInner for TooSmall {
+        fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            deser_full_zero(backend)
+        }
+    }
+
+    impl DeserEpsInner for TooSmall {
+        // The alignment of the type is 16
+        const EPS_ALIGN_OF: usize = 1;
+
+        fn _deser_eps_inner<'a, M: Mode>(
+            backend: &mut SliceWithPos<'a, M>,
+        ) -> deser::Result<Self::DeserType<'a>> {
+            deser_eps_zero(backend)
+        }
+    }
+
+    // SAFETY: the type is an array of bytes, without padding, and its
+    // implementations use the helpers of ε-serde
+    unsafe impl Checkable for TooSmall {
+        epserde::checkable_constants!();
+    }
+}
+
+/// Deserializes with a safe and an unsafe method the given data at all
+/// addresses modulo 16, and returns the number of addresses at which the
+/// two methods succeed; at the other addresses, they must return an
+/// alignment error.
+fn count_successes<T: Deserialize + Checkable, U: PartialEq + core::fmt::Debug>(
+    data: &[u8],
+    expected: &U,
+) -> Result<usize>
+where
+    for<'a> DeserType<'a, T>: PartialEq<U> + core::fmt::Debug,
+{
+    let mut mem = vec![Block([0; 64]); data.len().div_ceil(64) + 1];
+    // SAFETY: a Block is an array of bytes
+    let mem: &mut [u8] =
+        unsafe { core::slice::from_raw_parts_mut(mem.as_mut_ptr().cast(), mem.len() * 64) };
+    let mut successes = 0;
+    for start in 0..16 {
+        mem[start..start + data.len()].copy_from_slice(data);
+        let data = &mem[start..start + data.len()];
+        let checked = T::deserialize_eps_checked(data);
+        // SAFETY: the data has been just serialized
+        let unchecked = unsafe { T::deserialize_eps_unchecked(data) };
+        match (checked, unchecked) {
+            (Ok(checked), Ok(unchecked)) => {
+                assert_eq!(&checked, expected);
+                assert_eq!(&unchecked, expected);
+                successes += 1;
+            }
+            (Err(deser::Error::AlignmentError), Err(deser::Error::AlignmentError)) => {}
+            (checked, unchecked) => panic!("{start}: {checked:?}, {unchecked:?}"),
+        }
+    }
+    Ok(successes)
+}
+
+// Alignments are provided by safe code, so no reference to misaligned data
+// can be created when they are too small: the address of the data is tested
+// where the reference is created
+#[test]
+fn test_too_small_alignment_is_detected() -> Result<()> {
+    use too_small::TooSmall;
+    assert_eq!(TooSmall::EPS_ALIGN_OF, 1);
+    assert_eq!(align_of::<TooSmall>(), 16);
+
+    let value = TooSmall(core::array::from_fn(|i| i as u8));
+    let mut data = vec![];
+    value.serialize_checked(&mut data)?;
+    assert_eq!(count_successes::<TooSmall, _>(&data, &&value)?, 1);
+
+    let values = vec![value; 3];
+    let mut data = vec![];
+    values.serialize_checked(&mut data)?;
+    assert_eq!(count_successes::<Vec<TooSmall>, _>(&data, &values)?, 1);
+
+    let array = [value; 2];
+    let mut data = vec![];
+    array.serialize_checked(&mut data)?;
+    assert_eq!(count_successes::<[TooSmall; 2], _>(&data, &&array)?, 1);
+    Ok(())
+}

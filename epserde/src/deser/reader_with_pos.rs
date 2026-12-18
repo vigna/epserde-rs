@@ -8,64 +8,77 @@
 //! A reader keeping track of the current position.
 
 use crate::prelude::*;
+use core::marker::PhantomData;
 
-use super::ReadNoStd;
+use super::mode::sealed;
+use super::{Checked, Mode, ReadNoStd, Unchecked};
 
 /// A wrapper for a [`ReadNoStd`] that implements [`ReadWithPos`]
 /// by keeping track of the current position.
 #[derive(Debug)]
 #[cfg_attr(feature = "mem_dbg", derive(mem_dbg::MemDbg, mem_dbg::MemSize))]
-pub struct ReaderWithPos<'a, F> {
+pub struct ReaderWithPos<'a, F, M: Mode = Checked> {
     /// What we actually read from
     backend: &'a mut F,
     /// How many bytes we have read from the start
     pos: usize,
-    /// Whether the backend is in checked mode (see
-    /// [`ReadWithPos::is_checked`]).
-    checked: bool,
     /// A hint on the length of the input, if available (see
     /// [`ReadWithPos::__remaining_hint`]).
     len: Option<usize>,
+    /// The mode of the backend (see [`ReadWithPos::is_checked`]).
+    _mode: PhantomData<M>,
 }
 
-impl<'a, F: ReadNoStd> ReaderWithPos<'a, F> {
-    /// Creates a new [`ReaderWithPos`] on top of a generic [`ReadNoStd`].
-    #[inline(always)]
-    pub const fn new(backend: &'a mut F) -> Self {
-        Self {
-            backend,
-            pos: 0,
-            checked: false,
-            len: None,
-        }
-    }
-
+impl<'a, F: ReadNoStd> ReaderWithPos<'a, F, Checked> {
     /// Creates a new [`ReaderWithPos`] in checked mode on top of a generic
     /// [`ReadNoStd`].
-    ///
-    /// Hand-written deserialization code that, while deserializing in checked
-    /// mode, creates a backend (e.g., for part of its input) must create it in
-    /// checked mode: see [`ReadWithPos::is_checked`].
     #[inline(always)]
-    pub const fn new_checked(backend: &'a mut F) -> Self {
-        Self::new_checked_with_hint(backend, None)
+    pub const fn new(backend: &'a mut F) -> Self {
+        Self::in_mode(backend, None)
     }
+}
 
-    /// Creates a new [`ReaderWithPos`] in checked mode on top of a generic
+impl<'a, F: ReadNoStd> ReaderWithPos<'a, F, Unchecked> {
+    /// Creates a new [`ReaderWithPos`] in unchecked mode on top of a generic
+    /// [`ReadNoStd`].
+    ///
+    /// # Safety
+    ///
+    /// The code reading from the backend, and from the backends [created from
+    /// it], performs no validation, and passes uninitialized buffers to the
+    /// method [`read_exact`] of `backend`: see the [safety section] of the
+    /// documentation of [`Deserialize`].
+    ///
+    /// [created from it]: ReadWithPos::reader_in_mode
+    /// [`read_exact`]: ReadNoStd::read_exact
+    /// [safety section]: super::Deserialize#safety
+    /// [`Deserialize`]: super::Deserialize
+    #[inline(always)]
+    pub const unsafe fn new_unchecked(backend: &'a mut F) -> Self {
+        Self::in_mode(backend, None)
+    }
+}
+
+impl<'a, F: ReadNoStd, M: Mode> ReaderWithPos<'a, F, M> {
+    /// Creates a new [`ReaderWithPos`] in the mode `M` on top of a generic
     /// [`ReadNoStd`] containing about `len` bytes, if available (see
     /// [`ReadWithPos::__remaining_hint`]).
+    ///
+    /// This function must remain private to the crate, as it creates backends
+    /// in unchecked mode without any promise: who invokes it must have
+    /// received one, or must create a backend in checked mode.
     #[inline(always)]
-    pub(crate) const fn new_checked_with_hint(backend: &'a mut F, len: Option<usize>) -> Self {
+    pub(crate) const fn in_mode(backend: &'a mut F, len: Option<usize>) -> Self {
         Self {
             backend,
             pos: 0,
-            checked: true,
             len,
+            _mode: PhantomData,
         }
     }
 }
 
-impl<F: ReadNoStd> ReadNoStd for ReaderWithPos<'_, F> {
+impl<F: ReadNoStd, M: Mode> ReadNoStd for ReaderWithPos<'_, F, M> {
     #[inline(always)]
     fn read_exact(&mut self, buf: &mut [u8]) -> deser::Result<()> {
         self.backend.read_exact(buf)?;
@@ -83,14 +96,23 @@ impl<F: ReadNoStd> ReadNoStd for ReaderWithPos<'_, F> {
     }
 }
 
-impl<F: ReadNoStd> ReadWithPos for ReaderWithPos<'_, F> {
+impl<F: ReadNoStd, M: Mode> sealed::SealedBackend for ReaderWithPos<'_, F, M> {}
+
+impl<F: ReadNoStd, M: Mode> ReadWithPos for ReaderWithPos<'_, F, M> {
+    type Mode = M;
+
     fn pos(&self) -> usize {
         self.pos
     }
 
     #[inline(always)]
-    fn is_checked(&self) -> bool {
-        self.checked
+    fn slice_in_mode<'b>(&self, data: &'b [u8]) -> SliceWithPos<'b, M> {
+        SliceWithPos::in_mode(data)
+    }
+
+    #[inline(always)]
+    fn reader_in_mode<'b, G: ReadNoStd>(&self, reader: &'b mut G) -> ReaderWithPos<'b, G, M> {
+        ReaderWithPos::in_mode(reader, None)
     }
 
     #[inline(always)]

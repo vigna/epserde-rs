@@ -59,10 +59,7 @@ fn test_tuple_is_zero_copy_forwarded() {
     impl SerInner for Fake {
         type SerType = Self;
         const IS_ZERO_COPY: bool = false;
-        unsafe fn _ser_inner(
-            &self,
-            _backend: &mut impl WriteWithNames,
-        ) -> epserde::ser::Result<()> {
+        fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> epserde::ser::Result<()> {
             Ok(())
         }
     }
@@ -72,9 +69,7 @@ fn test_tuple_is_zero_copy_forwarded() {
     }
 
     impl DeserFullInner for Fake {
-        unsafe fn _deser_full_inner(
-            _backend: &mut impl ReadWithPos,
-        ) -> epserde::deser::Result<Self> {
+        fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> epserde::deser::Result<Self> {
             Ok(Fake(0))
         }
     }
@@ -82,8 +77,8 @@ fn test_tuple_is_zero_copy_forwarded() {
     impl DeserEpsInner for Fake {
         const EPS_ALIGN_OF: usize = align_of::<Self>();
 
-        unsafe fn _deser_eps_inner<'a>(
-            _backend: &mut SliceWithPos<'a>,
+        fn _deser_eps_inner<'a, M: Mode>(
+            _backend: &mut SliceWithPos<'a, M>,
         ) -> epserde::deser::Result<Self::DeserType<'a>> {
             Ok(Fake(0))
         }

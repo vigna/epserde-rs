@@ -7,6 +7,8 @@
 
 //! No-std support for reading while keeping track of the current position.
 
+use super::mode::sealed;
+use super::{Mode, ReaderWithPos};
 use crate::prelude::*;
 
 /// [`std::io::Read`]-like trait for deserialization that does not depend on
@@ -67,14 +69,40 @@ impl ReadNoStd for &[u8] {
     }
 }
 
-/// A trait for [`ReadNoStd`] that also keeps track of the current position.
+/// A trait for [`ReadNoStd`] that also keeps track of the current position,
+/// and has a [mode].
 ///
 /// This is needed because the [`Read`] trait doesn't have a `seek` method and
 /// [`std::io::Seek`] would be a requirement much stronger than needed.
 ///
+/// The trait is implemented by [`SliceWithPos`] and [`ReaderWithPos`] only:
+/// deserialization code trusts the mode of the backend it receives, and a
+/// backend in [unchecked mode] exists only because someone made the promise
+/// that mode relies upon.
+///
+/// [mode]: Mode
+/// [unchecked mode]: super::Unchecked
 /// [`Read`]: https://doc.rust-lang.org/std/io/trait.Read.html
 /// [`std::io::Seek`]: https://doc.rust-lang.org/std/io/trait.Seek.html
-pub trait ReadWithPos: ReadNoStd + Sized {
+pub trait ReadWithPos: ReadNoStd + Sized + sealed::SealedBackend {
+    /// The mode of the backend.
+    type Mode: Mode;
+
+    /// Returns whether the backend is in checked mode.
+    ///
+    /// The value is the constant [`Mode::CHECKED`] of the [mode] of the
+    /// backend. In checked mode, deserialization validates strings and values
+    /// whose type has invalid bit patterns (e.g., [`bool`] or [`char`]), also
+    /// when they are zero-copy data (see [`CopyType::is_valid_bits`]), and
+    /// never passes uninitialized memory to [`ReadNoStd::read_exact`].
+    ///
+    /// [mode]: ReadWithPos::Mode
+    /// [`CopyType::is_valid_bits`]: crate::traits::CopyType::is_valid_bits
+    #[inline(always)]
+    fn is_checked(&self) -> bool {
+        <Self::Mode as Mode>::CHECKED
+    }
+
     /// Returns the current position.
     fn pos(&self) -> usize;
 
@@ -100,29 +128,26 @@ pub trait ReadWithPos: ReadNoStd + Sized {
     /// [`align`]: ReadWithPos::align
     fn skip_padding<T: PadTo>(&mut self) -> deser::Result<()>;
 
-    /// Returns whether the backend is in checked mode.
+    /// Returns a backend reading from `data` in the mode of this backend.
     ///
-    /// In checked mode, deserialization validates strings and values whose type
-    /// has invalid bit patterns (e.g., [`bool`] or [`char`]), also when they
-    /// are zero-copy data (see [`CopyType::is_valid_bits`]), and never passes
-    /// uninitialized memory to [`ReadNoStd::read_exact`]. The checked methods of
-    /// [`Deserialize`] use backends in checked mode.
+    /// Deserialization code that creates a backend (e.g., for part of its
+    /// input) uses this method, or [`reader_in_mode`], so that the data is
+    /// read in the mode of the backend the code was given.
     ///
-    /// The default implementation returns false: a backend wrapping another
-    /// backend must forward this method, so that the code it is passed to
-    /// validates data in checked mode. Likewise, hand-written deserialization
-    /// code that, while deserializing in checked mode, creates a backend
-    /// (e.g., for part of its input) must create it in checked mode, with
-    /// [`SliceWithPos::new_checked`] or [`ReaderWithPos::new_checked`].
+    /// [`reader_in_mode`]: ReadWithPos::reader_in_mode
+    fn slice_in_mode<'b>(&self, data: &'b [u8]) -> SliceWithPos<'b, Self::Mode>;
+
+    /// Returns a backend reading from `reader` in the mode of this backend.
     ///
-    /// [`SliceWithPos::new_checked`]: https://docs.rs/epserde/latest/epserde/deser/slice_with_pos/struct.SliceWithPos.html#method.new_checked
-    /// [`ReaderWithPos::new_checked`]: https://docs.rs/epserde/latest/epserde/deser/reader_with_pos/struct.ReaderWithPos.html#method.new_checked
-    /// [`Deserialize`]: crate::deser::Deserialize
-    /// [`CopyType::is_valid_bits`]: crate::traits::CopyType::is_valid_bits
-    #[inline(always)]
-    fn is_checked(&self) -> bool {
-        false
-    }
+    /// Deserialization code that creates a backend (e.g., for part of its
+    /// input) uses this method, or [`slice_in_mode`], so that the data is
+    /// read in the mode of the backend the code was given.
+    ///
+    /// [`slice_in_mode`]: ReadWithPos::slice_in_mode
+    fn reader_in_mode<'b, F: ReadNoStd>(
+        &self,
+        reader: &'b mut F,
+    ) -> ReaderWithPos<'b, F, Self::Mode>;
 
     /// Returns a hint on the number of bytes left in the backend, if
     /// available.
@@ -134,11 +159,6 @@ pub trait ReadWithPos: ReadNoStd + Sized {
     /// this purpose: a wrong hint (e.g., the length of a file that is growing)
     /// changes how memory is allocated, but not the result of
     /// deserialization.
-    ///
-    /// The default implementation returns `None`.
     #[doc(hidden)]
-    #[inline(always)]
-    fn __remaining_hint(&self) -> Option<usize> {
-        None
-    }
+    fn __remaining_hint(&self) -> Option<usize>;
 }

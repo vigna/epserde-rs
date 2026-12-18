@@ -53,14 +53,8 @@ pub trait WriteWithNames: WriteWithPos + Sized {
     /// Other implementations might use the name information (e.g.,
     /// [`SchemaWriter`]), but they must in the end delegate to
     /// [`SerInner::_ser_inner`].
-    ///
-    /// # Safety
-    ///
-    /// See the documentation of [`Serialize`].
-    ///
-    /// [`Serialize`]: super::Serialize#safety
-    unsafe fn write<V: SerInner>(&mut self, _field_name: &str, value: &V) -> Result<()> {
-        unsafe { value._ser_inner(self) }
+    fn write<V: SerInner>(&mut self, _field_name: &str, value: &V) -> Result<()> {
+        value._ser_inner(self)
     }
 
     /// Writes the memory representation of a (slice of a) zero-copy type.
@@ -284,13 +278,13 @@ impl<W: WriteWithPos> WriteWithNames for SchemaWriter<'_, W> {
         write_zeros(self, padding)
     }
 
-    unsafe fn write<V: SerInner>(&mut self, field_name: &str, value: &V) -> Result<()> {
+    fn write<V: SerInner>(&mut self, field_name: &str, value: &V) -> Result<()> {
         // Prepare a row with the field name and the type
         self.path.push(field_name.into());
         let pos = self.pos();
 
         let len = self.schema.0.len();
-        unsafe { value._ser_inner(self)? };
+        value._ser_inner(self)?;
 
         // This is slightly inefficient because we have to shift
         // the whole vector, but it's not a big deal and it keeps
