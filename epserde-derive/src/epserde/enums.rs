@@ -25,7 +25,7 @@ use crate::utils::get_field_name;
 pub(crate) fn gen_epserde_enum_impl(
     ctx: &EpserdeContext,
     e: &syn::DataEnum,
-) -> proc_macro2::TokenStream {
+) -> syn::Result<proc_macro2::TokenStream> {
     let mut variant_ids = vec![];
     // For each variant, a match arm, the serialization code, and the full-copy
     // and ε-copy deserialization code
@@ -97,9 +97,10 @@ pub(crate) fn gen_epserde_enum_impl(
         all_fields_types.extend(field_types);
     }
 
+    cls.check_lifetimes()?;
     let mut parts = gen_epserde_parts(ctx, &cls, &all_fields_types, &all_full_deser_fields);
     if ctx.attrs.is_zero_copy {
-        return gen_zero_copy_impl(ctx, &parts);
+        return Ok(gen_zero_copy_impl(ctx, &parts));
     }
 
     let tag = 0..variant_arm.len();
@@ -134,5 +135,7 @@ pub(crate) fn gen_epserde_enum_impl(
     };
     let full_body = gen_deser_body(quote!(Self), &variant_full_des);
     let eps_body = gen_deser_body(quote!(Self::DeserType::<'_>), &variant_eps_des);
-    gen_deep_copy_impl(ctx, &parts, "Enum", ser_body, full_body, eps_body)
+    Ok(gen_deep_copy_impl(
+        ctx, &parts, "Enum", ser_body, full_body, eps_body,
+    ))
 }

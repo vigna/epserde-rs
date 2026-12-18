@@ -1,0 +1,30 @@
+error[E0277]: `&'a u64` does not support ε-copy deserialization
+  --> tests/fail/ref_to_value.rs:12:11
+   |
+12 |     data: &'a u64,
+   |           ^^^^^^^ the trait `DeserEpsInner` is not implemented for `&'a u64`
+   |
+help: consider removing the leading `&`-reference
+   |
+12 -     data: &'a u64,
+12 +     data: u64,
+   |
+
+error[E0277]: `&'a u64` has no deserialization type
+  --> tests/fail/ref_to_value.rs:10:10
+   |
+10 | #[derive(Epserde)]
+   |          ^^^^^^^ the trait `HasDeserType` is not implemented for `&'a u64`
+   |
+   = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
+help: the trait `HasDeserType` is implemented for `u64`
+  --> src/impls/prim.rs
+   |
+   |           impl HasDeserType for $ty {
+   |           ^^^^^^^^^^^^^^^^^^^^^^^^^
+...
+   | / impl_prim_ser_des!(
+   | |     isize, i8, i16, i32, i64, i128, usize, u8, u16, u32, u64, u128, f32, f64
+   | | );
+   | |_- in this macro invocation
+   = note: this error originates in the derive macro `Epserde` which comes from the expansion of the macro `impl_prim_ser_des` (in Nightly builds, run with -Z macro-backtrace for more info)

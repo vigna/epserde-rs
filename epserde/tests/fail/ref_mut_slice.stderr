@@ -1,0 +1,40 @@
+error[E0277]: `&'a mut [u8]` does not support ε-copy deserialization
+  --> tests/fail/ref_mut_slice.rs:12:11
+   |
+12 |     data: &'a mut [u8],
+   |           ^^^^^^^^^^^^ the trait `DeserEpsInner` is not implemented for `&'a mut [u8]`
+   |
+help: the following other types implement trait `DeserEpsInner`
+  --> src/impls/slice.rs
+   |
+   |   impl<T: ZeroCopy> DeserEpsInner for &[T] {
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&[T]`
+   |
+  ::: src/impls/array.rs
+   |
+   | / impl<T: CopyType + HasDeserType, const N: usize> DeserEpsInner for [T; N]
+   | | where
+   | |     [T; N]: DeserEpsHelper<<T as CopyType>::Copy>,
+   | |__________________________________________________^ `[T; N]`
+
+error[E0277]: `&'a mut [u8]` has no deserialization type
+  --> tests/fail/ref_mut_slice.rs:10:10
+   |
+10 | #[derive(Epserde)]
+   |          ^^^^^^^ the trait `HasDeserType` is not implemented for `&'a mut [u8]`
+   |
+   = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
+help: the following other types implement trait `HasDeserType`
+  --> src/impls/slice.rs
+   |
+   |   impl<T: ZeroCopy> HasDeserType for &[T] {
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&[T]`
+   |
+  ::: src/impls/array.rs
+   |
+   | / impl<T: CopyType + HasDeserType, const N: usize> HasDeserType for [T; N]
+   | | where
+   | |     [T; N]: DeserHelper<<T as CopyType>::Copy>,
+   | |_______________________________________________^ `[T; N]`
+   = note: `HasDeserType` is implemented for `&'a [u8]`, but not for `&'a mut [u8]`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)

@@ -29,8 +29,7 @@ mod utils;
 /// The methods of [`Serialize`] and [`Deserialize`]
 /// are then available for the type.
 ///
-/// Presently we do not support unions, where clauses on the original type,
-/// and lifetime generics.
+/// Presently we do not support unions and where clauses on the original type.
 ///
 /// # Attributes
 ///
@@ -103,8 +102,39 @@ mod utils;
 /// methods of [`Deserialize`] are available for it; if `S` supports ε-copy
 /// deserialization only, `Pair<S>` supports ε-copy deserialization only, and
 /// just the methods of [`DeserializeEps`] are available for it. The type of a
-/// field that mentions no type parameter must support full-copy
+/// field that mentions no type or lifetime parameter must support full-copy
 /// deserialization.
+///
+/// # Lifetime parameters
+///
+/// A field whose type mentions a lifetime parameter of the type is ε-copy, and
+/// in `Self::DeserType<'a>` every lifetime parameter occurring in an ε-copy
+/// field is replaced by `'a`. The type of such a field can be a reference to a
+/// slice of zero-copy values, a reference to a string, or a type with lifetime
+/// parameters deriving `Epserde`, as the deserialization type of these types
+/// is the type itself with its lifetime replaced:
+///
+/// ```ignore
+/// #[derive(Epserde)]
+/// struct View<'a> {
+///     data: &'a [u8],  // &'b [u8] in DeserType<'b>
+///     name: &'a str,   // &'b str in DeserType<'b>
+///     len: usize,      // full-copy
+/// }
+/// ```
+///
+/// A reference supports ε-copy deserialization only, and so does `View`: the
+/// bound `&'a [u8]: DeserFullInner` of the generated implementation of
+/// [`DeserFullInner`] never holds. The lifetime of a reference must be a
+/// parameter of the type, as the type of a field without parameters is not
+/// modified in the deserialization type.
+///
+/// The deserialization type must be covariant in its lifetime, so the type
+/// must be covariant in the lifetime parameters that are replaced; the
+/// compiler checks it for types without ε-copy type parameters. A lifetime
+/// parameter that is replaced cannot occur in a field marked with
+/// `#[epserde(force_full_copy)]`, whose type is preserved verbatim. Zero-copy
+/// types have no lifetime parameters, as they contain no references.
 ///
 /// # Checked deserialization
 ///
@@ -167,8 +197,10 @@ mod utils;
 /// deserialized via the ε-copy path and the parameter is ε-copy: in
 /// `Self::DeserType<'a>` it is substituted with `<T as HasDeserType>::
 /// DeserType<'a>`. Occurrences nested inside `PhantomData<…>` are transparent
-/// and do not count. Fields whose type mentions no type parameter default to
-/// full-copy: there is nothing to substitute.
+/// and do not count. The same happens when a field type mentions a [lifetime
+/// parameter], which is substituted with `'a`. Fields whose type mentions no
+/// type or lifetime parameter default to full-copy: there is nothing to
+/// substitute.
 ///
 /// `#[epserde(force_full_copy)]` opts a single field out of the default:
 ///
@@ -190,8 +222,8 @@ mod utils;
 /// sequence of raw bytes with no field-level choice between
 /// `_deser_full_inner` and `_deser_eps_inner`, so the marker has no
 /// operational meaning there. On a deep-copy field whose type mentions no type
-/// parameter the marker has no effect, as the field is already full-copy by
-/// default, and a warning is printed during compilation.
+/// or lifetime parameter the marker has no effect, as the field is already
+/// full-copy by default, and a warning is printed during compilation.
 ///
 /// Example:
 ///
@@ -291,6 +323,7 @@ mod utils;
 /// [phantom]: #the-phantom-type-level-attribute
 /// [trait bounds]: #the-bound-type-level-attribute
 /// [full-copy deserialization of the field]: #the-force_full_copy-field-attribute
+/// [lifetime parameter]: #lifetime-parameters
 /// [`CopyType`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html
 /// [`ZeroCopy`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html
 /// [`TypeHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.TypeHash.html

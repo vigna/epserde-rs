@@ -4,18 +4,19 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-//! Example of a structure containing a reference to a slice of a zero-copy
-//! type.
+//! Example of a hand-written implementation for a structure containing a
+//! reference to a slice of a zero-copy type.
 //!
 //! Such a structure can be serialized and ε-copy deserialized, but it is
 //! obviously not fully deserializable, as there is no type with an owned inner
-//! field to return. The trait implementations must be written by hand, as the
-//! derive code does not at this time handle lifetimes. They follow closely the
-//! derive-generated code one would obtain if the inner type was `Vec<u8>`, just
-//! replacing the inner type where necessary, and implementing only the traits
-//! of ε-copy deserialization, so the structure has no method performing
-//! full-copy deserialization. The macro [`chain_constants!`] defines the
-//! constants of [`SerInner`], given the type of the field.
+//! field to return. The implementations can be derived, as the derive code
+//! supports lifetime parameters; here they are written by hand to show what
+//! they contain. They follow closely the derive-generated code one would obtain
+//! if the inner type was `Vec<u8>`, just replacing the inner type where
+//! necessary, and implementing only the traits of ε-copy deserialization, so
+//! the structure has no method performing full-copy deserialization. The macro
+//! [`chain_constants!`] defines the constants of [`SerInner`], given the type
+//! of the field.
 //!
 //! [`chain_constants!`]: epserde::chain_constants
 //!

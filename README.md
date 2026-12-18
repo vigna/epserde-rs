@@ -1088,89 +1088,61 @@ positioned at the start of the structure and the length returned by
 [`serialize`], as the structure will be copied into its own,
 sufficiently aligned memory.
 
-## Example (advanced): Structures containing references
+## Example: Structures containing references
 
-It is technically possible to serialize and ε-copy deserialize structures
-containing references to (sequences of) zero-copy types, whereas such structures
-are obviously not fully deserializable. The trait implementations, however, must
-be handled manually, as the derive code does not at this time handle lifetimes.
+The fields of a structure can be references to slices of zero-copy values and
+references to strings, provided that their lifetime is a parameter of the
+structure. Such a field is ε-copy, and in the [deserialization type] the
+lifetime parameter is replaced by the lifetime of the serialized data:
 
 ```rust
-# use epserde::{deser::deser_eps_slice_zero, prelude::*, ser::WriteWithNames, ser::SerType};
-# use core::hash::Hash;
-# fn main() -> Result<(), Box<dyn std::error::Error>> {
-struct S<'a>(&'a [u8]);
-
-impl<'a> CopyType for S<'a> {
-    type Copy = Deep;
+# use epserde::prelude::*;
+#[derive(Epserde, Debug, PartialEq)]
+struct View<'a> {
+    data: &'a [u8],
+    name: &'a str,
+    len: usize,
 }
 
-impl<'a> TypeHash for S<'a> {
-    fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "DeepCopy".hash(hasher);
-        "S".hash(hasher);
-        "0".hash(hasher);
-        <SerType<&[u8]>>::type_hash(hasher);
-    }
-}
-
-
-impl<'a> AlignHash for S<'a> {
-    fn align_hash(hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {
-        <SerType<&[u8]> as AlignHash>::align_hash(hasher, &mut 0);
-    }
-}
-
-impl<'a> SerInner for S<'a> {
-    type SerType = S<'a>;
-    const IS_ZERO_COPY: bool = false;
-    // The constants are those of the type of the field
-    epserde::chain_constants!(&[u8]);
-    fn _ser_inner(&self, backend: &mut impl ser::WriteWithNames) -> ser::Result<()> {
-        WriteWithNames::write(backend, "0", &self.0)?;
-        Ok(())
-    }
-}
-
-impl<'a> HasDeserType for S<'a> {
-    type DeserType<'b> = S<'b>;
-    // Checks that the deserialization type is covariant in its lifetime
-    epserde::check_covariance!();
-}
-
-impl<'a> DeserEpsInner for S<'a> {
-    const EPS_ALIGN_OF: usize = <Box<[u8]>>::EPS_ALIGN_OF;
-
-    fn _deser_eps_inner<'c, M: Mode>(
-        backend: &mut SliceWithPos<'c, M>,
-    ) -> deser::Result<Self::DeserType<'c>> {
-        Ok(S(deser_eps_slice_zero(backend)?))
-    }
-}
-
-let s = [0_u8, 1, 2, 3];
-let v = S(&s);
+let v = View { data: &[0, 1, 2, 3], name: "view", len: 4 };
 let mut file = std::env::temp_dir();
 file.push("serialized12");
 v.store(&file)?;
 let b = std::fs::read(&file)?;
-let w = <S>::deserialize_eps(&b)?;
-assert_eq!(v.0, w.0);
-#     Ok(())
-# }
+// The deserialization type is View, and its references point inside b
+let w: View<'_> = View::deserialize_eps(&b)?;
+assert_eq!(v, w);
+# Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-The code above follows closely the derive-generated implementation you could
-obtain if the inner type was `Vec<u8>`, just replacing the inner type where
-necessary, and implementing only the traits of ε-copy deserialization
-([`HasDeserType`] and [`DeserEpsInner`]), as there is no type with an owned
-inner field to return: `S` implements [`DeserializeEps`], and has no method
-performing full-copy deserialization. The macro [`check_covariance!`] checks
-at compile time that the deserialization type is covariant in its lifetime,
-which is necessary to store it in a [`MemCase`]. The macro [`chain_constants!`]
-defines the constants of [`SerInner`] on which the assertions of the [previous
-example](#example-asserting-properties-of-types) are based, given the type the
-code relies upon.
+A reference cannot own the data it points to, so `View` supports ε-copy
+deserialization only: it implements [`DeserializeEps`], and invoking
+[`deserialize_full`] on it is a compile-time error stating that `&[u8]` does
+not support full-copy deserialization. The same happens for every type
+containing a `View`. The field `len`, whose type mentions no parameter, is
+copied, as usual.
+
+The support for references is limited:
+
+- the only references are `&[T]`, where `T` is zero-copy, and `&str`: there is
+  no support for references to other types, for mutable references, and for
+  references to slices of deep-copy values, whose ε-copy deserialization
+  allocates a vector;
+
+- the lifetime of a reference must be a parameter of the type: a structure
+  with a field of type `&'static [u8]` does not compile, as the type of the
+  field would be the same in the deserialization type;
+
+- a field of type `Vec<u8>` is read in full also in a structure with lifetime
+  parameters, as its deserialization type `&[u8]` is not `Vec<u8>`: to reference
+  the serialized data, the type of a field must be a reference, or a type
+  parameter.
+
+The traits can be also implemented by hand: the file `struct_with_ref.rs` of
+the [`examples` directory] contains the implementations for a structure with a
+field of type `&[u8]`, which use the macro [`check_covariance!`] to check at
+compile time that the deserialization type is covariant in its lifetime, as
+it is necessary to store it in a [`MemCase`].
 
 ## More examples
 
@@ -1455,15 +1427,16 @@ can be of a type without such an implementation, such as `Rc<Vec<usize>>`.
 
 ### ε-copy / full-copy fields and parameters
 
-Given a type `S` with generics, a field is _full-copy_ if it does not contain
-type parameters outside those listed in the type-level attribute
-`#[epserde(full_copy(T, U, …))]`, or it is marked with
+Given a type `S` with generics, a field is _full-copy_ if it mentions no
+lifetime parameter and does not contain type parameters outside those listed in
+the type-level attribute `#[epserde(full_copy(T, U, …))]`, or it is marked with
 `#[epserde(force_full_copy)]`. A field is _ε-copy_ otherwise. A type parameter
 `T` is _ε-copy_ if it appears in an ε-copy field, and is _full-copy_ if it
 appears in a full-copy field. Occurrences in a [`PhantomData`] or listed in the
 type-level attribute `#[epserde(phantom(T, U, …))]` are not accounted for. No
 type parameter can be both ε-copy and full-copy, and a special diagnostic is
-emitted if this happens.
+emitted if this happens. Analogously, a lifetime parameter is _ε-copy_ if it
+appears in an ε-copy field, and then it cannot appear in a full-copy field.
 
 Note the interplay between the two attributes: `#[epserde(full_copy(T, U, …))]`
 helps defining the type of fields by pinning certain parameters initially to
@@ -1496,9 +1469,10 @@ bound `A: AsRef<[Z]>`.
 The derive code substitutes every type parameter `T` with `<T as
 SerInner>::SerType` in the [`SerType`], and every ε-copy type parameter `T` with
 `<T as HasDeserType>::DeserType<'_>` in the [`DeserType`] (full-copy parameters
-are kept unchanged). Note that the projection on [`SerType`] normalizes all
-sequence types (vectors and slices) to boxed slices and erases wrappers such as
-smart pointers.
+are kept unchanged); moreover, it substitutes every ε-copy lifetime parameter
+with the lifetime of the [`DeserType`]. Note that the projection on [`SerType`]
+normalizes all sequence types (vectors and slices) to boxed slices and erases
+wrappers such as smart pointers.
 
 For the replacement to work, the type `S` must be _locally ε-copy stable_
 with respect to the kind of parameters in `S`, meaning that its deserialization
@@ -1892,7 +1866,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`sux-rs`]: https://crates.io/crates/sux
 [`CopyType::Copy`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html#associatedtype.Copy
 [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
-[this example]: #example-advanced-structures-containing-references
+[this example]: #example-structures-containing-references
 [`SerInner::NO_PADDING`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedconstant.NO_PADDING
 [`SerInner::NO_BIT_SCAN`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedconstant.NO_BIT_SCAN
 [`SerInner::NO_UTF8_SCAN`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedconstant.NO_UTF8_SCAN

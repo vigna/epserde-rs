@@ -11,6 +11,21 @@
   own the data, these types do not support full-copy deserialization. The
   serialized data is that of `Vec<T>` and `String`, as in 0.13.
 
+- The derive macros support lifetime parameters. A field whose type mentions
+  a lifetime parameter is ε-copy, and the deserialization type replaces the
+  lifetime with its own: for example, the deserialization type of `struct
+  View<'a> { data: &'a [u8], name: &'a str }` is `View<'b>`, and its
+  references point to the serialized data. The fields can be references to
+  slices of zero-copy values, references to strings, and types deriving
+  `Epserde` with lifetime parameters. A type containing a reference supports
+  ε-copy deserialization only. The lifetime of a reference must be a parameter
+  of the type, a replaced lifetime parameter cannot occur in a field marked
+  `#[epserde(force_full_copy)]`, and zero-copy types cannot have lifetime
+  parameters.
+
+- `TypeHash` is implemented for `&T` and `&mut T`, so that `PhantomData<&'a
+  T>` can be used as a marker for a lifetime parameter.
+
 ### Changed
 
 - Alignments are associated constants: `DeserInner::EPS_ALIGN_OF` replaces

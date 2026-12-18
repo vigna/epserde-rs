@@ -88,8 +88,8 @@ pub(crate) fn gen_fixed_point_check(conflict_params: &[syn::Ident]) -> proc_macr
 
 /// Substitutes each ε-copy type parameter `P` of `type_params` in a cloned type
 /// with its deserialization type `::epserde::deser::DeserType<'lifetime, P>`,
-/// reproducing the slot the derive forms for a field in
-/// `Self::DeserType<'lifetime>`.
+/// and each ε-copy lifetime parameter with `'lifetime`, reproducing the slot
+/// the derive forms for a field in `Self::DeserType<'lifetime>`.
 ///
 /// The fold is total: it descends through every type constructor (via the
 /// default [`syn::fold`] recursion), so the result matches exactly what the
@@ -103,10 +103,19 @@ pub(crate) fn gen_fixed_point_check(conflict_params: &[syn::Ident]) -> proc_macr
 /// [`PhantomData`]: https://doc.rust-lang.org/core/marker/struct.PhantomData.html
 struct EpsParamSubst<'a> {
     eps_params: &'a HashSet<&'a syn::Ident>,
+    eps_lifetimes: &'a HashSet<&'a syn::Lifetime>,
     lifetime: &'a syn::Lifetime,
 }
 
 impl syn::fold::Fold for EpsParamSubst<'_> {
+    fn fold_lifetime(&mut self, lifetime: syn::Lifetime) -> syn::Lifetime {
+        if self.eps_lifetimes.contains(&lifetime) {
+            self.lifetime.clone()
+        } else {
+            lifetime
+        }
+    }
+
     fn fold_type(&mut self, ty: syn::Type) -> syn::Type {
         if let syn::Type::Path(tp) = &ty {
             if tp.qself.is_none() && tp.path.leading_colon.is_none() {
@@ -148,7 +157,8 @@ impl syn::fold::Fold for EpsParamSubst<'_> {
 /// For each such field the assertion requires `<Field as
 /// HasDeserType>::DeserType<'_>: FullCopyConsistent<Slot>`, where `Slot` is the
 /// field's slot in `Self::DeserType` (the field type with the ε-copy parameters
-/// in `eps_params` substituted and the pinned ones left verbatim, built by
+/// in `eps_params` and the ε-copy lifetime parameters in `eps_lifetimes`
+/// substituted, and the pinned ones left verbatim, built by
 /// [`EpsParamSubst`]). The blanket impl `impl<T> FullCopyConsistent<T> for T`
 /// makes the bound hold exactly when the field's real deserialization type
 /// coincides with the slot — so a field that genuinely holds the pinned
@@ -176,6 +186,7 @@ impl syn::fold::Fold for EpsParamSubst<'_> {
 pub(crate) fn gen_full_copy_consistency_check(
     check_fields: &[&syn::Type],
     eps_params: &HashSet<&syn::Ident>,
+    eps_lifetimes: &HashSet<&syn::Lifetime>,
     lifetime: &syn::Lifetime,
     generics: &syn::Generics,
     deser_eps_where_clause: &syn::WhereClause,
@@ -187,6 +198,7 @@ pub(crate) fn gen_full_copy_consistency_check(
     let checks = check_fields.iter().map(|field_ty| {
         let mut subst = EpsParamSubst {
             eps_params,
+            eps_lifetimes,
             lifetime,
         };
         let slot_ty = syn::fold::Fold::fold_type(&mut subst, (*field_ty).clone());

@@ -10,7 +10,7 @@
 use std::collections::{HashMap, HashSet};
 
 use super::EpserdeContext;
-use crate::utils::type_diag_span;
+use crate::utils::{lifetimes_in, type_diag_span};
 
 /// Records into `out` every *replaceable parameter* of `type_params` that
 /// occurs in `ty`.
@@ -145,6 +145,16 @@ pub(crate) struct FieldClassification<'a> {
     ///
     /// [consistency assertion]: crate::epserde::checks::gen_full_copy_consistency_check
     pub(crate) full_copy_check_fields: Vec<&'a syn::Type>,
+    /// The ε-copy lifetime parameters: the lifetime parameters of the type
+    /// occurring in an ε-copy field. The deserialization type replaces them
+    /// with its own lifetime.
+    pub(crate) eps_lifetimes: HashSet<&'a syn::Lifetime>,
+    /// The occurrences of a lifetime parameter of the type in a field marked
+    /// with `#[epserde(force_full_copy)]`. The slot of such a field in the
+    /// deserialization type is the type of the field, so none of these can be
+    /// an ε-copy lifetime parameter (see
+    /// [`check_lifetimes`](Self::check_lifetimes)).
+    pub(crate) full_lifetime_occs: Vec<syn::Lifetime>,
 }
 
 impl<'a> FieldClassification<'a> {
@@ -152,12 +162,19 @@ impl<'a> FieldClassification<'a> {
     /// accumulators, and returns whether the field is full-copy.
     ///
     /// A field is full-copy when it carries `#[epserde(force_full_copy)]`, or
-    /// when all its [replaceable] parameters are listed in
-    /// `#[epserde(full_copy(...))]` (in particular, when it has none).
+    /// when its type mentions no lifetime parameter of the type and all its
+    /// [replaceable] parameters are listed in `#[epserde(full_copy(...))]` (in
+    /// particular, when it has none).
+    ///
+    /// The lifetime parameters occurring in an ε-copy field are recorded in
+    /// [`eps_lifetimes`](Self::eps_lifetimes), and their occurrences in a field
+    /// carrying `#[epserde(force_full_copy)]` in
+    /// [`full_lifetime_occs`](Self::full_lifetime_occs).
     ///
     /// When `force_full_copy_field` is true but the field has no [replaceable]
-    /// parameter, the marker has no effect and a warning naming the field as
-    /// `field_label` is printed on standard error.
+    /// parameter and mentions no lifetime parameter, the marker has no effect
+    /// and a warning naming the field as `field_label` is printed on standard
+    /// error.
     ///
     /// The walk matches against the type parameters in [`repl_params`], which
     /// excludes const parameters (never [replaceable]: a bare occurrence of a
@@ -179,7 +196,20 @@ impl<'a> FieldClassification<'a> {
         field_type: &'a syn::Type,
         force_full_copy_field: bool,
     ) -> bool {
-        if force_full_copy_field && !has_repl_param(field_type, &ctx.repl_params) {
+        // The occurrences of the lifetime parameters of the type
+        let field_lifetimes: Vec<(&'a syn::Lifetime, syn::Lifetime)> =
+            lifetimes_in(quote::quote!(#field_type))
+                .into_iter()
+                .filter_map(|occ| {
+                    let decl = ctx.lifetime_params.iter().find(|decl| ***decl == occ)?;
+                    Some((*decl, occ))
+                })
+                .collect();
+
+        if force_full_copy_field
+            && field_lifetimes.is_empty()
+            && !has_repl_param(field_type, &ctx.repl_params)
+        {
             let type_name = &ctx.derive_input.ident;
             eprintln!(
                 "warning: #[epserde(force_full_copy)] on field {field_label} of type {type_name} has no effect; consider removing the marker"
@@ -193,13 +223,17 @@ impl<'a> FieldClassification<'a> {
             // The field is marked with force_full_copy, so all its parameters
             // are full-copy parameters.
             self.full_params.extend(&field_occ);
+            self.full_lifetime_occs
+                .extend(field_lifetimes.into_iter().map(|(_, occ)| occ));
             return true;
         }
 
         // Unmarked field: a parameter listed in full_copy(...) is full-copy,
         // and any other parameter is ε-copy. The field is full-copy if and only
-        // if it has no ε-copy parameter.
-        let mut has_eps = false;
+        // if it has no ε-copy parameter and mentions no lifetime parameter.
+        let mut has_eps = !field_lifetimes.is_empty();
+        self.eps_lifetimes
+            .extend(field_lifetimes.iter().map(|(decl, _)| *decl));
         let mut has_forced = false;
         for p in &field_occ {
             if ctx.forced_params.contains(p) {
@@ -244,6 +278,34 @@ impl<'a> FieldClassification<'a> {
 
         !has_eps
     }
+
+    /// Returns an error for each occurrence of an ε-copy lifetime parameter in
+    /// a field marked with `#[epserde(force_full_copy)]`.
+    ///
+    /// The deserialization type replaces an ε-copy lifetime parameter with its
+    /// own lifetime, whereas the slot of a full-copy field is the type of the
+    /// field. The method must be called after all fields have been classified.
+    pub(crate) fn check_lifetimes(&self) -> syn::Result<()> {
+        let mut errors = self
+            .full_lifetime_occs
+            .iter()
+            .filter(|occ| self.eps_lifetimes.contains(occ))
+            .map(|occ| {
+                syn::Error::new_spanned(
+                    occ,
+                    format!(
+                        "lifetime `{occ}` occurs in an ε-copy field, so the deserialization type replaces it: it cannot occur in a field marked force_full_copy"
+                    ),
+                )
+            });
+        match errors.next() {
+            None => Ok(()),
+            Some(mut error) => {
+                errors.for_each(|e| error.combine(e));
+                Err(error)
+            }
+        }
+    }
 }
 
 /// Records into `out` every type parameter that occurs as the direct element of
@@ -257,6 +319,10 @@ impl<'a> FieldClassification<'a> {
 /// zero-sized and never serialized, so it imposes no ε-copy-stability
 /// requirement (mirroring [`collect_repl_param_occs`], which excludes phantom
 /// occurrences from the [replaceable] set).
+///
+/// The walk does not descend into references, as [`collect_repl_param_occs`]:
+/// a reference to a slice requires zero-copy elements, and its deserialization
+/// type is a reference to a slice with the same elements.
 ///
 /// [replaceable]: crate::epserde::classify::collect_repl_param_occs
 fn collect_seq_forced_deep_params<'a>(
@@ -322,9 +388,6 @@ fn collect_seq_forced_deep_params<'a>(
             for e in &t.elems {
                 collect_seq_forced_deep_params(e, type_params, out, inside_phantom);
             }
-        }
-        syn::Type::Reference(r) => {
-            collect_seq_forced_deep_params(&r.elem, type_params, out, inside_phantom)
         }
         syn::Type::Paren(p) => {
             collect_seq_forced_deep_params(&p.elem, type_params, out, inside_phantom)

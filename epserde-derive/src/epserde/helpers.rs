@@ -62,6 +62,10 @@ pub(crate) struct EpserdeParts {
     /// their data is referenced by a deserialized instance, as full-copy
     /// fields are copied.
     pub(crate) eps_field_types: Vec<syn::Type>,
+    /// Whether the deserialization type contains the deserialization type of
+    /// a parameter, that is, whether the type has ε-copy type parameters. If
+    /// it does not, the compiler can check its covariance.
+    pub(crate) has_eps_params: bool,
 }
 
 /// Computes the [`EpserdeParts`] of the derived implementations from the
@@ -79,7 +83,8 @@ pub(crate) fn gen_epserde_parts(
     // SerType substitutes every replaceable parameter: the union of the ε-copy
     // and full-copy parameters.
     let params: HashSet<&syn::Ident> = cls.eps_params.union(&cls.full_params).copied().collect();
-    let generics_for_deser_type = gen_generics_for_deser_type(ctx, &cls.eps_params);
+    let generics_for_deser_type =
+        gen_generics_for_deser_type(ctx, &cls.eps_params, &cls.eps_lifetimes);
     let generics_for_ser_type = gen_generics_for_ser_type(ctx, &params);
     // A type parameter that is both ε-copy and full-copy produces
     // a slot mismatch in the generated _deser_eps_inner: one occurrence
@@ -104,8 +109,13 @@ pub(crate) fn gen_epserde_parts(
         &ctx.generics_for_impl,
         ctx.where_clause,
     );
-    let (is_zero_copy_expr, could_be_zero_copy) =
-        gen_zero_copy_exprs(ctx.attrs.is_repr_c, field_types);
+    let (is_zero_copy_expr, could_be_zero_copy) = if ctx.lifetime_params.is_empty() {
+        gen_zero_copy_exprs(ctx.attrs.is_repr_c, field_types)
+    } else {
+        // A type with lifetime parameters cannot be zero-copy, so there is
+        // nothing to suggest
+        (quote!(false), quote!(false))
+    };
     let WhereClauses {
         mut ser,
         mut has_deser_type,
@@ -165,6 +175,7 @@ pub(crate) fn gen_epserde_parts(
             ctx.derive_input,
             &params,
             &cls.eps_params,
+            &cls.eps_lifetimes,
             &mut ser,
             &mut [&mut has_deser_type, &mut deser_eps],
         );
@@ -180,6 +191,7 @@ pub(crate) fn gen_epserde_parts(
     let full_copy_consistency_check = gen_full_copy_consistency_check(
         &cls.full_copy_check_fields,
         &cls.eps_params,
+        &cls.eps_lifetimes,
         &syn::parse_quote!('__epserde__deser__eps),
         &ctx.derive_input.generics,
         &deser_eps,
@@ -204,6 +216,7 @@ pub(crate) fn gen_epserde_parts(
             .filter(|&(_, &is_full)| !is_full)
             .map(|(&field_type, _)| field_type.clone())
             .collect(),
+        has_eps_params: !cls.eps_params.is_empty(),
     }
 }
 
@@ -405,7 +418,40 @@ pub(crate) fn gen_deep_copy_impl(
         deser_full_where_clause,
         deser_eps_where_clause,
         eps_field_types,
+        has_eps_params,
     } = parts;
+
+    let check_covariance = if *has_eps_params {
+        quote! {
+            #[allow(clippy::useless_transmute)]
+            #[inline(always)]
+            fn __check_covariance<'__epserde__long: '__epserde__short, '__epserde__short>(
+                proof: ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__long>>,
+            ) -> ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__short>> {
+                // SAFETY: structs and enums are covariant in all their fields.
+                // The slot of a full-copy field is the type of the field,
+                // which does not depend on the lifetime, and the DeserType of
+                // each ε-copy field is covariant (enforced by its own
+                // __check_covariance, which is called below).
+                #(
+                    ::epserde::deser::__check_type_covariance::<#eps_field_types>();
+                )*
+                unsafe { ::core::mem::transmute(proof) }
+            }
+        }
+    } else {
+        // The deserialization type contains no deserialization type of a
+        // parameter, so the compiler knows its variance, and accepts the
+        // coercion only if it is covariant
+        quote! {
+            #[inline(always)]
+            fn __check_covariance<'__epserde__long: '__epserde__short, '__epserde__short>(
+                proof: ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__long>>,
+            ) -> ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__short>> {
+                proof
+            }
+        }
+    };
 
     quote! {
         #seq_deep_check
@@ -441,21 +487,7 @@ pub(crate) fn gen_deep_copy_impl(
         impl #generics_for_impl ::epserde::deser::HasDeserType for #name #generics_for_type #has_deser_type_where_clause {
             type DeserType<'__epserde__desertype> = #name<#(#generics_for_deser_type,)*>;
 
-            #[allow(clippy::useless_transmute)]
-            #[inline(always)]
-            fn __check_covariance<'__epserde__long: '__epserde__short, '__epserde__short>(
-                proof: ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__long>>,
-            ) -> ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__short>> {
-                // SAFETY: structs and enums are covariant in all their fields.
-                // The slot of a full-copy field is the type of the field,
-                // which does not depend on the lifetime, and the DeserType of
-                // each ε-copy field is covariant (enforced by its own
-                // __check_covariance, which is called below).
-                #(
-                    ::epserde::deser::__check_type_covariance::<#eps_field_types>();
-                )*
-                unsafe { ::core::mem::transmute(proof) }
-            }
+            #check_covariance
         }
 
         #[automatically_derived]

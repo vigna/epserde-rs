@@ -1,0 +1,52 @@
+error[E0277]: `&[u8]` does not support full-copy deserialization
+  --> tests/fail/view_full.rs:20:12
+   |
+20 |     full::<View>();
+   |            ^^^^ the trait `DeserFullInner` is not implemented for `&[u8]`
+   |
+help: the trait `DeserFullInner` is implemented for `[T; N]`
+  --> src/impls/array.rs
+   |
+   | / impl<T: CopyType, const N: usize> DeserFullInner for [T; N]
+   | | where
+   | |     [T; N]: DeserFullHelper<<T as CopyType>::Copy>,
+   | |___________________________________________________^
+note: required for `View<'_>` to implement `DeserFullInner`
+  --> tests/fail/view_full.rs:10:8
+   |
+10 | struct View<'a> {
+   |        ^^^^^^^^
+11 |     data: &'a [u8],
+   |           - unsatisfied trait bound
+   = note: required for `View<'_>` to implement `epserde::deser::DeserializeFull`
+note: required by a bound in `full`
+  --> tests/fail/view_full.rs:16:12
+   |
+16 | fn full<T: DeserializeFull>() {}
+   |            ^^^^^^^^^^^^^^^ required by this bound in `full`
+
+error[E0277]: `&str` does not support full-copy deserialization
+  --> tests/fail/view_full.rs:20:12
+   |
+20 |     full::<View>();
+   |            ^^^^ the trait `DeserFullInner` is not implemented for `&str`
+   |
+help: the trait `DeserFullInner` is implemented for `String`
+  --> src/impls/string.rs
+   |
+   | impl DeserFullInner for String {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+note: required for `View<'_>` to implement `DeserFullInner`
+  --> tests/fail/view_full.rs:10:8
+   |
+10 | struct View<'a> {
+   |        ^^^^^^^^
+11 |     data: &'a [u8],
+12 |     name: &'a str,
+   |           - unsatisfied trait bound
+   = note: required for `View<'_>` to implement `epserde::deser::DeserializeFull`
+note: required by a bound in `full`
+  --> tests/fail/view_full.rs:16:12
+   |
+16 | fn full<T: DeserializeFull>() {}
+   |            ^^^^^^^^^^^^^^^ required by this bound in `full`

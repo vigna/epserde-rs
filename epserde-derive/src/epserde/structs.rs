@@ -25,7 +25,7 @@ use crate::utils::get_field_name;
 pub(crate) fn gen_epserde_struct_impl(
     ctx: &EpserdeContext,
     s: &syn::DataStruct,
-) -> proc_macro2::TokenStream {
+) -> syn::Result<proc_macro2::TokenStream> {
     let mut field_names = vec![];
     let mut field_types = vec![];
     let mut method_calls = vec![];
@@ -50,13 +50,14 @@ pub(crate) fn gen_epserde_struct_impl(
         full_deser_fields.push(deser_full);
     }
 
+    cls.check_lifetimes()?;
     let parts = gen_epserde_parts(ctx, &cls, &field_types, &full_deser_fields);
     if ctx.attrs.is_zero_copy {
-        return gen_zero_copy_impl(ctx, &parts);
+        return Ok(gen_zero_copy_impl(ctx, &parts));
     }
 
     let name = &ctx.derive_input.ident;
-    gen_deep_copy_impl(
+    Ok(gen_deep_copy_impl(
         ctx,
         &parts,
         "Structure",
@@ -76,5 +77,5 @@ pub(crate) fn gen_epserde_struct_impl(
                 #( #method_calls, )*
             })
         },
-    )
+    ))
 }

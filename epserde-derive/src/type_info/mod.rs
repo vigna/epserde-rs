@@ -16,7 +16,7 @@ use quote::quote;
 use syn::{Data, DeriveInput, ImplGenerics, TypeGenerics, WhereClause};
 
 use crate::attrs::{parse_epserde_attrs, reject_epserde_attrs, repr_hints};
-use crate::utils::{get_type_const_params, prepare_where_clause};
+use crate::utils::{check_zero_copy_lifetimes, get_type_const_params, prepare_where_clause};
 use enums::gen_enum_type_info_impl;
 use structs::gen_struct_type_info_impl;
 
@@ -335,7 +335,8 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
         // Unions are rejected as unsupported in type_info_derive_impl.
         Data::Union(_) => Ok(()),
     }?;
-    let (_, _type_params, const_params) = get_type_const_params(&derive_input)?;
+    let (_, _type_params, const_params, lifetime_params) = get_type_const_params(&derive_input);
+    check_zero_copy_lifetimes(&lifetime_params, attrs.is_zero_copy)?;
 
     type_info_derive_impl(
         &derive_input,

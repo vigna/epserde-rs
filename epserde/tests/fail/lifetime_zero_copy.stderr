@@ -1,0 +1,11 @@
+error: zero-copy types cannot have lifetime parameters, as they contain no references
+  --> tests/fail/lifetime_zero_copy.rs:15:10
+   |
+15 | struct Z<'a>(u8, PhantomData<&'a ()>);
+   |          ^^
+
+error: zero-copy types cannot have lifetime parameters, as they contain no references
+  --> tests/fail/lifetime_zero_copy.rs:20:10
+   |
+20 | struct Y<'a>(u8, PhantomData<&'a ()>);
+   |          ^^

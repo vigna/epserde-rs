@@ -24,7 +24,7 @@ use syn::{Data, DeriveInput, ImplGenerics, TypeGenerics, WhereClause};
 
 use crate::attrs::{EpserdeAttrs, parse_epserde_attrs, reject_epserde_attrs};
 use crate::type_info::type_info_derive_impl;
-use crate::utils::{get_type_const_params, prepare_where_clause};
+use crate::utils::{check_zero_copy_lifetimes, get_type_const_params, prepare_where_clause};
 use checked::gen_attribute_assertions;
 use enums::gen_epserde_enum_impl;
 use structs::gen_epserde_struct_impl;
@@ -37,6 +37,13 @@ pub(crate) struct EpserdeContext<'a> {
     pub(crate) derive_input: &'a DeriveInput,
     /// Identifiers of type and const parameters, in order of appearance.
     pub(crate) type_const_params: Vec<&'a syn::Ident>,
+    /// Lifetime parameters, in order of appearance. A field whose type
+    /// mentions one, and that is not marked `#[epserde(force_full_copy)]`, is
+    /// ε-copy, and the deserialization type replaces the lifetime (see
+    /// [`classify_field`]).
+    ///
+    /// [`classify_field`]: crate::epserde::classify::FieldClassification::classify_field
+    pub(crate) lifetime_params: Vec<&'a syn::Lifetime>,
     /// Type parameters eligible for substitution: the declared type
     /// parameters minus those declared phantom by the type-level
     /// `#[epserde(phantom(...))]` attribute. The [replaceable]-parameter walk
@@ -113,7 +120,9 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
     let where_clause = where_clause.unwrap();
 
     let attrs = parse_epserde_attrs(&derive_input)?;
-    let (type_const_params, type_params, const_params) = get_type_const_params(&derive_input)?;
+    let (type_const_params, type_params, const_params, lifetime_params) =
+        get_type_const_params(&derive_input);
+    check_zero_copy_lifetimes(&lifetime_params, attrs.is_zero_copy)?;
 
     // Validate per-field epserde attributes: the only valid field-level key is
     // force_full_copy.
@@ -203,6 +212,7 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
     let ctx = EpserdeContext {
         derive_input: &derive_input,
         type_const_params,
+        lifetime_params,
         repl_params,
         forced_params,
         generics_for_impl,
@@ -212,8 +222,8 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
     };
 
     let mut out = match &derive_input.data {
-        Data::Struct(s) => gen_epserde_struct_impl(&ctx, s),
-        Data::Enum(e) => gen_epserde_enum_impl(&ctx, e),
+        Data::Struct(s) => gen_epserde_struct_impl(&ctx, s)?,
+        Data::Enum(e) => gen_epserde_enum_impl(&ctx, e)?,
         Data::Union(_) => {
             return Err(syn::Error::new_spanned(
                 &derive_input.ident,

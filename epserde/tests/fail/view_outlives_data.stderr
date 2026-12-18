@@ -1,0 +1,12 @@
+error[E0597]: `cursor` does not live long enough
+  --> tests/fail/view_outlives_data.rs:28:38
+   |
+20 |         let mut cursor = <AlignedCursor<Aligned64>>::new();
+   |             ---------- binding `cursor` declared here
+...
+28 |         view = View::deserialize_eps(cursor.as_bytes()).unwrap();
+   |                                      ^^^^^^ borrowed value does not live long enough
+29 |     }
+   |     - `cursor` dropped here while still borrowed
+30 |     println!("{view:?}");
+   |                ---- borrow later used here

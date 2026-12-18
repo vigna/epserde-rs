@@ -1,0 +1,15 @@
+error: lifetime may not live long enough
+  --> tests/fail/lifetime_invariant.rs:12:10
+   |
+12 | #[derive(Epserde)]
+   |          ^^^^^^^
+   |          |
+   |          lifetime `'__epserde__short` defined here
+   |          lifetime `'__epserde__long` defined here
+   |          associated function was supposed to return data with lifetime `'__epserde__long` but it is returning data with lifetime `'__epserde__short`
+   |
+   = help: consider adding the following bound: `'__epserde__short: '__epserde__long`
+   = note: requirement occurs because of the type `S<'_>`, which makes the generic argument `'_` invariant
+   = note: the struct `S<'a>` is invariant over the parameter `'a`
+   = help: see <https://doc.rust-lang.org/nomicon/subtyping.html> for more information about variance
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)

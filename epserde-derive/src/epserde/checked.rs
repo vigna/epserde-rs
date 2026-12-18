@@ -12,7 +12,7 @@ use super::EpserdeContext;
 use super::padding::gen_layout_padding;
 use crate::utils::{mentions_any, mentions_self, respan, type_string, unique_field_types};
 use quote::{quote, quote_spanned};
-use syn::{Data, spanned::Spanned};
+use syn::{Data, fold::Fold, spanned::Spanned};
 
 /// A function returning the message of an assertion for a subject (a field
 /// type, or an instantiation) and a pronoun or name for the type.
@@ -52,6 +52,19 @@ fn invalid_attribute(ctx: &EpserdeContext) -> Option<syn::Error> {
         ));
     }
     None
+}
+
+/// Replaces the lifetime parameters of the type with `'static`.
+struct StaticLifetimes<'a>(&'a [&'a syn::Lifetime]);
+
+impl Fold for StaticLifetimes<'_> {
+    fn fold_lifetime(&mut self, lifetime: syn::Lifetime) -> syn::Lifetime {
+        if self.0.contains(&&lifetime) {
+            syn::Lifetime::new("'static", lifetime.span())
+        } else {
+            lifetime
+        }
+    }
 }
 
 /// Returns the assertions made by the attributes of the type.
@@ -118,11 +131,11 @@ fn assertions(ctx: &EpserdeContext) -> Vec<Assertion> {
 /// `NO_UTF8_SCAN`, and `ASSERTIONS` of the implementation of `SerInner`.
 ///
 /// The constants chain those of the types of the fields. Moreover, for a type
-/// with parameters the constant `ASSERTIONS` checks the attributes on the
-/// instantiations used with a safe method; types without parameters are
-/// completely checked by the assertions on the types of the fields (see
-/// [`gen_attribute_assertions`]), and repeating the assertions would duplicate
-/// the errors.
+/// with type or const parameters the constant `ASSERTIONS` checks the
+/// attributes on the instantiations used with a safe method; types without
+/// such parameters are completely checked by the assertions on the types of
+/// the fields (see [`gen_attribute_assertions`]), and repeating the assertions
+/// would duplicate the errors.
 pub(crate) fn gen_assertion_constants(ctx: &EpserdeContext) -> proc_macro2::TokenStream {
     // All field types, in order of appearance, and without duplicates
     let field_types = unique_field_types(&ctx.derive_input.data);
@@ -165,7 +178,8 @@ pub(crate) fn gen_assertion_constants(ctx: &EpserdeContext) -> proc_macro2::Toke
 ///
 /// If one of the attributes is present, the output contains free constants
 /// that check it, also with `cargo check`, on the types of the fields not
-/// involving type or const parameters. What depends on the parameters is
+/// involving type or const parameters (the lifetime parameters of the type
+/// are replaced by `'static`, as the constants do not depend on them). What depends on the parameters is
 /// checked on the instantiations used with a safe method, by the constant
 /// `SerInner::ASSERTIONS` (see [`gen_assertion_constants`]).
 pub(crate) fn gen_attribute_assertions(ctx: &EpserdeContext) -> proc_macro2::TokenStream {
@@ -182,18 +196,23 @@ pub(crate) fn gen_attribute_assertions(ctx: &EpserdeContext) -> proc_macro2::Tok
     let is_enum = matches!(input.data, Data::Enum(_));
 
     // The types of the fields on which the attributes can be checked when the
-    // type is defined, that is, those not involving parameters. All the
-    // assertions are spanned at the field type, so that errors point at the
-    // field
+    // type is defined, that is, those not involving type or const parameters.
+    // All the assertions are spanned at the field type, so that errors point
+    // at the field
     let params: Vec<String> = ctx
         .type_const_params
         .iter()
         .map(|p| p.to_string())
         .collect();
-    let assertable: Vec<&syn::Type> = field_types
+    // Each type is paired with the type naming it in a constant: a lifetime
+    // parameter cannot be named there, and the constants of a type do not
+    // depend on lifetimes, so the lifetime parameters are replaced by 'static
+    let mut static_lifetimes = StaticLifetimes(&ctx.lifetime_params);
+    let assertable: Vec<(&syn::Type, syn::Type)> = field_types
         .iter()
         .copied()
         .filter(|ty| params.is_empty() || !mentions_any(quote!(#ty), &params))
+        .map(|ty| (ty, static_lifetimes.fold_type(ty.clone())))
         .collect();
     let any_attribute = ctx.attrs.no_padding || ctx.attrs.no_bit_scan || ctx.attrs.no_utf8_scan;
     // The assertions on the types not mentioning Self: each one is a free
@@ -216,10 +235,10 @@ pub(crate) fn gen_attribute_assertions(ctx: &EpserdeContext) -> proc_macro2::Tok
         // Evaluating the constant ASSERTIONS of a field type makes an
         // instantiation of a generic type violating its attributes an error at
         // the field
-        for ty in &assertable {
+        for (ty, static_ty) in &assertable {
             push_assert(
                 ty,
-                quote_spanned! {ty.span()=> <#ty as ::epserde::ser::SerInner>::ASSERTIONS },
+                quote_spanned! {ty.span()=> <#static_ty as ::epserde::ser::SerInner>::ASSERTIONS },
             );
         }
     }
@@ -229,13 +248,13 @@ pub(crate) fn gen_attribute_assertions(ctx: &EpserdeContext) -> proc_macro2::Tok
         msg,
     } in assertions(ctx)
     {
-        for ty in &assertable {
+        for (ty, static_ty) in &assertable {
             let msg = msg(&format!("field type {}", type_string(ty)), &name_str);
             // The message is an argument, and not the format string, as the type
             // might contain braces
             push_assert(
                 ty,
-                quote_spanned! {ty.span()=> ::core::assert!(<#ty as #trait_>::#constant, "{}", #msg) },
+                quote_spanned! {ty.span()=> ::core::assert!(<#static_ty as #trait_>::#constant, "{}", #msg) },
             );
         }
     }
@@ -267,7 +286,10 @@ pub(crate) fn gen_attribute_assertions(ctx: &EpserdeContext) -> proc_macro2::Tok
     }
     if !self_asserts.is_empty() {
         // The assertions are in the implementation of a local trait, evaluated
-        // by a free constant
+        // by a free constant; the type has no type or const parameters, and
+        // its lifetime parameters are replaced by 'static
+        let lifetimes = ctx.lifetime_params.iter().map(|_| quote!('static));
+        let name = quote!(#name<#(#lifetimes),*>);
         asserts.extend(quote! {
             const _: () = {
                 trait __Epserde__Assertions {

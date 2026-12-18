@@ -1,0 +1,5 @@
+error: lifetime `'a` occurs in an ε-copy field, so the deserialization type replaces it: it cannot occur in a field marked force_full_copy
+  --> tests/fail/lifetime_in_full_copy_field.rs:16:21
+   |
+16 |     b: PhantomData<&'a ()>,
+   |                     ^^

@@ -1,0 +1,13 @@
+error[E0277]: `&'static [u8]` does not support full-copy deserialization
+  --> tests/fail/ref_static.rs:12:11
+   |
+12 |     data: &'static [u8],
+   |           ^ the trait `DeserFullInner` is not implemented for `&'static [u8]`
+   |
+help: the trait `DeserFullInner` is implemented for `[T; N]`
+  --> src/impls/array.rs
+   |
+   | / impl<T: CopyType, const N: usize> DeserFullInner for [T; N]
+   | | where
+   | |     [T; N]: DeserFullHelper<<T as CopyType>::Copy>,
+   | |___________________________________________________^

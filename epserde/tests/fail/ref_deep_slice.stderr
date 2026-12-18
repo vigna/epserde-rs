@@ -1,0 +1,82 @@
+error[E0277]: `String` is not zero-copy, as it does not implement `ZeroCopy`
+  --> tests/fail/ref_deep_slice.rs:12:11
+   |
+12 |     data: &'a [String],
+   |           ^^^^^^^^^^^^ `String` does not implement `ZeroCopy`
+   |
+   = help: the trait `ZeroCopy` is not implemented for `String`
+   = note: types deriving `Epserde` are zero-copy only if they are declared as such with `#[epserde(zero_copy)]`; `Option`, `Vec`, and `String` are always deep-copy
+   = note: if `String` is deep-copy, a type with a field of type `String` must be deep-copy, too
+   = note: if `String` is a type parameter, restrict it with `ZeroCopy`
+   = help: the following other types implement trait `ZeroCopy`:
+             ()
+             (T,)
+             (T, T)
+             (T, T, T)
+             (T, T, T, T)
+             (T, T, T, T, T)
+             (T, T, T, T, T, T)
+             (T, T, T, T, T, T, T)
+           and $N others
+   = note: required for `&'a [String]` to implement `HasDeserType`
+note: required by a bound in `EPS_ALIGN_OF`
+  --> src/deser/mod.rs
+   |
+   | pub trait DeserEpsInner: HasDeserType {
+   |                          ^^^^^^^^^^^^ required by this bound in `DeserEpsInner::EPS_ALIGN_OF`
+...
+   |     const EPS_ALIGN_OF: usize;
+   |
+
+error[E0277]: `String` is not zero-copy, as it does not implement `ZeroCopy`
+  --> tests/fail/ref_deep_slice.rs:12:11
+   |
+12 |     data: &'a [String],
+   |           ^^^^^^^^^^^^ `String` does not implement `ZeroCopy`
+   |
+   = help: the trait `ZeroCopy` is not implemented for `String`
+   = note: types deriving `Epserde` are zero-copy only if they are declared as such with `#[epserde(zero_copy)]`; `Option`, `Vec`, and `String` are always deep-copy
+   = note: if `String` is deep-copy, a type with a field of type `String` must be deep-copy, too
+   = note: if `String` is a type parameter, restrict it with `ZeroCopy`
+   = help: the following other types implement trait `ZeroCopy`:
+             ()
+             (T,)
+             (T, T)
+             (T, T, T)
+             (T, T, T, T)
+             (T, T, T, T, T)
+             (T, T, T, T, T, T)
+             (T, T, T, T, T, T, T)
+           and $N others
+   = note: required for `&'a [String]` to implement `HasDeserType`
+note: required by a bound in `_deser_eps_inner`
+  --> src/deser/mod.rs
+   |
+   | pub trait DeserEpsInner: HasDeserType {
+   |                          ^^^^^^^^^^^^ required by this bound in `DeserEpsInner::_deser_eps_inner`
+...
+   |     fn _deser_eps_inner<'a, M: Mode>(
+   |
+
+error[E0277]: `String` is not zero-copy, as it does not implement `ZeroCopy`
+  --> tests/fail/ref_deep_slice.rs:10:10
+   |
+10 | #[derive(Epserde)]
+   |          ^^^^^^^ `String` does not implement `ZeroCopy`
+   |
+   = help: the trait `ZeroCopy` is not implemented for `String`
+   = note: types deriving `Epserde` are zero-copy only if they are declared as such with `#[epserde(zero_copy)]`; `Option`, `Vec`, and `String` are always deep-copy
+   = note: if `String` is deep-copy, a type with a field of type `String` must be deep-copy, too
+   = note: if `String` is a type parameter, restrict it with `ZeroCopy`
+   = help: the following other types implement trait `ZeroCopy`:
+             ()
+             (T,)
+             (T, T)
+             (T, T, T)
+             (T, T, T, T)
+             (T, T, T, T, T)
+             (T, T, T, T, T, T)
+             (T, T, T, T, T, T, T)
+           and $N others
+   = note: required for `&'a [String]` to implement `HasDeserType`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)

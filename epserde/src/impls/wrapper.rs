@@ -118,6 +118,24 @@ impl<T: ?Sized + TypeHash> TypeHash for *const T {
     }
 }
 
+// For use with PhantomData<&'a T>, the idiomatic marker for a lifetime
+// parameter. References to slices and to strings have their own
+// implementations, which do not overlap with these, as T is sized
+
+impl<T: TypeHash> TypeHash for &T {
+    fn type_hash(hasher: &mut impl core::hash::Hasher) {
+        "&".hash(hasher);
+        T::type_hash(hasher);
+    }
+}
+
+impl<T: TypeHash> TypeHash for &mut T {
+    fn type_hash(hasher: &mut impl core::hash::Hasher) {
+        "&mut".hash(hasher);
+        T::type_hash(hasher);
+    }
+}
+
 impl_ser!(&T);
 impl_ser!(&mut T);
 

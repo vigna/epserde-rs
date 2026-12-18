@@ -88,7 +88,8 @@ pub(crate) fn type_diag_span(ty: &syn::Type) -> proc_macro2::Span {
     ty.span()
 }
 
-/// Returns the identifiers of type and const parameters.
+/// Returns the identifiers of type and const parameters, and the lifetime
+/// parameters.
 ///
 /// More in detail, returns a tuple containing:
 ///
@@ -100,17 +101,23 @@ pub(crate) fn type_diag_span(ty: &syn::Type) -> proc_macro2::Span {
 ///
 /// - the const parameters (as [`struct@syn::ConstParam`], carrying both the
 ///   identifier and the type), in order of appearance, used to compute type
-///   hashes and to validate the parameter lists of the type-level attributes.
+///   hashes and to validate the parameter lists of the type-level attributes;
+///
+/// - the lifetime parameters, in order of appearance (used to identify fields
+///   whose type mentions one, and to generate associated (de)serialization
+///   type generics).
 pub(crate) fn get_type_const_params(
     input: &DeriveInput,
-) -> syn::Result<(
+) -> (
     Vec<&syn::Ident>,
     HashSet<&syn::Ident>,
     Vec<&syn::ConstParam>,
-)> {
+    Vec<&syn::Lifetime>,
+) {
     let mut type_const_params = vec![];
     let mut type_params = HashSet::new();
     let mut const_params = vec![];
+    let mut lifetime_params = vec![];
 
     for param in &input.generics.params {
         match param {
@@ -122,16 +129,62 @@ pub(crate) fn get_type_const_params(
                 type_const_params.push(&c.ident);
                 const_params.push(c);
             }
-            syn::GenericParam::Lifetime(l) => {
-                return Err(syn::Error::new_spanned(
-                    l,
-                    "Lifetime generics are not supported",
-                ));
-            }
+            syn::GenericParam::Lifetime(l) => lifetime_params.push(&l.lifetime),
         };
     }
 
-    Ok((type_const_params, type_params, const_params))
+    (
+        type_const_params,
+        type_params,
+        const_params,
+        lifetime_params,
+    )
+}
+
+/// Returns an error if a zero-copy type has lifetime parameters.
+///
+/// A zero-copy type contains no references, and it must be `'static`, so a
+/// lifetime parameter could only appear in a `PhantomData`.
+pub(crate) fn check_zero_copy_lifetimes(
+    lifetime_params: &[&syn::Lifetime],
+    is_zero_copy: bool,
+) -> syn::Result<()> {
+    match lifetime_params.first() {
+        Some(lifetime) if is_zero_copy => Err(syn::Error::new_spanned(
+            lifetime,
+            "zero-copy types cannot have lifetime parameters, as they contain no references",
+        )),
+        _ => Ok(()),
+    }
+}
+
+/// Returns the lifetimes occurring in the given tokens, at any depth, in order
+/// of appearance.
+///
+/// The test is syntactic: a lifetime is an apostrophe followed by an
+/// identifier. As a lifetime name cannot shadow another one, an occurrence
+/// with the name of a lifetime parameter of a type in the type of one of its
+/// fields is an occurrence of the parameter.
+pub(crate) fn lifetimes_in(tokens: proc_macro2::TokenStream) -> Vec<syn::Lifetime> {
+    let mut lifetimes = vec![];
+    let mut apostrophe = None;
+    for token in tokens {
+        match token {
+            proc_macro2::TokenTree::Punct(punct) if punct.as_char() == '\'' => {
+                apostrophe = Some(punct.span());
+                continue;
+            }
+            proc_macro2::TokenTree::Ident(ident) => {
+                if let Some(apostrophe) = apostrophe {
+                    lifetimes.push(syn::Lifetime { apostrophe, ident });
+                }
+            }
+            proc_macro2::TokenTree::Group(group) => lifetimes.extend(lifetimes_in(group.stream())),
+            _ => {}
+        }
+        apostrophe = None;
+    }
+    lifetimes
 }
 
 /// Returns whether the given tokens contain, at any depth, an identifier in
