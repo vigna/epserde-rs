@@ -102,11 +102,11 @@ enum Filled {
 #[epserde(zero_copy)]
 struct Zst;
 
-/// Asserts the value of NO_PADDING, which is the same in CopyType and, for
-/// zero-copy types, in SerInner.
+/// Asserts the value of NO_PADDING_BYTES, which is the value of NO_PADDING in
+/// SerInner, too.
 macro_rules! assert_no_padding_is {
     ($value:literal: $($ty:ty),* $(,)?) => {$(
-        const _: () = assert!(<$ty as CopyType>::NO_PADDING == $value);
+        const _: () = assert!(<$ty as ZeroCopy>::NO_PADDING_BYTES == $value);
         const _: () = assert!(<$ty as SerInner>::NO_PADDING == $value);
     )*};
 }
@@ -578,17 +578,97 @@ fn test_schema() -> Result<()> {
     Ok(())
 }
 
-// A type with padding must implement the method
-#[test]
-#[should_panic(expected = "clear_padding is not implemented")]
-fn test_clear_padding_default() {
-    struct Wrong;
+/// A zero-copy type with padding and hand-written implementations.
+mod hand {
+    use core::hash::Hash;
+    use core::mem::MaybeUninit;
+    use epserde::deser::helpers::{deser_eps_zero, deser_full_zero};
+    use epserde::prelude::*;
+    use epserde::ser::WriteWithNames;
+    use epserde::ser::helpers::ser_zero;
 
-    // SAFETY: the type is not used with serialization
-    unsafe impl CopyType for Wrong {
-        type Copy = Zero;
-        const NO_PADDING: bool = false;
+    #[repr(C)]
+    #[derive(Clone, Copy, Debug, PartialEq)]
+    pub struct Hand {
+        pub a: u8,
+        pub b: u32,
     }
 
-    Wrong.clear_padding(&mut []);
+    impl CopyType for Hand {
+        type Copy = Zero;
+    }
+
+    // SAFETY: the type is repr(C), its fields are integers, and its padding
+    // is the three bytes after the first field
+    unsafe impl ZeroCopy for Hand {
+        const ANY_BITS: bool = true;
+
+        fn is_valid_bits(_bytes: &[u8]) -> bool {
+            true
+        }
+
+        const NO_PADDING_BYTES: bool = false;
+
+        fn clear_padding_bytes(&self, bytes: &mut [MaybeUninit<u8>]) {
+            bytes[1..4].fill(MaybeUninit::new(0));
+        }
+    }
+
+    impl TypeHash for Hand {
+        fn type_hash(hasher: &mut impl core::hash::Hasher) {
+            "Hand".hash(hasher);
+        }
+    }
+
+    impl AlignHash for Hand {
+        fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
+    }
+
+    impl PadTo for Hand {
+        const PAD_TO: usize = 4;
+    }
+
+    impl SerInner for Hand {
+        type SerType = Self;
+        const IS_ZERO_COPY: bool = true;
+        epserde::chain_constants!(; no_padding = false);
+
+        fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+            ser_zero(backend, self)
+        }
+    }
+
+    impl HasDeserType for Hand {
+        type DeserType<'a> = &'a Self;
+        epserde::check_covariance!();
+    }
+
+    impl DeserFullInner for Hand {
+        fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            deser_full_zero::<Self>(backend)
+        }
+    }
+
+    impl DeserEpsInner for Hand {
+        const EPS_ALIGN_OF: usize = 4;
+
+        fn _deser_eps_inner<'a, M: Mode>(
+            backend: &mut SliceWithPos<'a, M>,
+        ) -> deser::Result<Self::DeserType<'a>> {
+            deser_eps_zero::<Self>(backend)
+        }
+    }
+}
+
+// The padding of a zero-copy type with hand-written implementations is
+// cleared by its method
+#[test]
+fn test_hand_written() -> Result<()> {
+    use hand::Hand;
+    const _: () = assert!(!<Hand as ZeroCopy>::NO_PADDING_BYTES);
+    const _: () = assert!(<Hand as ZeroCopy>::__PADDING_KINDS == 0);
+    check(
+        &[Hand { a: 1, b: 2 }, Hand { a: 3, b: u32::MAX }],
+        &layout![1_u8, Pad(3), 2_u32, 3_u8, Pad(3), u32::MAX],
+    )
 }

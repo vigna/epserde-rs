@@ -207,8 +207,8 @@ pub(crate) fn gen_epserde_parts(
     }
 }
 
-/// Generates the `CopyType`, `SerInner`, and deserialization implementations of a
-/// zero-copy type.
+/// Generates the `CopyType`, `ZeroCopy`, `SerInner`, and deserialization
+/// implementations of a zero-copy type.
 ///
 /// The generated code is identical for structs and enums: a zero-copy type is
 /// (de)serialized as raw bytes by the zero-copy helpers, so the implementations
@@ -230,23 +230,43 @@ pub(crate) fn gen_zero_copy_impl(
     let generics_for_type = &ctx.generics_for_type;
     let where_clause = &ctx.where_clause;
 
-    // The validation of bit patterns uses the items of CopyType of the types
-    // of the fields
-    let mut copy_type_where_clause = (*where_clause).clone();
+    // The validation of bit patterns and the replacement of padding use the
+    // items of ZeroCopy of the types of the fields. The other predicates make
+    // the supertraits of ZeroCopy hold: those of the bound attributes are part
+    // of the where clauses of the implementations of SerInner and of the
+    // deserialization traits, and Copy and 'static depend on the parameters of
+    // the type, which might not appear as types of fields.
+    let mut zero_copy_where_clause = (*where_clause).clone();
     for ty in unique_field_types(&ctx.derive_input.data) {
-        copy_type_where_clause
+        zero_copy_where_clause
             .predicates
-            .push(syn::parse_quote!(#ty: ::epserde::traits::CopyType));
+            .push(syn::parse_quote!(#ty: ::epserde::traits::ZeroCopy));
     }
+    zero_copy_where_clause
+        .predicates
+        .extend(ctx.attrs.ser_bounds.iter().cloned());
+    zero_copy_where_clause
+        .predicates
+        .extend(ctx.attrs.deser_bounds.iter().cloned());
+    zero_copy_where_clause
+        .predicates
+        .push(syn::parse_quote!(Self: ::core::marker::Copy + 'static));
     let valid_bits_items = gen_valid_bits_items(ctx);
     let padding_items = gen_padding_items(ctx);
     let assertion_constants = gen_assertion_constants(ctx);
 
     quote! {
         #[automatically_derived]
-        unsafe impl #generics_for_impl ::epserde::traits::CopyType for #name #generics_for_type #copy_type_where_clause {
+        impl #generics_for_impl ::epserde::traits::CopyType for #name #generics_for_type #where_clause {
             type Copy = ::epserde::traits::Zero;
+        }
 
+        // SAFETY: the type is repr(C) and the types of its fields are
+        // zero-copy, or the value of IS_ZERO_COPY is false, and then
+        // serialization panics; the items are computed from the layout of the
+        // type and from the items of the types of the fields
+        #[automatically_derived]
+        unsafe impl #generics_for_impl ::epserde::traits::ZeroCopy for #name #generics_for_type #zero_copy_where_clause {
             #valid_bits_items
 
             #padding_items
@@ -397,7 +417,7 @@ pub(crate) fn gen_deep_copy_impl(
         #full_copy_consistency_check
 
         #[automatically_derived]
-        unsafe impl #generics_for_impl ::epserde::traits::CopyType for #name #generics_for_type #where_clause {
+        impl #generics_for_impl ::epserde::traits::CopyType for #name #generics_for_type #where_clause {
             type Copy = ::epserde::traits::Deep;
         }
 

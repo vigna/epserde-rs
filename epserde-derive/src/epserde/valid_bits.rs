@@ -5,7 +5,7 @@
  */
 
 //! Generation of the validation of the bit patterns of zero-copy types, that
-//! is, of the items `ANY_BITS` and `is_valid_bits` of `CopyType`, and
+//! is, of the items `ANY_BITS` and `is_valid_bits` of `ZeroCopy`, and
 //! of the layout of zero-copy enums.
 //!
 //! Zero-copy enums are `repr(C)`, possibly with an integer type for the tag:
@@ -133,7 +133,7 @@ pub(crate) fn field_names(fields: &syn::Fields) -> Vec<proc_macro2::TokenStream>
         .collect()
 }
 
-/// Generates the items `ANY_BITS` and `is_valid_bits` of `CopyType`
+/// Generates the items `ANY_BITS` and `is_valid_bits` of `ZeroCopy`
 /// for a zero-copy type.
 ///
 /// For structures, the bytes of each field, located with `offset_of!`, must
@@ -147,7 +147,7 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
             let names = field_names(&s.fields);
             quote! {
                 const ANY_BITS: bool =
-                    true #(&& <#tys as ::epserde::traits::CopyType>::ANY_BITS)*;
+                    true #(&& <#tys as ::epserde::traits::ZeroCopy>::ANY_BITS)*;
 
                 #[inline(always)]
                 fn is_valid_bits(bytes: &[u8]) -> bool {
@@ -156,7 +156,7 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
                     size == 0 || bytes.chunks_exact(size).all(|bytes| {
                         true #(&& {
                             let offset = ::core::mem::offset_of!(Self, #names);
-                            <#tys as ::epserde::traits::CopyType>::is_valid_bits(
+                            <#tys as ::epserde::traits::ZeroCopy>::is_valid_bits(
                                 &bytes[offset..offset + ::core::mem::size_of::<#tys>()],
                             )
                         })*
@@ -178,7 +178,7 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
                         let mut offset = payload;
                         #(
                             offset = offset.next_multiple_of(::core::mem::align_of::<#tys>());
-                            if !<#tys as ::epserde::traits::CopyType>::is_valid_bits(
+                            if !<#tys as ::epserde::traits::ZeroCopy>::is_valid_bits(
                                 &bytes[offset..offset + ::core::mem::size_of::<#tys>()],
                             ) {
                                 return false;

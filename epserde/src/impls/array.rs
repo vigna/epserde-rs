@@ -13,8 +13,14 @@ use core::mem::MaybeUninit;
 use deser::*;
 use ser::*;
 
-unsafe impl<T: CopyType, const N: usize> CopyType for [T; N] {
+impl<T: CopyType, const N: usize> CopyType for [T; N] {
     type Copy = T::Copy;
+}
+
+// SAFETY: an array has the layout of a sequence of its elements, without
+// padding between them, so its valid bit patterns and its padding are those of
+// its elements, whose type has a fixed layout and contains no references
+unsafe impl<T: ZeroCopy, const N: usize> ZeroCopy for [T; N] {
     // An array of length zero has a single value
     const ANY_BITS: bool = N == 0 || T::ANY_BITS;
 
@@ -24,11 +30,11 @@ unsafe impl<T: CopyType, const N: usize> CopyType for [T; N] {
         T::is_valid_bits(bytes)
     }
 
-    const NO_PADDING: bool = N == 0 || T::NO_PADDING;
+    const NO_PADDING_BYTES: bool = N == 0 || T::NO_PADDING_BYTES;
     const __PADDING_KINDS: usize = ser::helpers::padding_kinds_of_elements::<T>();
 
     #[inline]
-    fn clear_padding(&self, bytes: &mut [MaybeUninit<u8>]) {
+    fn clear_padding_bytes(&self, bytes: &mut [MaybeUninit<u8>]) {
         ser::helpers::clear_elements(self, bytes);
     }
 

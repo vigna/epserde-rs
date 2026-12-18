@@ -33,10 +33,10 @@ impl TypeHash for DefaultHasher {
     }
 }
 
-// Deep, not Zero: BuildHasherDefault is not Copy, so with Copy = Zero it
-// would satisfy neither the ZeroCopy nor the DeepCopy blanket bound, making
+// Deep, not Zero: BuildHasherDefault is not Copy, so it cannot implement
+// ZeroCopy, and with Copy = Zero it would not implement DeepCopy either, making
 // sequences such as Vec<BuildHasherDefault<H>> impossible to (de)serialize.
-unsafe impl<H> CopyType for BuildHasherDefault<H> {
+impl<H> CopyType for BuildHasherDefault<H> {
     type Copy = Deep;
 }
 
@@ -65,7 +65,7 @@ impl_unit_ser_des!([H] BuildHasherDefault<H>, BuildHasherDefault::default(), fal
 /// serialization.
 macro_rules! impl_range {
     ($ty:ident, |$range:ident| { $($field:ident: $get:expr),+ }, $new:expr $(, $check:expr)?) => {
-        unsafe impl<Idx> CopyType for $ty<Idx> {
+        impl<Idx> CopyType for $ty<Idx> {
             type Copy = Deep;
         }
 
@@ -147,8 +147,14 @@ impl_range!(
 
 // RangeFull is a zero-sized type, so it is always zero-copy.
 
-unsafe impl CopyType for RangeFull {
+impl CopyType for RangeFull {
     type Copy = Zero;
+}
+
+// SAFETY: the type is zero-sized
+unsafe impl ZeroCopy for RangeFull {
+    crate::traits::copy_type::any_bits!();
+    crate::traits::copy_type::no_padding_bytes!();
 }
 
 impl TypeHash for RangeFull {

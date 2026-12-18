@@ -253,7 +253,7 @@ pub(crate) fn gen_ser_deser_where_clauses(
             ));
             for where_clause in [&mut has_deser_type, &mut deser_full, &mut deser_eps] {
                 where_clause.predicates.push(syn::parse_quote!(
-                    #ty: ::epserde::deser::DeserFullInner + ::epserde::deser::DeserEpsInner
+                    #ty: ::epserde::traits::copy_type::ZeroCopy
                 ));
             }
             continue;

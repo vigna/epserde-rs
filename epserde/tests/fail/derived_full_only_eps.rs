@@ -12,7 +12,7 @@ use epserde::ser::WriteWithNames;
 #[derive(Debug, PartialEq, Clone)]
 struct FullOnly(Vec<u8>);
 
-unsafe impl CopyType for FullOnly {
+impl CopyType for FullOnly {
     type Copy = Deep;
 }
 

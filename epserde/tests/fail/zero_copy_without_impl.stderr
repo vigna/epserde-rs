@@ -1,0 +1,32 @@
+error[E0277]: `Claimed` is not zero-copy, as it does not implement `ZeroCopy`
+  --> tests/fail/zero_copy_without_impl.rs:70:12
+   |
+70 |     full::<Vec<Claimed>>();
+   |            ^^^^^^^^^^^^ `Claimed` does not implement `ZeroCopy`
+   |
+help: the trait `ZeroCopy` is not implemented for `Claimed`
+  --> tests/fail/zero_copy_without_impl.rs:16:1
+   |
+16 | struct Claimed(u32);
+   | ^^^^^^^^^^^^^^
+   = note: types deriving `Epserde` are zero-copy only if they are declared as such with `#[epserde(zero_copy)]`; `Option`, `Vec`, and `String` are always deep-copy
+   = note: if `Claimed` is deep-copy, a type with a field of type `Claimed` must be deep-copy, too
+   = note: if `Claimed` is a type parameter, restrict it with `ZeroCopy`
+   = help: the following other types implement trait `ZeroCopy`:
+             ()
+             (T,)
+             (T, T)
+             (T, T, T)
+             (T, T, T, T)
+             (T, T, T, T, T)
+             (T, T, T, T, T, T)
+             (T, T, T, T, T, T, T)
+           and $N others
+   = note: required for `[Claimed]` to implement `SerHelper<epserde::traits::Zero>`
+   = note: required for `Vec<Claimed>` to implement `epserde::ser::SerInner`
+   = note: required for `Vec<Claimed>` to implement `epserde::deser::DeserializeFull`
+note: required by a bound in `full`
+  --> tests/fail/zero_copy_without_impl.rs:67:12
+   |
+67 | fn full<T: DeserializeFull>() {}
+   |            ^^^^^^^^^^^^^^^ required by this bound in `full`

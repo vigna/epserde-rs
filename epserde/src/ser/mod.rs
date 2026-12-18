@@ -189,10 +189,9 @@ pub enum Error {
 ///
 /// The unchecked methods are unsafe, as they can be used also on types with a
 /// hand-written implementation of this trait: if its code
-/// is not sound, or if it writes uninitialized bytes (e.g., because a
-/// hand-written implementation of [`CopyType`] for a zero-copy type with
-/// padding does not define [`CopyType::NO_PADDING`]), the result is undefined
-/// behavior.
+/// is not sound, or if it writes uninitialized bytes (e.g., because the
+/// constant [`ZeroCopy::NO_PADDING_BYTES`] of a hand-written zero-copy type with
+/// padding is `true`), the result is undefined behavior.
 ///
 /// The standard types, and the types deriving [`Epserde`] whose fields are of
 /// such types, contain no such code.
@@ -209,8 +208,7 @@ pub enum Error {
 /// [zero-copy]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#zero-copy-and-deep-copy-types
 /// [trait bounds]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-bound-type-level-attribute
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
-/// [`CopyType`]: crate::traits::CopyType
-/// [`CopyType::NO_PADDING`]: crate::traits::CopyType::NO_PADDING
+/// [`ZeroCopy::NO_PADDING_BYTES`]: crate::traits::ZeroCopy::NO_PADDING_BYTES
 /// [`EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
 /// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
 pub trait Serialize: SerInner {
@@ -402,13 +400,14 @@ pub trait SerInner {
     /// serialization writes their values directly, without copying them to
     /// replace padding bytes with zeros.
     ///
-    /// The value is the conjunction of the constants of the types involved; for
-    /// zero-copy types, it is the same as that of [`CopyType::NO_PADDING`],
-    /// which concerns only the bytes of the type itself.
+    /// The value is the conjunction of the constants of the types involved;
+    /// for zero-copy types, it must be the same as that of
+    /// [`ZeroCopy::NO_PADDING_BYTES`], which concerns only the bytes of the type
+    /// itself.
     /// See the [module documentation].
     ///
     /// [module documentation]: crate::checked#structures-with-padding
-    /// [`CopyType::NO_PADDING`]: crate::traits::CopyType::NO_PADDING
+    /// [`ZeroCopy::NO_PADDING_BYTES`]: crate::traits::ZeroCopy::NO_PADDING_BYTES
     const NO_PADDING: bool;
 
     /// Whether checked deserialization does not validate the elements of
@@ -534,8 +533,8 @@ pub(crate) use helper_constants;
 /// them if their type has invalid bit patterns.
 macro_rules! zero_seq_constants {
     ($ty:ty) => {
-        const NO_PADDING: bool = <$ty as $crate::traits::CopyType>::NO_PADDING;
-        const NO_BIT_SCAN: bool = <$ty as $crate::traits::CopyType>::ANY_BITS;
+        const NO_PADDING: bool = <$ty as $crate::traits::ZeroCopy>::NO_PADDING_BYTES;
+        const NO_BIT_SCAN: bool = <$ty as $crate::traits::ZeroCopy>::ANY_BITS;
         const NO_UTF8_SCAN: bool = <$ty as $crate::ser::SerInner>::NO_UTF8_SCAN;
         const ASSERTIONS: () = $crate::checked::__chain_assertions::<$ty>();
     };

@@ -1093,7 +1093,7 @@ be handled manually, as the derive code does not at this time handle lifetimes.
 # fn main() -> Result<(), Box<dyn std::error::Error>> {
 struct S<'a>(&'a [u8]);
 
-unsafe impl<'a> CopyType for S<'a> {
+impl<'a> CopyType for S<'a> {
     type Copy = Deep;
 }
 
@@ -1409,27 +1409,28 @@ with the same serialization type can be deserialized interchangeably.
 ### Types
 
 Within ε-serde, types are classified as [_deep-copy_] or [_zero-copy_] by
-implementing the unsafe [`CopyType`] trait with associated type
-[`CopyType::Copy`] equal to [`Deep`] or [`Zero`]; types without such an
-implementation are considered deep-copy.
+implementing the [`CopyType`] trait with associated type [`CopyType::Copy`]
+equal to [`Deep`] or [`Zero`]; types without such an implementation are
+considered deep-copy.
 
 There is a blanket implementation for the [`DeepCopy`] trait for all types
 implementing [`CopyType`] with associated type [`CopyType::Copy`] equal to
 [`Deep`] and also implementing [`SerInner`] with [`SerInner::SerType`]
 implementing [`TypeHash`] and [`AlignHash`].
 
-There is analogously a blanket implementation for the [`ZeroCopy`] trait for all
-types implementing [`CopyType`] with associated type [`CopyType::Copy`] equal to
-[`Zero`] and also implementing [`Copy`], [`TypeHash`], [`AlignHash`],
-[`PadTo`] and [`SerInner`] with [`SerType`] equal to `Self`; they must also
-outlive the `'static` lifetime, and be `repr(C)`. Note that in this case we
+Zero-copy types implement the unsafe [`ZeroCopy`] trait, which requires
+[`CopyType`] with associated type [`CopyType::Copy`] equal to [`Zero`], and
+[`Copy`], [`TypeHash`], [`AlignHash`], [`PadTo`], [`DeserFullInner`],
+[`DeserEpsInner`], and [`SerInner`] with [`SerType`] equal to `Self`; they must
+also outlive the `'static` lifetime, and be `repr(C)`. Note that in this case we
 bound the original type, rather than the [`SerType`], because zero-copy types
 are always serialized as themselves, and all fields of a zero-copy type are
-zero-copy as well.
+zero-copy as well. The trait specifies which bit patterns are valid values of
+the type, and where its padding bytes are.
 
 Zero-copy types cannot contain any reference, but this condition cannot be
 checked by the compiler (`'static` does not prevent, say, references to string
-constants), which is why [`CopyType`] is unsafe.
+constants), which is why [`ZeroCopy`] is unsafe.
 
 Deep-copy types are types that must be serialized and deserialized field by
 field.
@@ -1532,11 +1533,11 @@ inserted in the zero-copy parts of the type), some debug information, and then
 recursively the data contained in the instance.
 
 Serialization never writes the padding bytes of zero-copy types, as they are
-uninitialized: if [`CopyType::NO_PADDING`] is false, values are copied to a
-buffer, where padding bytes are replaced with zeros by
-[`CopyType::clear_padding`]. For a zero-copy enum with fields, the bytes between
-the tag and the fields, and those following the fields of a variant that is
-shorter than the enum, are padding, too.
+uninitialized: if [`ZeroCopy::NO_PADDING_BYTES`] is false, values are copied to
+a buffer, where padding bytes are replaced with zeros by
+[`ZeroCopy::clear_padding_bytes`]. For a zero-copy enum with fields, the bytes
+between the tag and the fields, and those following the fields of a variant that
+is shorter than the enum, are padding, too.
 
 Note that the [type hash] depends on the serialization type only, and not on
 [`SerType`] itself. Recalling our example, `S(Rc<Vec<usize>>)` has [`SerType`]
@@ -1739,8 +1740,8 @@ deserialize it as an `Arc<Vec<T>>`, obtaining an `Arc<&[T]>` if `T` is zero-copy
 
 ### Checked serialization and deserialization
 
-In checked mode, zero-copy values are validated by [`CopyType::is_valid_bits`],
-unless [`CopyType::ANY_BITS`] is true, which means that the type accepts every
+In checked mode, zero-copy values are validated by [`ZeroCopy::is_valid_bits`],
+unless [`ZeroCopy::ANY_BITS`] is true, which means that the type accepts every
 bit pattern (this is the property expressed by [`AnyBitPattern`] in
 [`bytemuck`]):
 
@@ -1792,8 +1793,8 @@ above on pinning associated types).
 
 You can also implement manually the traits [`CopyType`], [`PadTo`],
 [`TypeHash`], [`AlignHash`], [`SerInner`], [`HasDeserType`], [`DeserFullInner`],
-and [`DeserEpsInner`], but
-the process is error-prone, and you must be fully aware of ε-serde's
+and [`DeserEpsInner`] (plus the unsafe trait [`ZeroCopy`] for zero-copy types),
+but the process is error-prone, and you must be fully aware of ε-serde's
 conventions. The procedural macro [`TypeInfo`] can be used to generate
 [`TypeHash`] and [`AlignHash`] automatically (plus [`PadTo`] for
 zero-copy types).
@@ -1888,10 +1889,10 @@ European Union nor the Italian MUR can be held responsible for them.
 [`SerInner::NO_PADDING`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedconstant.NO_PADDING
 [`SerInner::NO_BIT_SCAN`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedconstant.NO_BIT_SCAN
 [`SerInner::NO_UTF8_SCAN`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedconstant.NO_UTF8_SCAN
-[`CopyType::is_valid_bits`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html#method.is_valid_bits
-[`CopyType::ANY_BITS`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html#associatedconstant.ANY_BITS
-[`CopyType::NO_PADDING`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html#associatedconstant.NO_PADDING
-[`CopyType::clear_padding`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html#method.clear_padding
+[`ZeroCopy::is_valid_bits`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html#tymethod.is_valid_bits
+[`ZeroCopy::ANY_BITS`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html#associatedconstant.ANY_BITS
+[`ZeroCopy::NO_PADDING_BYTES`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html#associatedconstant.NO_PADDING_BYTES
+[`ZeroCopy::clear_padding_bytes`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html#tymethod.clear_padding_bytes
 [`AnyBitPattern`]: https://docs.rs/bytemuck/latest/bytemuck/trait.AnyBitPattern.html
 [`bytemuck`]: https://docs.rs/bytemuck/latest/bytemuck/
 [`DeserializeEps::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap_checked

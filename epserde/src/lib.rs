@@ -22,7 +22,7 @@ use crate::{
         DeserEpsInner, DeserFullInner, DeserType, HasDeserType, Mode, ReadWithPos, SliceWithPos,
     },
     ser::{SerInner, WriteWithNames},
-    traits::{AlignHash, CopyType, PadTo, TypeHash, Zero},
+    traits::{AlignHash, CopyType, PadTo, TypeHash, Zero, ZeroCopy},
 };
 
 pub mod checked;
@@ -178,8 +178,17 @@ impl<T: HasDeserType> PhantomDeserData<T> {
 }
 
 #[allow(deprecated)]
-unsafe impl<T> CopyType for PhantomDeserData<T> {
+impl<T> CopyType for PhantomDeserData<T> {
     type Copy = Zero;
+}
+
+// SAFETY: the type is zero-sized
+#[allow(deprecated)]
+unsafe impl<T: Copy + TypeHash + DeserFullInner + DeserEpsInner + 'static> ZeroCopy
+    for PhantomDeserData<T>
+{
+    crate::traits::copy_type::any_bits!();
+    crate::traits::copy_type::no_padding_bytes!();
 }
 
 #[allow(deprecated)]

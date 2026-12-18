@@ -405,9 +405,22 @@ mod too_small {
     #[derive(Clone, Copy, Debug, PartialEq)]
     pub struct TooSmall(pub [u8; 16]);
 
-    // SAFETY: the type is repr(C), and it contains an array of bytes
-    unsafe impl CopyType for TooSmall {
+    impl CopyType for TooSmall {
         type Copy = Zero;
+    }
+
+    // SAFETY: the type is repr(C), and it contains an array of bytes whose
+    // size is the alignment of the type
+    unsafe impl ZeroCopy for TooSmall {
+        const ANY_BITS: bool = true;
+
+        fn is_valid_bits(_bytes: &[u8]) -> bool {
+            true
+        }
+
+        const NO_PADDING_BYTES: bool = true;
+
+        fn clear_padding_bytes(&self, _bytes: &mut [core::mem::MaybeUninit<u8>]) {}
     }
 
     impl TypeHash for TooSmall {

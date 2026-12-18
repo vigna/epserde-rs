@@ -5,7 +5,7 @@
  */
 
 //! Generation of the code dealing with the padding of zero-copy types, that is,
-//! of the items `NO_PADDING` and `clear_padding` of `CopyType`.
+//! of the items `NO_PADDING_BYTES` and `clear_padding_bytes` of `ZeroCopy`.
 //!
 //! The layout of zero-copy enums is described in the module [`valid_bits`].
 //!
@@ -70,7 +70,7 @@ pub(crate) fn gen_layout_padding(
     }
 }
 
-/// Generates the items `NO_PADDING` and `clear_padding` of `CopyType` for a
+/// Generates the items `NO_PADDING_BYTES` and `clear_padding_bytes` of `ZeroCopy` for a
 /// zero-copy type, and the hidden items `__PADDING_KINDS`, `__padding_kind`,
 /// and `__clear_padding_of_kind`.
 ///
@@ -105,7 +105,7 @@ pub(crate) fn gen_padding_items(ctx: &EpserdeContext) -> proc_macro2::TokenStrea
     //
     // - kind: the body of __padding_kind;
     //
-    // - body: the body of clear_padding, after the definition of the variable
+    // - body: the body of clear_padding_bytes, after the definition of the variable
     //   end;
     //
     // - kind_body: the body of __clear_padding_of_kind, after the definition of
@@ -287,8 +287,8 @@ pub(crate) fn gen_padding_items(ctx: &EpserdeContext) -> proc_macro2::TokenStrea
         Data::Union(_) => unreachable!("union types are not supported"),
     };
     quote! {
-        const NO_PADDING: bool =
-            !#layout_padding #(&& <#tys as ::epserde::traits::CopyType>::NO_PADDING)*;
+        const NO_PADDING_BYTES: bool =
+            !#layout_padding #(&& <#tys as ::epserde::traits::ZeroCopy>::NO_PADDING_BYTES)*;
 
         const __PADDING_KINDS: usize = #kinds;
 
@@ -299,7 +299,7 @@ pub(crate) fn gen_padding_items(ctx: &EpserdeContext) -> proc_macro2::TokenStrea
 
         #[inline]
         #[allow(unused_assignments, unused_mut)]
-        fn clear_padding(&self, bytes: &mut [::core::mem::MaybeUninit<u8>]) {
+        fn clear_padding_bytes(&self, bytes: &mut [::core::mem::MaybeUninit<u8>]) {
             // The end of the previous field
             let mut end = 0;
             #body

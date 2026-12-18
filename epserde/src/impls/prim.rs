@@ -20,17 +20,29 @@ use deser::*;
 use ser::*;
 
 macro_rules! impl_prim_type_hash {
-    ($($ty:ty $(=> $is_valid:expr)?),*) => {$(
-        unsafe impl CopyType for $ty {
-            type Copy = Zero;
-            $(
-                const ANY_BITS: bool = false;
+    (@valid_bits) => {
+        crate::traits::copy_type::any_bits!();
+    };
+    (@valid_bits $is_valid:expr) => {
+        const ANY_BITS: bool = false;
 
-                #[inline(always)]
-                fn is_valid_bits(bytes: &[u8]) -> bool {
-                    $is_valid(bytes)
-                }
-            )?
+        #[inline(always)]
+        fn is_valid_bits(bytes: &[u8]) -> bool {
+            $is_valid(bytes)
+        }
+    };
+    ($($ty:ty $(=> $is_valid:expr)?),*) => {$(
+        impl CopyType for $ty {
+            type Copy = Zero;
+        }
+
+        // SAFETY: the type is primitive, so it has a fixed layout without
+        // padding and contains no references; the function, if any, accepts
+        // only the representations of valid values, and without a function
+        // every bit pattern is a valid value
+        unsafe impl ZeroCopy for $ty {
+            impl_prim_type_hash!(@valid_bits $($is_valid)?);
+            crate::traits::copy_type::no_padding_bytes!();
         }
 
         impl TypeHash for $ty {
@@ -292,8 +304,14 @@ impl_unit_ser_des!([](), (), true);
 // but it does have to implement TypeHash, as we must be able to tell
 // apart structures with different type parameters stored in a PhantomData.
 
-unsafe impl<T: ?Sized> CopyType for PhantomData<T> {
+impl<T: ?Sized> CopyType for PhantomData<T> {
     type Copy = Zero;
+}
+
+// SAFETY: the type is zero-sized
+unsafe impl<T: ?Sized + TypeHash + 'static> ZeroCopy for PhantomData<T> {
+    crate::traits::copy_type::any_bits!();
+    crate::traits::copy_type::no_padding_bytes!();
 }
 
 impl<T: ?Sized> PadTo for PhantomData<T> {
@@ -358,7 +376,7 @@ macro_rules! impl_enum {
     ($ty:ident<$($p:ident),+>, $name:expr, {
         $($tag:literal => $variant:ident $(($val:ident: $q:ident))?),+ $(,)?
     }) => {
-        unsafe impl<$($p),+> CopyType for $ty<$($p),+> {
+        impl<$($p),+> CopyType for $ty<$($p),+> {
             type Copy = Deep;
         }
 

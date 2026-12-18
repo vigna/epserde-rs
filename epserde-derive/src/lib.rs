@@ -25,7 +25,7 @@ mod utils;
 ///
 /// It generates implementations for the traits [`CopyType`], [`TypeHash`],
 /// [`AlignHash`], [`SerInner`], [`HasDeserType`], [`DeserFullInner`], and
-/// [`DeserEpsInner`] (and [`PadTo`] for zero-copy types).
+/// [`DeserEpsInner`] (and [`ZeroCopy`] and [`PadTo`] for zero-copy types).
 /// The methods of [`Serialize`] and [`Deserialize`]
 /// are then available for the type.
 ///
@@ -64,7 +64,7 @@ mod utils;
 /// The attribute `#[epserde(zero_copy)]` generates an implementation for a
 /// zero-copy type: the type must be `repr(C)`, it must implement [`Copy`], and
 /// the types of all its fields must be zero-copy. See the documentation of
-/// [`CopyType`] for more details.
+/// [`ZeroCopy`] for more details.
 ///
 /// Without this attribute, the type is deep-copy. However, if the types of all
 /// fields are zero-copy, a compile-time error (a `const` assertion in the
@@ -112,11 +112,11 @@ mod utils;
 /// available for the type: no annotation is necessary. For zero-copy types,
 /// the macro implements the
 /// validation of bit patterns used by checked deserialization (the items
-/// `ANY_BITS` and `is_valid_bits` of [`CopyType`]): the fields of
+/// `ANY_BITS` and `is_valid_bits` of [`ZeroCopy`]): the fields of
 /// structures are validated, and the tags of enums, followed by the fields of
 /// the corresponding variant. Analogously, the macro implements the
 /// replacement of padding bytes with zeros used by serialization (the items
-/// `NO_PADDING` and `clear_padding` of [`CopyType`]).
+/// `NO_PADDING_BYTES` and `clear_padding_bytes` of [`ZeroCopy`]).
 ///
 /// Three attributes assert properties of the type at compile time:
 ///
@@ -292,6 +292,7 @@ mod utils;
 /// [trait bounds]: #the-bound-type-level-attribute
 /// [full-copy deserialization of the field]: #the-force_full_copy-field-attribute
 /// [`CopyType`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html
+/// [`ZeroCopy`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html
 /// [`TypeHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.TypeHash.html
 /// [`AlignHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.AlignHash.html
 /// [`PadTo`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.PadTo.html
@@ -313,7 +314,7 @@ pub fn epserde_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 ///
 /// It generates implementations just for the traits [`TypeHash`] and
 /// [`AlignHash`] (plus [`PadTo`] for zero-copy types), but not for [`CopyType`],
-/// [`SerInner`], or the deserialization traits.
+/// [`ZeroCopy`], [`SerInner`], or the deserialization traits.
 ///
 /// The only [attributes] supported are `#[epserde(zero_copy)]` and
 /// `#[epserde(deep_copy)]`. See the documentation of [`Epserde`] for more
@@ -322,6 +323,7 @@ pub fn epserde_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 /// [ε-serde]: https://docs.rs/epserde/latest/epserde/
 /// [attributes]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#attributes
 /// [`CopyType`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html
+/// [`ZeroCopy`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html
 /// [`TypeHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.TypeHash.html
 /// [`AlignHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.AlignHash.html
 /// [`PadTo`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.PadTo.html

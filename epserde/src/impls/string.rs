@@ -29,7 +29,7 @@ use ser::*;
 #[cfg(not(feature = "std"))]
 use alloc::boxed::Box;
 
-unsafe impl CopyType for String {
+impl CopyType for String {
     type Copy = Deep;
 }
 
@@ -104,7 +104,7 @@ impl DeserEpsInner for String {
     }
 }
 
-unsafe impl CopyType for Box<str> {
+impl CopyType for Box<str> {
     type Copy = Deep;
 }
 
@@ -154,6 +154,6 @@ impl TypeHash for &str {
         "&str".hash(hasher);
     }
 }
-unsafe impl CopyType for &str {
+impl CopyType for &str {
     type Copy = Deep;
 }

@@ -1659,7 +1659,7 @@ mod framed {
     use epserde::ser::{self, SerInner, WriteWithNames, WriterWithPos};
     use epserde::traits::{AlignHash, CopyType, Deep, PadTo, TypeHash};
 
-    unsafe impl CopyType for Framed {
+    impl CopyType for Framed {
         type Copy = Deep;
     }
 

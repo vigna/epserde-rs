@@ -141,7 +141,7 @@
 //!
 //! These bounds hold for the standard types and for the types deriving
 //! [`Epserde`]: if a zero-copy type has a hand-written implementation of
-//! [`CopyType::is_valid_bits`], validating its values, and those of the types
+//! [`ZeroCopy::is_valid_bits`], validating its values, and those of the types
 //! containing it, takes the time required by the implementation.
 //!
 //! # Memory usage
@@ -303,12 +303,12 @@
 //! serializing the same type.
 //!
 //! For a hand-written zero-copy type, the deserialization code of ε-serde
-//! validates values read in checked mode using [`CopyType::is_valid_bits`],
-//! unless [`CopyType::ANY_BITS`] is `true`, and the serialization code replaces
-//! the padding bytes of the type with zeros using [`CopyType::clear_padding`],
-//! unless [`CopyType::NO_PADDING`] is `true`. The four items must be correct
-//! for the type: their default values are correct only if every bit pattern is
-//! a valid value of the type, and the type has no padding.
+//! validates values read in checked mode using [`ZeroCopy::is_valid_bits`],
+//! unless [`ZeroCopy::ANY_BITS`] is `true`, and the serialization code replaces
+//! the padding bytes of the type with zeros using
+//! [`ZeroCopy::clear_padding_bytes`], unless [`ZeroCopy::NO_PADDING_BYTES`] is
+//! `true`. The correctness of the four items is part of the contract of the
+//! unsafe trait [`ZeroCopy`].
 //!
 //! [`Serialize`]: crate::ser::Serialize
 //! [`Deserialize`]: crate::deser::Deserialize
@@ -318,10 +318,11 @@
 //! [`MemCase`]: crate::deser::MemCase
 //! [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 //! [`PhantomDeserData`]: crate::PhantomDeserData
-//! [`CopyType::is_valid_bits`]: crate::traits::CopyType::is_valid_bits
-//! [`CopyType::ANY_BITS`]: crate::traits::CopyType::ANY_BITS
-//! [`CopyType::clear_padding`]: crate::traits::CopyType::clear_padding
-//! [`CopyType::NO_PADDING`]: crate::traits::CopyType::NO_PADDING
+//! [`ZeroCopy`]: crate::traits::ZeroCopy
+//! [`ZeroCopy::is_valid_bits`]: crate::traits::ZeroCopy::is_valid_bits
+//! [`ZeroCopy::ANY_BITS`]: crate::traits::ZeroCopy::ANY_BITS
+//! [`ZeroCopy::clear_padding_bytes`]: crate::traits::ZeroCopy::clear_padding_bytes
+//! [`ZeroCopy::NO_PADDING_BYTES`]: crate::traits::ZeroCopy::NO_PADDING_BYTES
 //! [`SerInner`]: crate::ser::SerInner
 //! [`SerInner::NO_PADDING`]: crate::ser::SerInner::NO_PADDING
 //! [`SerInner::NO_BIT_SCAN`]: crate::ser::SerInner::NO_BIT_SCAN
@@ -369,8 +370,9 @@ pub const fn __chain_assertions<T: SerInner + ?Sized>() {
 /// After a semicolon, you can add one or more of the following options,
 /// separated by commas:
 ///
-/// - `no_padding = <Self as CopyType>::NO_PADDING`, if the implementing type is
-///   a zero-copy type (see [`CopyType::NO_PADDING`]);
+/// - `no_padding = <Self as ZeroCopy>::NO_PADDING_BYTES`, if the implementing
+///   type is a zero-copy type, as the two constants must be equal (see
+///   [`ZeroCopy::NO_PADDING_BYTES`]);
 ///
 /// - `no_bit_scan = false`, if the code of the implementing type itself
 ///   validates in linear time the elements of sequences of zero-copy values
@@ -431,7 +433,7 @@ pub const fn __chain_assertions<T: SerInner + ?Sized>() {
 /// assert!(!<Name as SerInner>::NO_UTF8_SCAN);
 /// ```
 ///
-/// [`CopyType::NO_PADDING`]: crate::traits::CopyType::NO_PADDING
+/// [`ZeroCopy::NO_PADDING_BYTES`]: crate::traits::ZeroCopy::NO_PADDING_BYTES
 /// [`NO_PADDING`]: SerInner::NO_PADDING
 /// [`NO_BIT_SCAN`]: SerInner::NO_BIT_SCAN
 /// [`NO_UTF8_SCAN`]: SerInner::NO_UTF8_SCAN
@@ -1171,7 +1173,7 @@ macro_rules! assert_no_utf8_scan {
 ///
 /// struct HandWritten;
 ///
-/// unsafe impl CopyType for HandWritten {
+/// impl CopyType for HandWritten {
 ///     type Copy = Deep;
 /// }
 /// impl TypeHash for HandWritten {
@@ -1209,7 +1211,7 @@ macro_rules! assert_no_utf8_scan {
 ///
 /// struct HandWritten;
 ///
-/// unsafe impl CopyType for HandWritten {
+/// impl CopyType for HandWritten {
 ///     type Copy = Deep;
 /// }
 /// impl TypeHash for HandWritten {
@@ -1238,6 +1240,133 @@ macro_rules! assert_no_utf8_scan {
 /// }
 ///
 /// let _ = HandWritten::read_mem_checked(&[][..], 0);
+/// ```
+///
+/// The constants `ZeroCopy::NO_PADDING_BYTES` and `SerInner::NO_PADDING` of a
+/// zero-copy type must be equal:
+///
+/// ```
+/// use core::mem::MaybeUninit;
+/// use epserde::prelude::*;
+/// use epserde::deser::{self, SliceWithPos};
+/// use epserde::deser::helpers::{deser_eps_zero, deser_full_zero};
+/// use epserde::ser::{self, WriteWithNames};
+/// use epserde::ser::helpers::ser_zero;
+///
+/// #[derive(Clone, Copy)]
+/// #[repr(C)]
+/// struct HandWritten(u32);
+///
+/// impl CopyType for HandWritten {
+///     type Copy = Zero;
+/// }
+/// // SAFETY: the type is repr(C), and its only field is an integer
+/// unsafe impl ZeroCopy for HandWritten {
+///     const ANY_BITS: bool = true;
+///     fn is_valid_bits(_bytes: &[u8]) -> bool {
+///         true
+///     }
+///     const NO_PADDING_BYTES: bool = true;
+///     fn clear_padding_bytes(&self, _bytes: &mut [MaybeUninit<u8>]) {}
+/// }
+/// impl TypeHash for HandWritten {
+///     fn type_hash(_hasher: &mut impl core::hash::Hasher) {}
+/// }
+/// impl AlignHash for HandWritten {
+///     fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
+/// }
+/// impl PadTo for HandWritten {
+///     const PAD_TO: usize = 4;
+/// }
+/// impl SerInner for HandWritten {
+///     type SerType = Self;
+///     const IS_ZERO_COPY: bool = true;
+///     epserde::chain_constants!(; no_padding = true);
+///     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+///         ser_zero(backend, self)
+///     }
+/// }
+/// impl HasDeserType for HandWritten {
+///     type DeserType<'a> = &'a Self;
+///     epserde::check_covariance!();
+/// }
+/// impl DeserFullInner for HandWritten {
+///     fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+///         deser_full_zero::<Self>(backend)
+///     }
+/// }
+/// impl DeserEpsInner for HandWritten {
+///     const EPS_ALIGN_OF: usize = 4;
+///     fn _deser_eps_inner<'a, M: Mode>(
+///         backend: &mut SliceWithPos<'a, M>,
+///     ) -> deser::Result<&'a Self> {
+///         deser_eps_zero::<Self>(backend)
+///     }
+/// }
+///
+/// let _ = HandWritten(0).serialize_checked(&mut <AlignedCursor>::new());
+/// ```
+///
+/// ```compile_fail
+/// use core::mem::MaybeUninit;
+/// use epserde::prelude::*;
+/// use epserde::deser::{self, SliceWithPos};
+/// use epserde::deser::helpers::{deser_eps_zero, deser_full_zero};
+/// use epserde::ser::{self, WriteWithNames};
+/// use epserde::ser::helpers::ser_zero;
+///
+/// #[derive(Clone, Copy)]
+/// #[repr(C)]
+/// struct HandWritten(u32);
+///
+/// impl CopyType for HandWritten {
+///     type Copy = Zero;
+/// }
+/// // SAFETY: the type is repr(C), and its only field is an integer
+/// unsafe impl ZeroCopy for HandWritten {
+///     const ANY_BITS: bool = true;
+///     fn is_valid_bits(_bytes: &[u8]) -> bool {
+///         true
+///     }
+///     const NO_PADDING_BYTES: bool = true;
+///     fn clear_padding_bytes(&self, _bytes: &mut [MaybeUninit<u8>]) {}
+/// }
+/// impl TypeHash for HandWritten {
+///     fn type_hash(_hasher: &mut impl core::hash::Hasher) {}
+/// }
+/// impl AlignHash for HandWritten {
+///     fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
+/// }
+/// impl PadTo for HandWritten {
+///     const PAD_TO: usize = 4;
+/// }
+/// impl SerInner for HandWritten {
+///     type SerType = Self;
+///     const IS_ZERO_COPY: bool = true;
+///     epserde::chain_constants!(; no_padding = false);
+///     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
+///         ser_zero(backend, self)
+///     }
+/// }
+/// impl HasDeserType for HandWritten {
+///     type DeserType<'a> = &'a Self;
+///     epserde::check_covariance!();
+/// }
+/// impl DeserFullInner for HandWritten {
+///     fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+///         deser_full_zero::<Self>(backend)
+///     }
+/// }
+/// impl DeserEpsInner for HandWritten {
+///     const EPS_ALIGN_OF: usize = 4;
+///     fn _deser_eps_inner<'a, M: Mode>(
+///         backend: &mut SliceWithPos<'a, M>,
+///     ) -> deser::Result<&'a Self> {
+///         deser_eps_zero::<Self>(backend)
+///     }
+/// }
+///
+/// let _ = HandWritten(0).serialize_checked(&mut <AlignedCursor>::new());
 /// ```
 ///
 /// [`assert_no_padding!`]: crate::assert_no_padding

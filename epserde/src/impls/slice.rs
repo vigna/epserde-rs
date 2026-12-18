@@ -74,7 +74,7 @@ impl<T: DeepCopy> SerHelper<Deep> for [T] {
 /// serialized as the slice.
 macro_rules! impl_slice_ref {
     ($($ty:ty),*) => {$(
-        unsafe impl<T> CopyType for $ty {
+        impl<T> CopyType for $ty {
             type Copy = Deep;
         }
 

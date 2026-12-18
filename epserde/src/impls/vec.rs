@@ -35,7 +35,7 @@ impl<T: TypeHash> TypeHash for Vec<T> {
 /// `T` is deep-copy, in which `'a` is the lifetime of the serialized data.
 macro_rules! impl_seq {
     ($ty:ty, $eps_deep:ty) => {
-        unsafe impl<T> CopyType for $ty {
+        impl<T> CopyType for $ty {
             type Copy = Deep;
         }
 

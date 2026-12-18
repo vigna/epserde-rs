@@ -22,7 +22,7 @@ use epserde::ser::WriteWithNames;
 #[derive(Debug, PartialEq, Clone, Copy)]
 struct EpsOnly<'a>(&'a [u8]);
 
-unsafe impl CopyType for EpsOnly<'_> {
+impl CopyType for EpsOnly<'_> {
     type Copy = Deep;
 }
 
@@ -63,7 +63,7 @@ impl DeserEpsInner for EpsOnly<'_> {
 #[derive(Debug, PartialEq, Clone)]
 struct FullOnly(Vec<u8>);
 
-unsafe impl CopyType for FullOnly {
+impl CopyType for FullOnly {
     type Copy = Deep;
 }
 

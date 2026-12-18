@@ -96,6 +96,19 @@
   `[T]: SerHelper<<T as CopyType>::Copy>`, as those of `&[T]` and `&mut [T]`:
   generic code serializing sequences of `T` needs that bound only.
 
+- `ZeroCopy` is an unsafe trait that must be implemented: it has no blanket
+  implementation, and `CopyType` is a safe trait containing the associated
+  type `Copy` only. The items specifying the valid bit patterns and the
+  padding of a zero-copy type are required items of `ZeroCopy`: `ANY_BITS`,
+  `is_valid_bits`, `NO_PADDING_BYTES` (it was `CopyType::NO_PADDING`), and
+  `clear_padding_bytes` (it was `CopyType::clear_padding`). The derive macro
+  implements `ZeroCopy` for the types marked with `#[epserde(zero_copy)]`. In
+  hand-written implementations, remove `unsafe` from the implementations of
+  `CopyType`, and for zero-copy types add an `unsafe impl ZeroCopy` defining
+  the four items. The constants `ZeroCopy::NO_PADDING_BYTES` and
+  `SerInner::NO_PADDING` of a zero-copy type must be equal, which is checked
+  at compile time where its values are serialized.
+
 - The deprecated deserialization methods without suffix (`deserialize_full`,
   `deserialize_eps`, `load_full`, `read_mem`, `load_mem`, `read_mmap`,
   `load_mmap`, `mmap`) do not exist: use the `_checked` or `_unchecked`

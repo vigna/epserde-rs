@@ -77,7 +77,7 @@ pub trait WriteWithNames: WriteWithPos + Sized {
     /// type, replacing padding bytes with zeros.
     ///
     /// The default implementation calls [`write_bytes`] once, if the type has no
-    /// padding (see [`CopyType::NO_PADDING`]); otherwise, it copies the values
+    /// padding (see [`ZeroCopy::NO_PADDING_BYTES`]); otherwise, it copies the values
     /// to a buffer, and calls [`write_bytes`] on consecutive pieces of their
     /// memory representation, which might end inside a value.
     ///
@@ -87,11 +87,12 @@ pub trait WriteWithNames: WriteWithPos + Sized {
     /// [`check_zero_copy`]).
     ///
     /// [`write_bytes`]: WriteWithNames::write_bytes
-    /// [`CopyType::NO_PADDING`]: crate::traits::CopyType::NO_PADDING
+    /// [`ZeroCopy::NO_PADDING_BYTES`]: crate::traits::ZeroCopy::NO_PADDING_BYTES
     /// [`check_zero_copy`]: helpers::check_zero_copy
     fn write_values<V: ZeroCopy>(&mut self, values: &[V]) -> Result<()> {
         helpers::check_zero_copy::<V>();
-        if <V as CopyType>::NO_PADDING {
+        helpers::check_no_padding::<V>();
+        if V::NO_PADDING_BYTES {
             self.write_bytes::<V>(helpers::bytes_of(values))
         } else {
             helpers::write_clearing_padding(values, self.pos(), |bytes| {
@@ -310,9 +311,10 @@ impl<W: WriteWithPos> WriteWithNames for SchemaWriter<'_, W> {
 
     fn write_values<V: ZeroCopy>(&mut self, values: &[V]) -> Result<()> {
         helpers::check_zero_copy::<V>();
+        helpers::check_no_padding::<V>();
         // A single row, also if the values are written in pieces
         self.push_zero::<V>(core::mem::size_of_val(values));
-        if <V as CopyType>::NO_PADDING {
+        if V::NO_PADDING_BYTES {
             self.write_all(helpers::bytes_of(values))
         } else {
             helpers::write_clearing_padding(values, self.pos(), |bytes| self.write_all(bytes))

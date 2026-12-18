@@ -27,7 +27,7 @@ use epserde::{deser::deser_eps_slice_zero, prelude::*, ser::SerType, ser::WriteW
 #[derive(Debug)]
 struct S<'a>(&'a [u8]);
 
-unsafe impl CopyType for S<'_> {
+impl CopyType for S<'_> {
     type Copy = Deep;
 }
 

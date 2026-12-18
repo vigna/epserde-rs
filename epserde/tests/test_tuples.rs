@@ -37,13 +37,22 @@ fn test_tuple_is_zero_copy_forwarded() {
     use core::hash::Hash;
     use epserde::deser::{DeserEpsInner, DeserFullInner, HasDeserType, ReadWithPos, SliceWithPos};
     use epserde::ser::{SerInner, WriteWithNames};
-    use epserde::traits::{AlignHash, CopyType, PadTo, TypeHash, Zero};
+    use epserde::traits::{AlignHash, CopyType, PadTo, TypeHash, Zero, ZeroCopy};
 
     #[derive(Copy, Clone)]
     struct Fake(#[allow(dead_code)] u8);
 
-    unsafe impl CopyType for Fake {
+    impl CopyType for Fake {
         type Copy = Zero;
+    }
+    // SAFETY: no value of the type is serialized or deserialized
+    unsafe impl ZeroCopy for Fake {
+        const ANY_BITS: bool = true;
+        fn is_valid_bits(_bytes: &[u8]) -> bool {
+            true
+        }
+        const NO_PADDING_BYTES: bool = true;
+        fn clear_padding_bytes(&self, _bytes: &mut [core::mem::MaybeUninit<u8>]) {}
     }
     impl TypeHash for Fake {
         fn type_hash(hasher: &mut impl core::hash::Hasher) {

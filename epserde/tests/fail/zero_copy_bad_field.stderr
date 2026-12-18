@@ -1,70 +1,25 @@
-error[E0271]: type mismatch resolving `<NotZeroCopy as CopyType>::Copy == Zero`
+error[E0277]: `NotZeroCopy` is not zero-copy, as it does not implement `ZeroCopy`
   --> tests/fail/zero_copy_bad_field.rs:16:10
    |
 16 | #[derive(Epserde, Clone, Copy)]
-   |          ^^^^^^^ type mismatch resolving `<NotZeroCopy as CopyType>::Copy == Zero`
+   |          ^^^^^^^ `NotZeroCopy` does not implement `ZeroCopy`
    |
-note: expected this to be `epserde::traits::Zero`
-  --> tests/fail/zero_copy_bad_field.rs:9:10
+help: the trait `epserde::traits::ZeroCopy` is not implemented for `NotZeroCopy`
+  --> tests/fail/zero_copy_bad_field.rs:10:1
    |
- 9 | #[derive(Epserde, Clone, Copy)]
-   |          ^^^^^^^
-   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0271]: type mismatch resolving `<NotZeroCopy as CopyType>::Copy == Zero`
-  --> tests/fail/zero_copy_bad_field.rs:16:10
-   |
-16 | #[derive(Epserde, Clone, Copy)]
-   |          ^^^^^^^ type mismatch resolving `<NotZeroCopy as CopyType>::Copy == Zero`
-   |
-note: expected this to be `epserde::traits::Zero`
-  --> tests/fail/zero_copy_bad_field.rs:9:10
-   |
- 9 | #[derive(Epserde, Clone, Copy)]
-   |          ^^^^^^^
-   = note: required for `NotZeroCopy` to implement `ZeroCopy`
-note: required for `Bad` to implement `epserde::ser::SerInner`
-  --> tests/fail/zero_copy_bad_field.rs:19:8
-   |
-16 | #[derive(Epserde, Clone, Copy)]
-   |          ------- type parameter would need to implement `epserde::ser::SerInner`
-...
-19 | struct Bad(NotZeroCopy);
-   |        ^^^
-   = note: 1 redundant requirement hidden
-   = note: required for `Bad` to implement `ZeroCopy`
-note: required by a bound in `deser_full_zero`
-  --> src/deser/helpers.rs
-   |
-   | pub fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<T> {
-   |                           ^^^^^^^^ required by this bound in `deser_full_zero`
-   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0271]: type mismatch resolving `<NotZeroCopy as CopyType>::Copy == Zero`
-  --> tests/fail/zero_copy_bad_field.rs:16:10
-   |
-16 | #[derive(Epserde, Clone, Copy)]
-   |          ^^^^^^^ type mismatch resolving `<NotZeroCopy as CopyType>::Copy == Zero`
-   |
-note: expected this to be `epserde::traits::Zero`
-  --> tests/fail/zero_copy_bad_field.rs:9:10
-   |
- 9 | #[derive(Epserde, Clone, Copy)]
-   |          ^^^^^^^
-   = note: required for `NotZeroCopy` to implement `ZeroCopy`
-note: required for `Bad` to implement `epserde::ser::SerInner`
-  --> tests/fail/zero_copy_bad_field.rs:19:8
-   |
-16 | #[derive(Epserde, Clone, Copy)]
-   |          ------- type parameter would need to implement `epserde::ser::SerInner`
-...
-19 | struct Bad(NotZeroCopy);
-   |        ^^^
-   = note: 1 redundant requirement hidden
-   = note: required for `Bad` to implement `ZeroCopy`
-note: required by a bound in `deser_eps_zero`
-  --> src/deser/helpers.rs
-   |
-   | pub fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
-   |                              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `deser_eps_zero`
+10 | struct NotZeroCopy(usize);
+   | ^^^^^^^^^^^^^^^^^^
+   = note: types deriving `Epserde` are zero-copy only if they are declared as such with `#[epserde(zero_copy)]`; `Option`, `Vec`, and `String` are always deep-copy
+   = note: if `NotZeroCopy` is deep-copy, a type with a field of type `NotZeroCopy` must be deep-copy, too
+   = note: if `NotZeroCopy` is a type parameter, restrict it with `ZeroCopy`
+   = help: the following other types implement trait `epserde::traits::ZeroCopy`:
+             ()
+             (T,)
+             (T, T)
+             (T, T, T)
+             (T, T, T, T)
+             (T, T, T, T, T)
+             (T, T, T, T, T, T)
+             (T, T, T, T, T, T, T)
+           and $N others
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)

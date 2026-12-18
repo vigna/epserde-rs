@@ -51,19 +51,19 @@ const fn checked_prealloc_len<T>(len: usize, remaining: Option<usize>) -> usize 
 }
 
 /// Checks that `bytes` contains valid values of the zero-copy type `T`, as
-/// established by [`CopyType::is_valid_bits`], which validates all of them in
+/// established by [`ZeroCopy::is_valid_bits`], which validates all of them in
 /// a single call.
 ///
 /// The length of `bytes` must be a multiple of the size of `T`. Nothing is
 /// inspected if every bit pattern is a valid value of `T` (see
-/// [`CopyType::ANY_BITS`]), so in that case the check takes constant time.
+/// [`ZeroCopy::ANY_BITS`]), so in that case the check takes constant time.
 ///
 /// Values of zero-sized types are not inspected. This is correct because no
 /// zero-copy type is uninhabited: zero-copy types are `repr(C)`, and an enum
 /// without variants cannot be `repr(C)`, so the only value of a zero-sized
 /// zero-copy type, which has no bytes, is valid.
 #[inline(always)]
-pub(crate) fn check_zero_bits<T: CopyType>(bytes: &[u8]) -> deser::Result<()> {
+pub(crate) fn check_zero_bits<T: ZeroCopy>(bytes: &[u8]) -> deser::Result<()> {
     if T::ANY_BITS || core::mem::size_of::<T>() == 0 || T::is_valid_bits(bytes) {
         Ok(())
     } else {
@@ -74,7 +74,7 @@ pub(crate) fn check_zero_bits<T: CopyType>(bytes: &[u8]) -> deser::Result<()> {
 /// Full-copy deserializes a zero-copy structure.
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
-/// validated with [`CopyType::is_valid_bits`].
+/// validated with [`ZeroCopy::is_valid_bits`].
 pub fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<T> {
     // The data is copied, so its address is irrelevant
     backend.skip_padding::<T>()?;
@@ -107,7 +107,7 @@ pub fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Re
 /// Full-copy deserializes a vector of zero-copy structures.
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
-/// validated with [`CopyType::is_valid_bits`].
+/// validated with [`ZeroCopy::is_valid_bits`].
 ///
 /// Note that this method uses a single [`ReadNoStd::read_exact`] call to read
 /// the entire vector, unless it reads in checked mode a vector longer than the
@@ -207,7 +207,7 @@ pub fn deser_full_vec_deep<T: DeepCopy + DeserFullInner>(
 /// field of `backend`.
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
-/// validated with [`CopyType::is_valid_bits`].
+/// validated with [`ZeroCopy::is_valid_bits`].
 pub fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
     backend: &mut SliceWithPos<'a, impl Mode>,
 ) -> deser::Result<&'a T> {
@@ -221,7 +221,7 @@ pub fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
 /// the `data` field of `backend`.
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
-/// validated with [`CopyType::is_valid_bits`].
+/// validated with [`ZeroCopy::is_valid_bits`].
 pub fn deser_eps_slice_zero<'a, T: ZeroCopy>(
     backend: &mut SliceWithPos<'a, impl Mode>,
 ) -> deser::Result<&'a [T]> {
@@ -242,7 +242,7 @@ pub fn deser_eps_vec_deep<'a, T: DeepCopy + DeserEpsInner>(
 /// position after the sequence.
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
-/// validated with [`CopyType::is_valid_bits`]. In both modes, the address of
+/// validated with [`ZeroCopy::is_valid_bits`]. In both modes, the address of
 /// the values is tested, and [`AlignmentError`] is returned if it is not
 /// sufficiently aligned for `T`.
 ///

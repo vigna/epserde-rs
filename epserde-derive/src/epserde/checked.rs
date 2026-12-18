@@ -58,7 +58,7 @@ fn invalid_attribute(ctx: &EpserdeContext) -> Option<syn::Error> {
 fn assertions(ctx: &EpserdeContext) -> Vec<Assertion> {
     let name = ctx.derive_input.ident.to_string();
     let ser_inner = quote!(::epserde::ser::SerInner);
-    let copy_type = quote!(::epserde::traits::CopyType);
+    let zero_copy = quote!(::epserde::traits::ZeroCopy);
     let is_zero_copy = ctx.attrs.is_zero_copy;
     let mut assertions = Vec::new();
     if ctx.attrs.no_padding {
@@ -78,7 +78,7 @@ fn assertions(ctx: &EpserdeContext) -> Vec<Assertion> {
     if ctx.attrs.no_bit_scan && is_zero_copy {
         let name = name.clone();
         assertions.push(Assertion {
-            trait_: copy_type,
+            trait_: zero_copy,
             constant: quote!(ANY_BITS),
             msg: Box::new(move |subject, this| {
                 let subject = format!("{}{}", subject[..1].to_uppercase(), &subject[1..]);
@@ -128,10 +128,10 @@ pub(crate) fn gen_assertion_constants(ctx: &EpserdeContext) -> proc_macro2::Toke
     let field_types = unique_field_types(&ctx.derive_input.data);
 
     // The expression combined with the constants SerInner::NO_PADDING of the
-    // fields: for a zero-copy type, it is CopyType::NO_PADDING, which takes
-    // into account also the padding between fields
+    // fields: for a zero-copy type, it is ZeroCopy::NO_PADDING_BYTES, which
+    // takes into account also the padding between fields
     let no_padding = if ctx.attrs.is_zero_copy {
-        quote!(<Self as ::epserde::traits::CopyType>::NO_PADDING)
+        quote!(<Self as ::epserde::traits::ZeroCopy>::NO_PADDING_BYTES)
     } else {
         quote!(true)
     };

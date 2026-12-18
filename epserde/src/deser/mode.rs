@@ -24,7 +24,7 @@ pub(crate) mod sealed {
 ///
 /// In checked mode, deserialization validates strings and values whose type
 /// has invalid bit patterns (e.g., [`bool`] or [`char`]), also when they are
-/// zero-copy data referenced in place (see [`CopyType::is_valid_bits`]), and
+/// zero-copy data referenced in place (see [`ZeroCopy::is_valid_bits`]), and
 /// never passes uninitialized memory to [`ReadNoStd::read_exact`]: the code is
 /// sound on every input. In unchecked mode the same code performs no
 /// validation, and its soundness depends on the [promise] made by whoever
@@ -36,7 +36,7 @@ pub(crate) mod sealed {
 /// [`SliceWithPos`]: super::SliceWithPos
 /// [`ReaderWithPos`]: super::ReaderWithPos
 /// [`ReadNoStd::read_exact`]: super::ReadNoStd::read_exact
-/// [`CopyType::is_valid_bits`]: crate::traits::CopyType::is_valid_bits
+/// [`ZeroCopy::is_valid_bits`]: crate::traits::ZeroCopy::is_valid_bits
 /// [promise]: super::Deserialize#safety
 pub trait Mode: sealed::SealedMode + 'static {
     /// `true` for [`Checked`], `false` for [`Unchecked`].

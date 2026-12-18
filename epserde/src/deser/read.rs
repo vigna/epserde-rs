@@ -93,11 +93,11 @@ pub trait ReadWithPos: ReadNoStd + Sized + sealed::SealedBackend {
     /// The value is the constant [`Mode::CHECKED`] of the [mode] of the
     /// backend. In checked mode, deserialization validates strings and values
     /// whose type has invalid bit patterns (e.g., [`bool`] or [`char`]), also
-    /// when they are zero-copy data (see [`CopyType::is_valid_bits`]), and
+    /// when they are zero-copy data (see [`ZeroCopy::is_valid_bits`]), and
     /// never passes uninitialized memory to [`ReadNoStd::read_exact`].
     ///
     /// [mode]: ReadWithPos::Mode
-    /// [`CopyType::is_valid_bits`]: crate::traits::CopyType::is_valid_bits
+    /// [`ZeroCopy::is_valid_bits`]: crate::traits::ZeroCopy::is_valid_bits
     #[inline(always)]
     fn is_checked(&self) -> bool {
         <Self::Mode as Mode>::CHECKED

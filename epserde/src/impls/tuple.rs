@@ -79,8 +79,16 @@ macro_rules! impl_tuples {
             const LEN: usize = [$(::core::stringify!($t)),*].len();
         }
 
-        unsafe impl<T: ZeroCopy> CopyType for ($($t,)*)  {
+        impl<T: ZeroCopy> CopyType for ($($t,)*)  {
             type Copy = Zero;
+        }
+
+        // SAFETY: a homogeneous tuple has the layout of a sequence of its
+        // elements, without padding between them (the methods below, which
+        // rely on this fact, assert it at compile time), so its valid bit
+        // patterns and its padding are those of its elements, whose type has
+        // a fixed layout and contains no references
+        unsafe impl<T: ZeroCopy> ZeroCopy for ($($t,)*)  {
             const ANY_BITS: bool = T::ANY_BITS;
 
             // A sequence of tuples is a sequence of elements, which depends
@@ -93,11 +101,11 @@ macro_rules! impl_tuples {
                 T::is_valid_bits(bytes)
             }
 
-            const NO_PADDING: bool = <T as CopyType>::NO_PADDING;
+            const NO_PADDING_BYTES: bool = T::NO_PADDING_BYTES;
             const __PADDING_KINDS: usize = ser::helpers::padding_kinds_of_elements::<T>();
 
             #[inline]
-            fn clear_padding(&self, bytes: &mut [core::mem::MaybeUninit<u8>]) {
+            fn clear_padding_bytes(&self, bytes: &mut [core::mem::MaybeUninit<u8>]) {
                 const { Self::ASSERT_LAYOUT };
                 // SAFETY: the elements of the tuple tile it, as asserted above
                 let elements = unsafe {
