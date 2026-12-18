@@ -62,9 +62,8 @@ impl DeserInner for S<'_> {
     // Checks that the deserialization type is covariant in its lifetime
     epserde::check_covariance!();
 
-    fn eps_align_of() -> usize {
-        <Box<[u8]>>::eps_align_of()
-    }
+    const EPS_ALIGN_OF: usize = <Box<[u8]>>::EPS_ALIGN_OF;
+
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         // There is no type with an owned inner field to return
         let name = core::any::type_name::<Self>();

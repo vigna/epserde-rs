@@ -1673,9 +1673,7 @@ mod framed {
     }
 
     impl PadTo for Framed {
-        fn pad_to() -> usize {
-            1
-        }
+        const PAD_TO: usize = 1;
     }
 
     impl SerInner for Framed {
@@ -1690,6 +1688,7 @@ mod framed {
 
     impl DeserInner for Framed {
         epserde::check_covariance!();
+        const EPS_ALIGN_OF: usize = <Vec<u8>>::EPS_ALIGN_OF;
         type DeserType<'a> = Self;
 
         unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {

@@ -121,7 +121,7 @@ impl ReadWithPos for SliceWithPos<'_> {
     /// Note that this method also checks that the absolute memory position is
     /// properly aligned.
     fn align<T: PadTo>(&mut self) -> deser::Result<()> {
-        let pad_to = T::pad_to();
+        let pad_to = T::PAD_TO;
         // Zero-sized types impose no alignment
         if pad_to == 0 {
             return Ok(());

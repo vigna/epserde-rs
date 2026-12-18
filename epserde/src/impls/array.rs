@@ -56,9 +56,7 @@ impl<T: AlignHash, const N: usize> AlignHash for [T; N] {
 }
 
 impl<T: PadTo, const N: usize> PadTo for [T; N] {
-    fn pad_to() -> usize {
-        T::pad_to()
-    }
+    const PAD_TO: usize = T::PAD_TO;
 }
 
 impl<T: CopyType + SerInner, const N: usize> SerInner for [T; N]
@@ -99,10 +97,7 @@ where
     // (enforced by T's own __check_covariance).
     crate::unsafe_assume_covariance!(T);
 
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        <[T; N] as DeserHelper<<T as CopyType>::Copy>>::_eps_align_of_impl()
-    }
+    const EPS_ALIGN_OF: usize = <[T; N] as DeserHelper<<T as CopyType>::Copy>>::EPS_ALIGN_OF_IMPL;
 
     #[inline(always)]
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
@@ -121,10 +116,7 @@ impl<T: ZeroCopy, const N: usize> DeserHelper<Zero> for [T; N] {
     type FullType = Self;
     type DeserType<'a> = &'a [T; N];
 
-    #[inline(always)]
-    fn _eps_align_of_impl() -> usize {
-        align_of::<T>().max(T::pad_to())
-    }
+    const EPS_ALIGN_OF_IMPL: usize = crate::deser::__max_align(align_of::<T>(), T::PAD_TO);
 
     #[inline(always)]
     unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
@@ -178,10 +170,7 @@ impl<T: DeepCopy + DeserInner, const N: usize> DeserHelper<Deep> for [T; N] {
     type FullType = Self;
     type DeserType<'a> = [DeserType<'a, T>; N];
 
-    #[inline(always)]
-    fn _eps_align_of_impl() -> usize {
-        T::eps_align_of()
-    }
+    const EPS_ALIGN_OF_IMPL: usize = T::EPS_ALIGN_OF;
 
     unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         try_init_array(|| unsafe { T::_deser_full_inner(backend) })

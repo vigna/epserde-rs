@@ -186,10 +186,7 @@ impl<T> DeserInner for Owned<T> {
         proof
     }
 
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        align_of::<Self>()
-    }
+    const EPS_ALIGN_OF: usize = align_of::<Self>();
 
     unsafe fn _deser_full_inner(_backend: &mut impl super::ReadWithPos) -> super::Result<Self> {
         unimplemented!();

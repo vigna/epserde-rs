@@ -214,9 +214,9 @@ type.
 
 The memory passed to [`deserialize_eps_checked`] must be sufficiently aligned,
 as the deserialized structure contains references to it: in general, it is
-necessary that its address is a multiple of the value returned by the method
-[`eps_align_of`] on the type you are deserializing (here,
-`<[usize; 1000]>::eps_align_of()`), as otherwise you might get an error. The
+necessary that its address is a multiple of the constant
+[`EPS_ALIGN_OF`] of the type you are deserializing (here,
+`<[usize; 1000]>::EPS_ALIGN_OF`), as otherwise you might get an error. The
 documentation of [`deserialize_eps_checked`] explains how to obtain such memory;
 the methods loading or mapping data into memory, such as [`load_mem_checked`]
 and [`load_mmap_checked`], take care of the alignment. For simplicity, in the
@@ -1029,8 +1029,8 @@ let t: Data<&[i32]> = <Data<Box<[i32]>>>::deserialize_eps_checked(b.as_ref())?;
 You can serialize several structures one after the other, as the serialized form
 of each structure is self-contained. If you want to ε-copy deserialize them in
 place, however, the first byte of each structure must be [sufficiently aligned]:
-before serializing a structure, you must pad the data to a multiple of the value
-returned by the method [`eps_align_of`] on its type:
+before serializing a structure, you must pad the data to a multiple of the
+constant [`EPS_ALIGN_OF`] of its type:
 
 ```rust
 # use epserde::prelude::*;
@@ -1046,7 +1046,7 @@ let mut writer = BufWriter::new(std::fs::File::create(&file)?);
 // Serialize the first vector, which starts at position zero
 let len = v.serialize_checked(&mut writer)?;
 // Pad the file so that the second vector is aligned, and serialize it
-let start = len.next_multiple_of(<Vec<u64>>::eps_align_of());
+let start = len.next_multiple_of(<Vec<u64>>::EPS_ALIGN_OF);
 writer.write_all(&vec![0; start - len])?;
 w.serialize_checked(&mut writer)?;
 drop(writer);
@@ -1134,9 +1134,8 @@ impl<'a> DeserInner for S<'a> {
     // Checks that the deserialization type is covariant in its lifetime
     epserde::check_covariance!();
 
-    fn eps_align_of() -> usize {
-        <Box<[u8]>>::eps_align_of()
-    }
+    const EPS_ALIGN_OF: usize = <Box<[u8]>>::EPS_ALIGN_OF;
+
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         // There is no type with an owned inner field to return
         let name = core::any::type_name::<Self>();
@@ -1928,7 +1927,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
 [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
 [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
-[`eps_align_of`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html#method.eps_align_of
+[`EPS_ALIGN_OF`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html#associatedconstant.EPS_ALIGN_OF
 [sufficiently aligned]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#alignment
 [`read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_checked
 [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked

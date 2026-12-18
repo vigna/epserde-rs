@@ -126,9 +126,7 @@ macro_rules! impl_tuples {
 
         impl<T: PadTo> PadTo for ($($t,)*)
         {
-            fn pad_to() -> usize {
-                T::pad_to()
-            }
+            const PAD_TO: usize = T::PAD_TO;
         }
 
         impl<T: ZeroCopy> SerInner for ($($t,)*) {
@@ -148,10 +146,7 @@ macro_rules! impl_tuples {
         impl<T: ZeroCopy> DeserInner for ($($t,)*) {
             check_covariance!();
             type DeserType<'a> = &'a ($($t,)*);
-            #[inline(always)]
-            fn eps_align_of() -> usize {
-                align_of::<Self>().max(Self::pad_to())
-            }
+            const EPS_ALIGN_OF: usize = crate::deser::__max_align(align_of::<Self>(), Self::PAD_TO);
 
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
                 const { Self::ASSERT_LAYOUT };

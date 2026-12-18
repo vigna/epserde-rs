@@ -78,7 +78,7 @@ pub trait ReadWithPos: ReadNoStd + Sized {
     /// Returns the current position.
     fn pos(&self) -> usize;
 
-    /// Pads the cursor to the next multiple of [`PadTo::pad_to`] of `T`.
+    /// Pads the cursor to the next multiple of [`PadTo::PAD_TO`] of `T`.
     fn align<T: PadTo>(&mut self) -> deser::Result<()>;
 
     /// Returns whether the backend is in checked mode.

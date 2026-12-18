@@ -238,17 +238,17 @@ pub(crate) fn gen_type_info_traits(
         quote! {
             #[automatically_derived]
             impl #generics_for_impl ::epserde::traits::PadTo for #name #generics_for_type #where_clause {
-                fn pad_to() -> usize {
+                const PAD_TO: usize = {
                     #[allow(unused_mut)]
                     let mut pad_to = ::core::mem::align_of::<Self>();
                     #(
-                        pad_to = ::core::cmp::max(
+                        pad_to = ::epserde::deser::__max_align(
                             pad_to,
-                            <#field_types as ::epserde::traits::PadTo>::pad_to(),
+                            <#field_types as ::epserde::traits::PadTo>::PAD_TO,
                         );
                     )*
                     pad_to
-                }
+                };
             }
         }
     });

@@ -78,10 +78,7 @@ macro_rules! impl_seq {
             // elements, and T::DeserType is covariant (enforced by T's own
             // __check_covariance).
             crate::unsafe_assume_covariance!(T);
-            #[inline(always)]
-            fn eps_align_of() -> usize {
-                <$ty>::_eps_align_of_impl()
-            }
+            const EPS_ALIGN_OF: usize = <$ty>::EPS_ALIGN_OF_IMPL;
 
             #[inline(always)]
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
@@ -99,10 +96,7 @@ macro_rules! impl_seq {
         impl<T: ZeroCopy> DeserHelper<Zero> for $ty {
             type FullType = Self;
             type DeserType<'a> = &'a [T];
-            #[inline(always)]
-            fn _eps_align_of_impl() -> usize {
-                align_of::<T>().max(T::pad_to())
-            }
+            const EPS_ALIGN_OF_IMPL: usize = crate::deser::__max_align(align_of::<T>(), T::PAD_TO);
             #[inline(always)]
             unsafe fn _deser_full_inner_impl(
                 backend: &mut impl ReadWithPos,
@@ -120,10 +114,7 @@ macro_rules! impl_seq {
         impl<T: DeepCopy + DeserInner> DeserHelper<Deep> for $ty {
             type FullType = Self;
             type DeserType<'a> = $eps_deep;
-            #[inline(always)]
-            fn _eps_align_of_impl() -> usize {
-                T::eps_align_of()
-            }
+            const EPS_ALIGN_OF_IMPL: usize = T::EPS_ALIGN_OF;
             #[inline(always)]
             unsafe fn _deser_full_inner_impl(
                 backend: &mut impl ReadWithPos,

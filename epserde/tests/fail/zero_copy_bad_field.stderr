@@ -1,7 +1,7 @@
 error[E0271]: type mismatch resolving `<NotZeroCopy as CopyType>::Copy == Zero`
-  --> tests/fail/zero_copy_bad_field.rs:18:10
+  --> tests/fail/zero_copy_bad_field.rs:16:10
    |
-18 | #[derive(Epserde, Clone, Copy)]
+16 | #[derive(Epserde, Clone, Copy)]
    |          ^^^^^^^ type mismatch resolving `<NotZeroCopy as CopyType>::Copy == Zero`
    |
 note: expected this to be `epserde::traits::Zero`
@@ -12,9 +12,9 @@ note: expected this to be `epserde::traits::Zero`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0271]: type mismatch resolving `<NotZeroCopy as CopyType>::Copy == Zero`
-  --> tests/fail/zero_copy_bad_field.rs:18:10
+  --> tests/fail/zero_copy_bad_field.rs:16:10
    |
-18 | #[derive(Epserde, Clone, Copy)]
+16 | #[derive(Epserde, Clone, Copy)]
    |          ^^^^^^^ type mismatch resolving `<NotZeroCopy as CopyType>::Copy == Zero`
    |
 note: expected this to be `epserde::traits::Zero`
@@ -24,12 +24,12 @@ note: expected this to be `epserde::traits::Zero`
    |          ^^^^^^^
    = note: required for `NotZeroCopy` to implement `ZeroCopy`
 note: required for `Bad` to implement `epserde::ser::SerInner`
-  --> tests/fail/zero_copy_bad_field.rs:21:8
+  --> tests/fail/zero_copy_bad_field.rs:19:8
    |
-18 | #[derive(Epserde, Clone, Copy)]
+16 | #[derive(Epserde, Clone, Copy)]
    |          ------- type parameter would need to implement `epserde::ser::SerInner`
 ...
-21 | struct Bad(NotZeroCopy);
+19 | struct Bad(NotZeroCopy);
    |        ^^^
    = note: 1 redundant requirement hidden
    = note: required for `Bad` to implement `ZeroCopy`
@@ -41,9 +41,9 @@ note: required by a bound in `deser_full_zero`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0271]: type mismatch resolving `<NotZeroCopy as CopyType>::Copy == Zero`
-  --> tests/fail/zero_copy_bad_field.rs:18:10
+  --> tests/fail/zero_copy_bad_field.rs:16:10
    |
-18 | #[derive(Epserde, Clone, Copy)]
+16 | #[derive(Epserde, Clone, Copy)]
    |          ^^^^^^^ type mismatch resolving `<NotZeroCopy as CopyType>::Copy == Zero`
    |
 note: expected this to be `epserde::traits::Zero`
@@ -53,12 +53,12 @@ note: expected this to be `epserde::traits::Zero`
    |          ^^^^^^^
    = note: required for `NotZeroCopy` to implement `ZeroCopy`
 note: required for `Bad` to implement `epserde::ser::SerInner`
-  --> tests/fail/zero_copy_bad_field.rs:21:8
+  --> tests/fail/zero_copy_bad_field.rs:19:8
    |
-18 | #[derive(Epserde, Clone, Copy)]
+16 | #[derive(Epserde, Clone, Copy)]
    |          ------- type parameter would need to implement `epserde::ser::SerInner`
 ...
-21 | struct Bad(NotZeroCopy);
+19 | struct Bad(NotZeroCopy);
    |        ^^^
    = note: 1 redundant requirement hidden
    = note: required for `Bad` to implement `ZeroCopy`

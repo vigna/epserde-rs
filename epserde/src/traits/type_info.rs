@@ -161,14 +161,14 @@ pub(crate) fn std_align_hash<T: ZeroCopy>(
 /// A trait providing the desired alignment of zero-copy types in serialized
 /// data.
 ///
-/// We use the value returned by [`PadTo::pad_to`] to generate padding
+/// We use the constant [`PadTo::PAD_TO`] to generate padding
 /// before storing a zero-copy type. Note that this is different from the
 /// padding used to align the same type inside a struct, which is not under our
 /// control and is given by [`core::mem::align_of`].
 ///
-/// The alignment returned by this function is computed by maximizing the
+/// The value of the constant is computed by maximizing the
 /// alignment required by the type itself (i.e., [`core::mem::align_of`]) and
-/// the [`PadTo::pad_to`] of its fields; moreover, [`PadTo::pad_to`] of
+/// the [`PadTo::PAD_TO`] of its fields; moreover, [`PadTo::PAD_TO`] of
 /// primitive types is defined using the size, rather than the value returned by
 /// [`core::mem::align_of`]. In this way we increase interoperability between
 /// architectures with different alignment requirements for the same types
@@ -177,12 +177,12 @@ pub(crate) fn std_align_hash<T: ZeroCopy>(
 /// By maximizing with [`core::mem::align_of`] we ensure that we provide
 /// sufficient alignment in case the attribute `repr(align(N))` was specified.
 ///
-/// To know the alignment necessary to ε-copy deserialize a type, use the method
-/// [`DeserInner::eps_align_of`].
+/// To know the alignment necessary to ε-copy deserialize a type, use the
+/// constant [`DeserInner::EPS_ALIGN_OF`].
 ///
 /// Deep-copy types do not need to implement [`PadTo`].
 ///
-/// [`DeserInner::eps_align_of`]: crate::deser::DeserInner::eps_align_of
+/// [`DeserInner::EPS_ALIGN_OF`]: crate::deser::DeserInner::EPS_ALIGN_OF
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not zero-copy, as it does not implement `PadTo`, so it cannot be the type of a field of a zero-copy type",
     label = "`{Self}` does not implement `PadTo`",
@@ -191,12 +191,12 @@ pub(crate) fn std_align_hash<T: ZeroCopy>(
     note = "if `{Self}` is a type parameter, restrict it with `ZeroCopy`"
 )]
 pub trait PadTo: Sized {
-    /// Returns the alignment (in bytes) to which this type must be padded in
+    /// The alignment (in bytes) to which this type must be padded in
     /// serialized data; the value `0` (used by zero-sized types such as
     /// [`PhantomData`] that store nothing) imposes no alignment.
     ///
-    /// The returned value must be zero or a power of two.
+    /// The value must be zero or a power of two.
     ///
     /// [`PhantomData`]: core::marker::PhantomData
-    fn pad_to() -> usize;
+    const PAD_TO: usize;
 }

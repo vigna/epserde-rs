@@ -100,7 +100,7 @@ impl<F: ReadNoStd> ReadWithPos for ReaderWithPos<'_, F> {
 
     fn align<T: PadTo>(&mut self) -> deser::Result<()> {
         // Skip bytes as needed
-        let mut padding = crate::pad_align_to(self.pos, T::pad_to());
+        let mut padding = crate::pad_align_to(self.pos, T::PAD_TO);
         let mut buf = [0u8; 64];
         while padding > 0 {
             let n = padding.min(buf.len());

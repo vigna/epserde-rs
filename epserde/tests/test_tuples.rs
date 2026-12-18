@@ -54,9 +54,7 @@ fn test_tuple_is_zero_copy_forwarded() {
         fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
     }
     impl PadTo for Fake {
-        fn pad_to() -> usize {
-            1
-        }
+        const PAD_TO: usize = 1;
     }
     impl SerInner for Fake {
         type SerType = Self;
@@ -70,6 +68,7 @@ fn test_tuple_is_zero_copy_forwarded() {
     }
     impl DeserInner for Fake {
         epserde::check_covariance!();
+        const EPS_ALIGN_OF: usize = align_of::<Self>();
         type DeserType<'a> = Self;
         unsafe fn _deser_full_inner(
             _backend: &mut impl ReadWithPos,

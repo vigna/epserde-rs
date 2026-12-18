@@ -216,12 +216,10 @@ pub(crate) fn gen_zero_copy_impl(
                 proof
             }
 
-            fn eps_align_of() -> usize {
-                ::core::cmp::max(
-                    ::core::mem::align_of::<Self>(),
-                    <Self as ::epserde::traits::PadTo>::pad_to(),
-                )
-            }
+            const EPS_ALIGN_OF: usize = ::epserde::deser::__max_align(
+                ::core::mem::align_of::<Self>(),
+                <Self as ::epserde::traits::PadTo>::PAD_TO,
+            );
 
             unsafe fn _deser_full_inner(
                 backend: &mut impl ::epserde::deser::ReadWithPos,
@@ -366,17 +364,17 @@ pub(crate) fn gen_deep_copy_impl(
                 unsafe { ::core::mem::transmute(proof) }
             }
 
-            fn eps_align_of() -> usize {
+            const EPS_ALIGN_OF: usize = {
                 #[allow(unused_mut)]
                 let mut eps_align_of = 1;
                 #(
-                    eps_align_of = ::core::cmp::max(
+                    eps_align_of = ::epserde::deser::__max_align(
                         eps_align_of,
-                        <#field_types as ::epserde::deser::DeserInner>::eps_align_of(),
+                        <#field_types as ::epserde::deser::DeserInner>::EPS_ALIGN_OF,
                     );
                 )*
                 eps_align_of
-            }
+            };
 
             unsafe fn _deser_full_inner(
                 backend: &mut impl ::epserde::deser::ReadWithPos,

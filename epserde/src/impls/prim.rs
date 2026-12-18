@@ -48,9 +48,7 @@ macro_rules! impl_prim_type_hash {
         }
 
         impl PadTo for $ty {
-            fn pad_to() -> usize {
-                size_of::<$ty>()
-            }
+            const PAD_TO: usize = size_of::<$ty>();
         }
     )*};
 }
@@ -73,11 +71,8 @@ macro_rules! impl_prim_ser_des {
         impl DeserInner for $ty {
             type DeserType<'a> = Self;
             check_covariance!();
-            #[inline(always)]
-            fn eps_align_of() -> usize {
-                // The value is copied, so no alignment is necessary
-                1
-            }
+            // The value is copied, so no alignment is necessary
+            const EPS_ALIGN_OF: usize = 1;
 
             #[inline(always)]
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<$ty> {
@@ -129,11 +124,8 @@ macro_rules! impl_prim_ser_des_via {
             // them in isolation as values.
             type DeserType<'a> = Self;
             check_covariance!();
-            #[inline(always)]
-            fn eps_align_of() -> usize {
-                // The value is copied, so no alignment is necessary
-                1
-            }
+            // The value is copied, so no alignment is necessary
+            const EPS_ALIGN_OF: usize = 1;
 
             #[inline(always)]
             // The transmute used for booleans, unlike the coercion suggested by
@@ -249,11 +241,8 @@ macro_rules! impl_unit_ser_des {
 
         impl<$($g)*> DeserInner for $ty {
             crate::check_covariance!();
-            #[inline(always)]
-            fn eps_align_of() -> usize {
-                // Nothing is serialized, so no alignment is necessary
-                1
-            }
+            // Nothing is serialized, so no alignment is necessary
+            const EPS_ALIGN_OF: usize = 1;
 
             #[inline(always)]
             unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
@@ -287,9 +276,7 @@ unsafe impl<T: ?Sized> CopyType for PhantomData<T> {
 }
 
 impl<T: ?Sized> PadTo for PhantomData<T> {
-    fn pad_to() -> usize {
-        0
-    }
+    const PAD_TO: usize = 0;
 }
 
 impl<T: ?Sized + TypeHash> TypeHash for PhantomData<T> {
@@ -388,12 +375,11 @@ macro_rules! impl_enum {
             // DeserType is covariant (enforced by their own
             // __check_covariance).
             crate::unsafe_assume_covariance!($($p),+);
-            #[inline(always)]
-            fn eps_align_of() -> usize {
+            const EPS_ALIGN_OF: usize = {
                 let mut align = 1;
-                $(align = core::cmp::max(align, $p::eps_align_of());)+
+                $(align = crate::deser::__max_align(align, $p::EPS_ALIGN_OF);)+
                 align
-            }
+            };
 
             #[inline(always)]
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {

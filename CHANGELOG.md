@@ -4,6 +4,12 @@
 
 ### Changed
 
+- Alignments are associated constants: `DeserInner::EPS_ALIGN_OF` replaces
+  `DeserInner::eps_align_of()`, and `PadTo::PAD_TO` replaces `PadTo::pad_to()`.
+  `EPS_ALIGN_OF` is required: the default value, which might be insufficient,
+  does not exist. The methods loading data into memory check when the program
+  is built that the constant is a power of two.
+
 - The feature `checked` does not exist: the module `checked`, the safe
   methods, and the attributes and macros asserting properties of types are
   always available. Remove `checked` from the features you enable.

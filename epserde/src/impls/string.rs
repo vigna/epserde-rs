@@ -63,11 +63,8 @@ impl_ser_string!(String, Box<str>, &str);
 
 impl DeserInner for String {
     check_covariance!();
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        // Strings are serialized as sequences of bytes
-        align_of::<u8>()
-    }
+    // Strings are serialized as sequences of bytes
+    const EPS_ALIGN_OF: usize = align_of::<u8>();
 
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         let slice = unsafe { deser_full_vec_zero(backend) }?;
@@ -115,11 +112,8 @@ impl AlignHash for Box<str> {
 
 impl DeserInner for Box<str> {
     check_covariance!();
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        // Strings are serialized as sequences of bytes
-        align_of::<u8>()
-    }
+    // Strings are serialized as sequences of bytes
+    const EPS_ALIGN_OF: usize = align_of::<u8>();
 
     #[inline(always)]
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {

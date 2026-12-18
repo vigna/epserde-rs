@@ -17,6 +17,7 @@ impl SerInner for N {
 }
 impl DeserInner for N {
     type DeserType<'b> = N;
+    const EPS_ALIGN_OF: usize = u64::EPS_ALIGN_OF;
     fn __check_covariance<'l: 's, 's>(p: epserde::deser::CovariantProof<N>) -> epserde::deser::CovariantProof<N> { p }
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(N(unsafe { u64::_deser_full_inner(backend)? }))

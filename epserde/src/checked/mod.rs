@@ -1314,6 +1314,91 @@ macro_rules! assert_no_utf8_scan {
 /// epserde::assert_no_utf8_scan!(Holder<u32>, Holder<String>);
 /// ```
 ///
+/// The methods loading data into memory require the alignment of a type to
+/// be a power of two:
+///
+/// ```
+/// use epserde::prelude::*;
+/// use epserde::deser::{self, ReadWithPos, SliceWithPos};
+/// use epserde::ser::{self, WriteWithNames};
+///
+/// struct HandWritten;
+///
+/// unsafe impl CopyType for HandWritten {
+///     type Copy = Deep;
+/// }
+/// impl TypeHash for HandWritten {
+///     fn type_hash(_hasher: &mut impl core::hash::Hasher) {}
+/// }
+/// impl AlignHash for HandWritten {
+///     fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
+/// }
+/// impl SerInner for HandWritten {
+///     type SerType = Self;
+///     const IS_ZERO_COPY: bool = false;
+///     unsafe fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
+///         Ok(())
+///     }
+/// }
+/// impl DeserInner for HandWritten {
+///     type DeserType<'a> = Self;
+///     epserde::check_covariance!();
+///     const EPS_ALIGN_OF: usize = 128;
+///     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+///         Ok(Self)
+///     }
+///     unsafe fn _deser_eps_inner<'a>(_backend: &mut SliceWithPos<'a>) -> deser::Result<Self> {
+///         Ok(Self)
+///     }
+/// }
+/// unsafe impl Checkable for HandWritten {
+///     epserde::checkable_constants!();
+/// }
+///
+/// let _ = HandWritten::read_mem_checked(&[][..], 0);
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+/// use epserde::deser::{self, ReadWithPos, SliceWithPos};
+/// use epserde::ser::{self, WriteWithNames};
+///
+/// struct HandWritten;
+///
+/// unsafe impl CopyType for HandWritten {
+///     type Copy = Deep;
+/// }
+/// impl TypeHash for HandWritten {
+///     fn type_hash(_hasher: &mut impl core::hash::Hasher) {}
+/// }
+/// impl AlignHash for HandWritten {
+///     fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
+/// }
+/// impl SerInner for HandWritten {
+///     type SerType = Self;
+///     const IS_ZERO_COPY: bool = false;
+///     unsafe fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
+///         Ok(())
+///     }
+/// }
+/// impl DeserInner for HandWritten {
+///     type DeserType<'a> = Self;
+///     epserde::check_covariance!();
+///     const EPS_ALIGN_OF: usize = 100;
+///     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+///         Ok(Self)
+///     }
+///     unsafe fn _deser_eps_inner<'a>(_backend: &mut SliceWithPos<'a>) -> deser::Result<Self> {
+///         Ok(Self)
+///     }
+/// }
+/// unsafe impl Checkable for HandWritten {
+///     epserde::checkable_constants!();
+/// }
+///
+/// let _ = HandWritten::read_mem_checked(&[][..], 0);
+/// ```
+///
 /// [`assert_no_padding!`]: crate::assert_no_padding
 /// [`assert_no_bit_scan!`]: crate::assert_no_bit_scan
 /// [`assert_no_utf8_scan!`]: crate::assert_no_utf8_scan

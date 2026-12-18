@@ -45,7 +45,7 @@ fn deser_at<T: Serialize + Deserialize>(value: &T, align: usize) -> Result<bool>
 /// sufficient, and, if `tight` is true, that it is necessary.
 fn check<T: Serialize + Deserialize>(value: T, expected: usize, tight: bool) -> Result<()> {
     let name = core::any::type_name::<T>();
-    let align = T::eps_align_of();
+    let align = T::EPS_ALIGN_OF;
     assert_eq!(align, expected, "{name}");
     assert!(align.is_power_of_two(), "{name}");
     assert!(deser_at(&value, align)?, "{name}");
@@ -68,7 +68,7 @@ fn test_zero_copy() -> Result<()> {
     check((1_u32, 2_u32), 4, true)?;
     check([core::num::NonZeroU64::MIN; 2], 8, true)?;
     check(['a'; 2], 4, true)?;
-    // Types with PadTo::pad_to() == 0
+    // Types with PadTo::PAD_TO == 0
     check((), 1, false)?;
     check(RangeFull, 1, false)?;
     check(PhantomData::<u64>, 1, false)
@@ -249,23 +249,9 @@ fn test_derived() -> Result<()> {
     )
 }
 
-struct HandWritten(#[allow(dead_code)] Vec<u128>);
-
-impl DeserInner for HandWritten {
-    type DeserType<'a> = Self;
-    epserde::check_covariance!();
-    unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        Err(deser::Error::ReadError)
-    }
-    unsafe fn _deser_eps_inner<'a>(_backend: &mut SliceWithPos<'a>) -> deser::Result<Self> {
-        Err(deser::Error::ReadError)
-    }
-}
-
-#[test]
-fn test_default() {
-    assert_eq!(HandWritten::eps_align_of(), align_of::<HandWritten>());
-}
+// The alignments are usable in constant expressions
+const _: () = assert!(<Vec<u64> as DeserInner>::EPS_ALIGN_OF == 8);
+const _: () = assert!(<u64 as PadTo>::PAD_TO == 8);
 
 // Alignments larger than that of the blocks allocated by the methods loading
 // data into memory (64 bytes), and than the size of a page

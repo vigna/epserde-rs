@@ -40,11 +40,11 @@ use alloc::{
 /// [implementation of `Option`]: impls::prim
 pub trait WriteWithNames: WriteWithPos + Sized {
     /// Adds zero padding so that `self.pos()` becomes a multiple of
-    /// `V::pad_to()` (a value of zero requests no alignment).
+    /// `V::PAD_TO` (a value of zero requests no alignment).
     ///
     /// Other implementations must write the same number of zeros.
     fn align<V: PadTo>(&mut self) -> Result<()> {
-        write_zeros(self, pad_align_to(self.pos(), V::pad_to()))
+        write_zeros(self, pad_align_to(self.pos(), V::PAD_TO))
     }
 
     /// Writes a value with an associated name.
@@ -245,7 +245,7 @@ impl<'a, W: WriteWithPos> SchemaWriter<'a, W> {
             ty: core::any::type_name::<V>().to_string(),
             offset: self.pos(),
             size,
-            align: V::pad_to(),
+            align: V::PAD_TO,
         });
         self.path.pop();
     }
@@ -271,7 +271,7 @@ impl<W: WriteWithPos> WriteWithPos for SchemaWriter<'_, W> {
 /// in the default implementation of [`WriteWithNames`].
 impl<W: WriteWithPos> WriteWithNames for SchemaWriter<'_, W> {
     fn align<V: PadTo>(&mut self) -> Result<()> {
-        let padding = pad_align_to(self.pos(), V::pad_to());
+        let padding = pad_align_to(self.pos(), V::PAD_TO);
         if padding != 0 {
             self.schema.0.push(SchemaRow {
                 field: "PADDING".into(),

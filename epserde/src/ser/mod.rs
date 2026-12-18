@@ -191,8 +191,8 @@ pub enum Error {
 /// You can serialize several structures to the same backend, one after the
 /// other, as the serialized form of each structure is self-contained. If you
 /// want to ε-copy deserialize them in place, however, before serializing each
-/// structure you must pad the backend to a multiple of the value returned by
-/// [`eps_align_of`] on its type: see the [example] in the crate documentation.
+/// structure you must pad the backend to a multiple of the constant
+/// [`EPS_ALIGN_OF`] of its type: see the [example] in the crate documentation.
 ///
 /// # Safety
 ///
@@ -221,7 +221,7 @@ pub enum Error {
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [`CopyType`]: crate::traits::CopyType
 /// [`CopyType::NO_PADDING`]: crate::traits::CopyType::NO_PADDING
-/// [`eps_align_of`]: crate::deser::DeserInner::eps_align_of
+/// [`EPS_ALIGN_OF`]: crate::deser::DeserInner::EPS_ALIGN_OF
 /// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
 pub trait Serialize {
     /// Serializes the type using the given backend, returning the number of

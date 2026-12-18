@@ -195,10 +195,7 @@ unsafe impl<T> CopyType for PhantomDeserData<T> {
 
 #[allow(deprecated)]
 impl<T> PadTo for PhantomDeserData<T> {
-    #[inline(always)]
-    fn pad_to() -> usize {
-        0
-    }
+    const PAD_TO: usize = 0;
 }
 
 #[allow(deprecated)]
@@ -232,10 +229,7 @@ impl<T> SerInner for PhantomDeserData<T> {
 impl<T: DeserInner> DeserInner for PhantomDeserData<T> {
     // SAFETY: it is a zero-sized type
     unsafe_assume_covariance!();
-    #[inline(always)]
-    fn eps_align_of() -> usize {
-        align_of::<Self>()
-    }
+    const EPS_ALIGN_OF: usize = align_of::<Self>();
 
     #[inline(always)]
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {

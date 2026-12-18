@@ -53,6 +53,17 @@ pub type Result<T> = core::result::Result<T, Error>;
 /// [deserialization associated type]: DeserInner::DeserType
 pub type DeserType<'a, T> = <T as DeserInner>::DeserType<'a>;
 
+/// Returns the maximum of two alignments. Used in the definitions of
+/// [`DeserInner::EPS_ALIGN_OF`] and [`PadTo::PAD_TO`], as the methods of
+/// [`Ord`] cannot be used in constant expressions.
+///
+/// [`PadTo::PAD_TO`]: crate::traits::PadTo::PAD_TO
+#[doc(hidden)]
+#[inline(always)]
+pub const fn __max_align(a: usize, b: usize) -> usize {
+    if a > b { a } else { b }
+}
+
 /// A 256-bit type or alignment hash, rendered as lowercase hexadecimal in
 /// deserialization error messages.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -115,7 +126,7 @@ pub enum Error {
     ///
     /// [alignment section]: Deserialize#alignment
     #[error(
-        "Alignment error. Most likely you are deserializing from a memory region with insufficient alignment (DeserInner::eps_align_of returns a sufficient alignment)."
+        "Alignment error. Most likely you are deserializing from a memory region with insufficient alignment (DeserInner::EPS_ALIGN_OF is a sufficient alignment)."
     )]
     AlignmentError,
     /// The file was serialized with a version of ε-serde that is not
@@ -341,7 +352,7 @@ const ZEROED_CHUNK_LEN: usize = 1 << 20;
 /// [`ZEROED_CHUNK_LEN`] bytes.
 ///
 /// The data is stored at an address that is a multiple of
-/// [`DeserInner::eps_align_of`].
+/// [`DeserInner::EPS_ALIGN_OF`].
 ///
 /// See [`Deserialize::read_mem_unchecked`].
 ///
@@ -354,11 +365,18 @@ pub(crate) unsafe fn read_mem_with<S: DeserInner>(
     zeroed: bool,
     deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
+    // The computations below are correct only for powers of two
+    const {
+        assert!(
+            S::EPS_ALIGN_OF.is_power_of_two(),
+            "EPS_ALIGN_OF must be a power of two"
+        )
+    };
     let block_len = align_of::<MemoryAlignment>();
     // The backend is made of blocks, so it is aligned to the length of a
     // block: if the type needs a larger alignment, we allocate enough memory to
     // be able to store the data at a suitable offset.
-    let align = S::eps_align_of().max(block_len);
+    let align = S::EPS_ALIGN_OF.max(block_len);
     // Round up to a multiple of the length of a block; the maximum with
     // block_len guarantees a nonzero allocation size even when size is zero.
     let capacity = size
@@ -434,10 +452,17 @@ pub(crate) unsafe fn read_mmap_with<S: DeserInner>(
     flags: Flags,
     deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
+    // The computations below are correct only for powers of two
+    const {
+        assert!(
+            S::EPS_ALIGN_OF.is_power_of_two(),
+            "EPS_ALIGN_OF must be a power of two"
+        )
+    };
     // The memory is aligned to the size of a page: if the type needs a larger
     // alignment, we allocate enough memory to be able to store the data at a
     // suitable offset.
-    let align = S::eps_align_of();
+    let align = S::EPS_ALIGN_OF;
     // The maximum with 16 guarantees a nonzero mapping size even when
     // size is zero.
     let capacity = size
@@ -581,7 +606,7 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 ///
 /// - if you pass a byte slice to [`deserialize_eps_checked`], it is your
 ///   responsibility to make sure that the address of the slice is a multiple of
-///   the value returned by [`DeserInner::eps_align_of`] on the type; the
+///   the value returned by [`DeserInner::EPS_ALIGN_OF`] on the type; the
 ///   documentation of the method explains how to obtain such a slice;
 ///
 /// - the methods reading data into memory ([`read_mem_checked`],
@@ -660,7 +685,7 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// [full-copy]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-full_copy-type-level-attribute
 /// [phantom]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-phantom-type-level-attribute
 /// [trait bounds]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-bound-type-level-attribute
-/// [`DeserInner::eps_align_of`]: crate::deser::DeserInner::eps_align_of
+/// [`DeserInner::EPS_ALIGN_OF`]: crate::deser::DeserInner::EPS_ALIGN_OF
 /// [`AlignedCursor`]: crate::utils::AlignedCursor
 /// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
 /// [`NonZeroUsize`]: core::num::NonZeroUsize
@@ -711,8 +736,8 @@ pub trait Deserialize: DeserInner {
     ///
     /// # Alignment
     ///
-    /// The address of `backend` must be a multiple of the value returned by
-    /// [`eps_align_of`] on this type, as otherwise this method might return an
+    /// The address of `backend` must be a multiple of the constant
+    /// [`EPS_ALIGN_OF`] of this type, as otherwise this method might return an
     /// [alignment error], because the returned instance contains references to
     /// `backend`. In general, a vector of bytes is not sufficiently aligned:
     ///
@@ -721,8 +746,8 @@ pub trait Deserialize: DeserInner {
     ///   [`read_mem_checked`], which allocate memory with a sufficient
     ///   alignment;
     ///
-    /// - if you allocate memory yourself, use the value returned by
-    ///   [`eps_align_of`] as alignment, or an [`AlignedCursor`] if the
+    /// - if you allocate memory yourself, use the constant
+    ///   [`EPS_ALIGN_OF`] as alignment, or an [`AlignedCursor`] if the
     ///   alignment of its blocks is sufficient;
     ///
     /// - if the data is already in memory, but it is not sufficiently aligned,
@@ -739,7 +764,7 @@ pub trait Deserialize: DeserInner {
     /// data.serialize_checked(&mut bytes)?;
     ///
     /// // The vector might be sufficiently aligned, but there is no guarantee
-    /// if bytes.as_ptr() as usize % <Vec<u128>>::eps_align_of() == 0 {
+    /// if bytes.as_ptr() as usize % <Vec<u128>>::EPS_ALIGN_OF == 0 {
     ///     let eps = <Vec<u128>>::deserialize_eps_checked(&bytes)?;
     ///     assert_eq!(eps, data);
     /// }
@@ -749,14 +774,14 @@ pub trait Deserialize: DeserInner {
     /// assert_eq!(**case.uncase(), data);
     ///
     /// // The blocks of an AlignedCursor are by default aligned to 16 bytes
-    /// assert!(<Vec<u128>>::eps_align_of() <= 16);
+    /// assert!(<Vec<u128>>::EPS_ALIGN_OF <= 16);
     /// let cursor = <AlignedCursor>::from_slice(&bytes);
     /// let eps = <Vec<u128>>::deserialize_eps_checked(cursor.as_bytes())?;
     /// assert_eq!(eps, data);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
-    /// [`eps_align_of`]: crate::deser::DeserInner::eps_align_of
+    /// [`EPS_ALIGN_OF`]: crate::deser::DeserInner::EPS_ALIGN_OF
     /// [alignment error]: Error::AlignmentError
     /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
     /// [`read_mem_checked`]: Self::read_mem_checked
@@ -1468,48 +1493,40 @@ pub trait DeserInner: Sized {
         proof: CovariantProof<Self::DeserType<'__long>>,
     ) -> CovariantProof<Self::DeserType<'__short>>;
 
-    /// Returns an alignment (in bytes) sufficient for the ε-copy
-    /// deserialization of this type.
+    /// An alignment (in bytes) sufficient for the ε-copy deserialization of
+    /// this type.
     ///
     /// If the serialized form of an instance of this type is stored at an
-    /// address that is a multiple of the returned value, ε-copy deserialization
+    /// address that is a multiple of this value, ε-copy deserialization
     /// will not return an [alignment error] (see the documentation of
-    /// [`deserialize_eps_checked`]). The returned value is a power of two, so
+    /// [`deserialize_eps_checked`]). The value is a power of two, so
     /// it can be used to allocate memory. It might be larger than necessary, as
     /// it does not depend on the instance (e.g., on the variant of an enum).
     ///
     /// An alignment is necessary only for the data referenced by the
     /// deserialized instance:
     ///
-    /// - primitive types are copied, so the returned value is one;
+    /// - primitive types are copied, so the value is one;
     ///
-    /// - other zero-copy types are referenced, so the returned value is the
-    ///   maximum between [`align_of`] and [`PadTo::pad_to`];
+    /// - other zero-copy types are referenced, so the value is the
+    ///   maximum between [`align_of`] and [`PadTo::PAD_TO`];
     ///
     /// - vectors, boxed slices, and arrays of zero-copy elements are
-    ///   referenced, too, so the returned value is the maximum between
-    ///   [`align_of`] and [`PadTo::pad_to`] on the type of the elements, also
+    ///   referenced, too, so the value is the maximum between
+    ///   [`align_of`] and [`PadTo::PAD_TO`] on the type of the elements, also
     ///   when it is a primitive type;
     ///
-    /// - for all other deep-copy types, the returned value is the maximum of
-    ///   the values returned by this method on the types of the fields or of
+    /// - for all other deep-copy types, the value is the maximum of the values
+    ///   of this constant for the types of the fields or of
     ///   the elements (or one, if there are none): the alignment of the type
     ///   itself is not relevant, as it does not concern the serialized data;
     ///
-    /// - smart pointers return the value of the type they point to.
+    /// - smart pointers have the value of the type they point to.
     ///
-    /// All standard types and all types deriving `Epserde` implement this
-    /// method. The default implementation returns [`align_of`], which might be
-    /// *insufficient*, as it does not consider the types of the fields: if you
-    /// implement this trait manually you should implement this method, too, as
-    /// otherwise the value returned for your type, and for the types containing
-    /// it, might be insufficient. The default implementation will be removed in
-    /// the next breaking release.
-    ///
-    /// In a manual implementation, use the value returned by this method on the
+    /// In a manual implementation, use the value of this constant for the
     /// types on which you call the deserialization methods of this trait. If
     /// the deserialized instance contains a reference to a slice of elements of
-    /// type `T`, use `<Vec<T>>::eps_align_of()`: the value for `T` might be
+    /// type `T`, use `<Vec<T>>::EPS_ALIGN_OF`: the value for `T` might be
     /// insufficient, as it concerns the deserialization of a single value.
     ///
     /// # Examples
@@ -1517,21 +1534,19 @@ pub trait DeserInner: Sized {
     /// ```rust
     /// # use epserde::prelude::*;
     /// // The serialized data contains just the elements of a vector
-    /// assert_eq!(<Vec<u8>>::eps_align_of(), 1);
-    /// assert_eq!(<Vec<u128>>::eps_align_of(), 16);
-    /// assert_eq!(<Option<Vec<u128>>>::eps_align_of(), 16);
+    /// assert_eq!(<Vec<u8>>::EPS_ALIGN_OF, 1);
+    /// assert_eq!(<Vec<u128>>::EPS_ALIGN_OF, 16);
+    /// assert_eq!(<Option<Vec<u128>>>::EPS_ALIGN_OF, 16);
     /// // Primitive types are copied
-    /// assert_eq!(u128::eps_align_of(), 1);
-    /// assert_eq!(<Option<u128>>::eps_align_of(), 1);
+    /// assert_eq!(u128::EPS_ALIGN_OF, 1);
+    /// assert_eq!(<Option<u128>>::EPS_ALIGN_OF, 1);
     /// ```
     ///
     /// [alignment error]: Error::AlignmentError
     /// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked
     /// [`align_of`]: core::mem::align_of
-    /// [`PadTo::pad_to`]: crate::traits::PadTo::pad_to
-    fn eps_align_of() -> usize {
-        align_of::<Self>()
-    }
+    /// [`PadTo::PAD_TO`]: crate::traits::PadTo::PAD_TO
+    const EPS_ALIGN_OF: usize;
 
     /// # Safety
     ///
@@ -1793,15 +1808,8 @@ pub trait DeserHelper<T: CopySelector> {
     /// The type returned by ε-copy deserialization for lifetime `'a`.
     type DeserType<'a>;
 
-    /// Returns the value of [`DeserInner::eps_align_of`].
-    ///
-    /// The default implementation returns [`align_of`], which might be
-    /// insufficient, and will be removed in the next breaking release.
-    ///
-    /// [`align_of`]: core::mem::align_of
-    fn _eps_align_of_impl() -> usize {
-        align_of::<Self::FullType>()
-    }
+    /// The value of [`DeserInner::EPS_ALIGN_OF`].
+    const EPS_ALIGN_OF_IMPL: usize;
 
     /// # Safety
     ///

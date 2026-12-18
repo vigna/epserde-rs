@@ -41,9 +41,7 @@ unsafe impl<H> CopyType for BuildHasherDefault<H> {
 }
 
 impl<H> PadTo for BuildHasherDefault<H> {
-    fn pad_to() -> usize {
-        0
-    }
+    const PAD_TO: usize = 0;
 }
 
 impl<H: TypeHash> TypeHash for BuildHasherDefault<H> {
@@ -104,10 +102,7 @@ macro_rules! impl_range {
             // SAFETY: ranges are covariant in Idx, and Idx::DeserType is
             // covariant (enforced by Idx's own __check_covariance).
             crate::unsafe_assume_covariance!(Idx);
-            #[inline(always)]
-            fn eps_align_of() -> usize {
-                Idx::eps_align_of()
-            }
+            const EPS_ALIGN_OF: usize = Idx::EPS_ALIGN_OF;
 
             #[inline(always)]
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
@@ -160,9 +155,7 @@ impl AlignHash for RangeFull {
 }
 
 impl PadTo for RangeFull {
-    fn pad_to() -> usize {
-        0
-    }
+    const PAD_TO: usize = 0;
 }
 
 impl_unit_ser_des!([] RangeFull, RangeFull, true);

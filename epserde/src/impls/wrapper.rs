@@ -144,10 +144,7 @@ macro_rules! impl_all {
             // covariant (enforced by T's own __check_covariance).
             crate::unsafe_assume_covariance!(T);
 
-            #[inline(always)]
-            fn eps_align_of() -> usize {
-                T::eps_align_of()
-            }
+            const EPS_ALIGN_OF: usize = T::EPS_ALIGN_OF;
 
             #[inline(always)]
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
