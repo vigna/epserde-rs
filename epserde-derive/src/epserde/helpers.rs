@@ -53,6 +53,10 @@ pub(crate) struct EpserdeParts {
     pub(crate) ser_where_clause: WhereClause,
     /// The where clause of the `DeserInner` implementation.
     pub(crate) deser_where_clause: WhereClause,
+    /// The types of the ε-copy fields (for enums, of all variants): only
+    /// their data is referenced by a deserialized instance, as full-copy
+    /// fields are copied.
+    pub(crate) eps_field_types: Vec<syn::Type>,
 }
 
 /// Computes the [`EpserdeParts`] of the derived implementations from the
@@ -150,6 +154,12 @@ pub(crate) fn gen_epserde_parts(
         could_be_zero_copy,
         ser_where_clause,
         deser_where_clause,
+        eps_field_types: field_types
+            .iter()
+            .zip(full_deser_fields)
+            .filter(|&(_, &is_full)| !is_full)
+            .map(|(&field_type, _)| field_type.clone())
+            .collect(),
     }
 }
 
@@ -320,6 +330,7 @@ pub(crate) fn gen_deep_copy_impl(
         could_be_zero_copy,
         ser_where_clause,
         deser_where_clause,
+        eps_field_types,
     } = parts;
 
     quote! {
@@ -370,7 +381,7 @@ pub(crate) fn gen_deep_copy_impl(
                 #(
                     eps_align_of = ::epserde::deser::__max_align(
                         eps_align_of,
-                        <#field_types as ::epserde::deser::DeserInner>::EPS_ALIGN_OF,
+                        <#eps_field_types as ::epserde::deser::DeserInner>::EPS_ALIGN_OF,
                     );
                 )*
                 eps_align_of

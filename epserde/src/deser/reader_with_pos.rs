@@ -99,6 +99,11 @@ impl<F: ReadNoStd> ReadWithPos for ReaderWithPos<'_, F> {
     }
 
     fn align<T: PadTo>(&mut self) -> deser::Result<()> {
+        // The data is copied, so there is no address to check
+        self.skip_padding::<T>()
+    }
+
+    fn skip_padding<T: PadTo>(&mut self) -> deser::Result<()> {
         // Skip bytes as needed
         let mut padding = crate::pad_align_to(self.pos, T::PAD_TO);
         let mut buf = [0u8; 64];
@@ -107,7 +112,6 @@ impl<F: ReadNoStd> ReadWithPos for ReaderWithPos<'_, F> {
             self.read_exact(&mut buf[..n])?;
             padding -= n;
         }
-        // No alignment check, we are fully deserializing
         Ok(())
     }
 }

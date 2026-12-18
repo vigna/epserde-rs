@@ -1517,14 +1517,16 @@ pub trait DeserInner: Sized {
     ///   when it is a primitive type;
     ///
     /// - for all other deep-copy types, the value is the maximum of the values
-    ///   of this constant for the types of the fields or of
-    ///   the elements (or one, if there are none): the alignment of the type
-    ///   itself is not relevant, as it does not concern the serialized data;
+    ///   of this constant for the types of the ε-copy fields or of the
+    ///   elements (or one, if there are none): full-copy fields are copied, and
+    ///   the alignment of the type itself is not relevant, as it does not
+    ///   concern the serialized data;
     ///
     /// - smart pointers have the value of the type they point to.
     ///
     /// In a manual implementation, use the value of this constant for the
-    /// types on which you call the deserialization methods of this trait. If
+    /// types on which you call [`_deser_eps_inner`]: the data read by
+    /// [`_deser_full_inner`] is copied, so it can be at any address. If
     /// the deserialized instance contains a reference to a slice of elements of
     /// type `T`, use `<Vec<T>>::EPS_ALIGN_OF`: the value for `T` might be
     /// insufficient, as it concerns the deserialization of a single value.
@@ -1546,6 +1548,8 @@ pub trait DeserInner: Sized {
     /// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked
     /// [`align_of`]: core::mem::align_of
     /// [`PadTo::PAD_TO`]: crate::traits::PadTo::PAD_TO
+    /// [`_deser_eps_inner`]: DeserInner::_deser_eps_inner
+    /// [`_deser_full_inner`]: DeserInner::_deser_full_inner
     const EPS_ALIGN_OF: usize;
 
     /// # Safety

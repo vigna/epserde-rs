@@ -83,7 +83,8 @@ pub(crate) fn check_zero_bits<T: CopyType>(bytes: &[u8]) -> deser::Result<()> {
 ///
 /// [`Deserialize`]: super::Deserialize#safety
 pub unsafe fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<T> {
-    backend.align::<T>()?;
+    // The data is copied, so its address is irrelevant
+    backend.skip_padding::<T>()?;
     unsafe {
         let mut buf = MaybeUninit::<T>::uninit();
         let ptr = buf.as_mut_ptr() as *mut u8;
@@ -120,7 +121,8 @@ pub unsafe fn deser_full_vec_zero<T: ZeroCopy>(
     backend: &mut impl ReadWithPos,
 ) -> deser::Result<Vec<T>> {
     let len = unsafe { usize::_deser_full_inner(backend) }?;
-    backend.align::<T>()?;
+    // The data is copied, so its address is irrelevant
+    backend.skip_padding::<T>()?;
     // Compute the byte count explicitly so we never rely on a panicking
     // allocator to reject an implausible length. For zero-sized types the
     // product is zero.

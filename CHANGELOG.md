@@ -10,6 +10,16 @@
   does not exist. The methods loading data into memory check when the program
   is built that the constant is a power of two.
 
+- ε-copy deserialization tests only the addresses of the data it references:
+  full-copy fields (fields whose type has no replaceable parameter, or marked
+  with `#[epserde(force_full_copy)]`) are copied from any address, and
+  `EPS_ALIGN_OF` of a derived deep-copy type is the maximum over its ε-copy
+  fields. For example, the alignment of `struct S { v: Vec<u64> }` was 8 and
+  is 1. Every address accepted by 0.13 is accepted by 1.0.0.
+
+- `ReadWithPos` has a new required method `skip_padding`, used by the code
+  of full-copy deserialization.
+
 - The feature `checked` does not exist: the module `checked`, the safe
   methods, and the attributes and macros asserting properties of types are
   always available. Remove `checked` from the features you enable.

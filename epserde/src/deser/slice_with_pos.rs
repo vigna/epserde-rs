@@ -116,6 +116,11 @@ impl ReadWithPos for SliceWithPos<'_> {
         Some(self.data.len())
     }
 
+    fn skip_padding<T: PadTo>(&mut self) -> deser::Result<()> {
+        // Zero-sized types, whose PAD_TO is zero, have no padding
+        self.skip(crate::pad_align_to(self.pos, T::PAD_TO))
+    }
+
     /// Pads the cursor to the correct alignment.
     ///
     /// Note that this method also checks that the absolute memory position is

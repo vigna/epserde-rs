@@ -18,7 +18,7 @@ struct Block([u8; 64]);
 
 /// Returns whether a value can be ε-copy deserialized from memory that is
 /// aligned to a given power of two, but not to the next one.
-fn deser_at<T: Serialize + Deserialize>(value: &T, align: usize) -> Result<bool> {
+fn deser_at<T: Serialize + Deserialize + Checkable>(value: &T, align: usize) -> Result<bool> {
     let mut cursor = <AlignedCursor>::new();
     // SAFETY: the types of the tests have standard or derived implementations
     unsafe { value.serialize_unchecked(&mut cursor)? };
@@ -34,16 +34,28 @@ fn deser_at<T: Serialize + Deserialize>(value: &T, align: usize) -> Result<bool>
     assert_eq!(data.as_ptr() as usize % (2 * align), align);
 
     // SAFETY: the data has been just serialized
-    match unsafe { T::deserialize_eps_unchecked(data) } {
-        Ok(_) => Ok(true),
-        Err(deser::Error::AlignmentError) => Ok(false),
-        Err(e) => Err(e.into()),
-    }
+    let unchecked = match unsafe { T::deserialize_eps_unchecked(data) } {
+        Ok(_) => true,
+        Err(deser::Error::AlignmentError) => false,
+        Err(e) => return Err(e.into()),
+    };
+    // The safe method accepts exactly the same addresses
+    let checked = match T::deserialize_eps_checked(data) {
+        Ok(_) => true,
+        Err(deser::Error::AlignmentError) => false,
+        Err(e) => return Err(e.into()),
+    };
+    assert_eq!(checked, unchecked, "{}", core::any::type_name::<T>());
+    Ok(unchecked)
 }
 
 /// Checks that the alignment of a type is the expected one, that it is
 /// sufficient, and, if `tight` is true, that it is necessary.
-fn check<T: Serialize + Deserialize>(value: T, expected: usize, tight: bool) -> Result<()> {
+fn check<T: Serialize + Deserialize + Checkable>(
+    value: T,
+    expected: usize,
+    tight: bool,
+) -> Result<()> {
     let name = core::any::type_name::<T>();
     let align = T::EPS_ALIGN_OF;
     assert_eq!(align, expected, "{name}");
@@ -169,14 +181,15 @@ fn test_derived() -> Result<()> {
     check(vec![ZeroEnum::A(1), ZeroEnum::B([1; 8])], 8, true)?;
     check(Unit, 1, false)?;
     let s = || "a".to_string();
+    // Only the field a is ε-copy: the fields s and n are copied
     check(
         Deep {
             a: vec![1_u8],
             s: s(),
             n: [1; 3],
         },
-        2,
-        true,
+        1,
+        false,
     )?;
     check(
         Deep {
@@ -194,8 +207,8 @@ fn test_derived() -> Result<()> {
             s: s(),
             n: [1; 3],
         },
-        2,
-        true,
+        1,
+        false,
     )?;
     check(
         Prims {
@@ -229,22 +242,82 @@ fn test_derived() -> Result<()> {
         32,
         true,
     )?;
+    // A field marked force_full_copy is copied
     check(
         FullCopy {
             small: vec![1_u8],
             large: vec![aligned],
         },
+        1,
+        false,
+    )?;
+    check(
+        FullCopy {
+            small: vec![aligned],
+            large: vec![1_u8],
+        },
         32,
         true,
     )?;
-    // The alignment does not depend on the variant
-    check(DeepEnum::<u8>::Empty, 32, false)?;
-    check(DeepEnum::Tuple(1, vec![1_u8]), 32, false)?;
+    // The only ε-copy field of the enum is the second one of Tuple: the
+    // field of Named is copied
+    check(DeepEnum::<u8>::Empty, 1, false)?;
+    check(DeepEnum::Tuple(1, vec![1_u8]), 1, false)?;
     check(
         DeepEnum::<u8>::Named {
             aligned: vec![aligned],
         },
+        1,
+        false,
+    )?;
+    // The alignment does not depend on the variant
+    check(DeepEnum::<Vec<Aligned>>::Empty, 32, false)?;
+    check(DeepEnum::Tuple(1, vec![aligned]), 32, true)?;
+    check(
+        DeepEnum::<Vec<Aligned>>::Named {
+            aligned: vec![aligned],
+        },
         32,
+        false,
+    )
+}
+
+#[derive(Epserde, Debug, PartialEq, Clone)]
+struct AllFullCopy {
+    v: Vec<u64>,
+    w: Vec<[u32; 2]>,
+}
+
+#[derive(Epserde, Debug, PartialEq, Clone)]
+struct OneEpsCopy<T> {
+    v: T,
+    w: Vec<u64>,
+}
+
+#[test]
+fn test_full_copy_fields_at_any_address() -> Result<()> {
+    let value = AllFullCopy {
+        v: vec![1, 2, 3],
+        w: vec![[4, 5]],
+    };
+    // The fields are copied, so no address is unsuitable
+    check(value.clone(), 1, false)?;
+    for align in [1, 2, 4] {
+        assert!(deser_at(&value, align)?, "{align}");
+    }
+    Ok(())
+}
+
+#[test]
+fn test_eps_copy_field_remains_tight() -> Result<()> {
+    // The alignment comes from the referenced field only: the full-copy
+    // field would need 8
+    check(
+        OneEpsCopy {
+            v: vec![1_u32, 2],
+            w: vec![3_u64],
+        },
+        4,
         true,
     )
 }
