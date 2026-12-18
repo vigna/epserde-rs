@@ -930,6 +930,46 @@ fn test_padded_fields() -> Result<()> {
     Ok(())
 }
 
+/// A reader that reads the buffer it receives before filling it.
+struct BufferReadingReader<'a> {
+    data: &'a [u8],
+    sum: u64,
+}
+
+impl std::io::Read for BufferReadingReader<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        for &b in buf.iter() {
+            self.sum = self.sum.wrapping_add(b as u64);
+        }
+        let n = buf.len().min(self.data.len());
+        buf[..n].copy_from_slice(&self.data[..n]);
+        self.data = &self.data[n..];
+        Ok(n)
+    }
+}
+
+/// In checked mode a reader never receives uninitialized memory, not even in
+/// the padding of a zero-copy value: Miri detects a violation.
+#[test]
+fn test_padded_value_initialized_for_reader() -> Result<()> {
+    let p = Padded { a: 1, b: 2 };
+    let cursor = ser(&p)?;
+    let mut reader = BufferReadingReader {
+        data: cursor.as_bytes(),
+        sum: 0,
+    };
+    assert_eq!(<Padded>::deserialize_full_checked(&mut reader)?, p);
+
+    let a = [p, p];
+    let cursor = ser(&a)?;
+    let mut reader = BufferReadingReader {
+        data: cursor.as_bytes(),
+        sum: 0,
+    };
+    assert_eq!(<[Padded; 2]>::deserialize_full_checked(&mut reader)?, a);
+    Ok(())
+}
+
 #[test]
 fn test_padded_arbitrary_padding() -> Result<()> {
     let v = vec![Padded { a: 1, b: 2 }, Padded { a: 3, b: 4 }];

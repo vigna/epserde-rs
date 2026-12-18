@@ -7,6 +7,13 @@
 - The trait `PadTo` has a custom diagnostic, so a field of a zero-copy type
   whose type is not zero-copy yields a readable error.
 
+### Fixed
+
+- Checked full-copy deserialization of a zero-copy value with padding passed
+  to the reader a buffer whose padding bytes were uninitialized, which was
+  undefined behavior if the reader read the buffer before filling it. Vectors
+  were not affected.
+
 ## [0.13.3] - 2026-12-17
 
 ### New

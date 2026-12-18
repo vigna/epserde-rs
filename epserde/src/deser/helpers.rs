@@ -85,16 +85,15 @@ pub(crate) fn check_zero_bits<T: CopyType>(bytes: &[u8]) -> deser::Result<()> {
 pub unsafe fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<T> {
     backend.align::<T>()?;
     unsafe {
-        // In checked mode read_exact must not see uninitialized memory
-        let mut buf: MaybeUninit<T> = if backend.is_checked() {
-            MaybeUninit::zeroed()
-        } else {
-            MaybeUninit::uninit()
-        };
-        let slice = core::slice::from_raw_parts_mut(
-            &mut buf as *mut MaybeUninit<T> as *mut u8,
-            core::mem::size_of::<T>(),
-        );
+        let mut buf = MaybeUninit::<T>::uninit();
+        let ptr = buf.as_mut_ptr() as *mut u8;
+        if backend.is_checked() {
+            // In checked mode read_exact must not see uninitialized memory.
+            // The memory is zeroed in place, as moving a MaybeUninit<T> does
+            // not preserve the padding of T.
+            ptr.write_bytes(0, core::mem::size_of::<T>());
+        }
+        let slice = core::slice::from_raw_parts_mut(ptr, core::mem::size_of::<T>());
         backend.read_exact(slice)?;
         if backend.is_checked() {
             check_zero_bits::<T>(slice)?;
