@@ -2,6 +2,15 @@
 
 ## [1.0.0]
 
+### New
+
+- References to slices of zero-copy values and to strings support ε-copy
+  deserialization: `<&[T]>::deserialize_eps` and `<&str>::deserialize_eps`
+  return a reference to the serialized data, and so do the types containing
+  them (e.g., `Vec<&str>`, or a derived `Data<&[u64]>`). As a reference cannot
+  own the data, these types do not support full-copy deserialization. The
+  serialized data is that of `Vec<T>` and `String`, as in 0.13.
+
 ### Changed
 
 - Alignments are associated constants: `DeserInner::EPS_ALIGN_OF` replaces

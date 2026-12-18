@@ -1,0 +1,12 @@
+error[E0597]: `cursor` does not live long enough
+  --> tests/fail/ref_outlives_data.rs:15:43
+   |
+13 |         let mut cursor = <AlignedCursor<Aligned64>>::new();
+   |             ---------- binding `cursor` declared here
+14 |         vec![1_u64].serialize(&mut cursor).unwrap();
+15 |         slice = <&[u64]>::deserialize_eps(cursor.as_bytes()).unwrap();
+   |                                           ^^^^^^ borrowed value does not live long enough
+16 |     }
+   |     - `cursor` dropped here while still borrowed
+17 |     println!("{slice:?}");
+   |                ----- borrow later used here

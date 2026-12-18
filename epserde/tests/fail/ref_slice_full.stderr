@@ -1,0 +1,13 @@
+error[E0599]: `&[u8]` does not support full-copy deserialization
+  --> tests/fail/ref_slice_full.rs:11:22
+   |
+11 |     let _ = <&[u8]>::deserialize_full(&mut &[][..]);
+   |                      ^^^^^^^^^^^^^^^^ associated function or constant cannot be called on `&[u8]` due to unsatisfied trait bounds
+   |
+   = note: the following trait bounds were not satisfied:
+           `&[u8]: DeserFullInner`
+           which is required by `&[u8]: epserde::deser::DeserializeFull`
+           `&&[u8]: DeserFullInner`
+           which is required by `&&[u8]: epserde::deser::DeserializeFull`
+           `&mut &[u8]: DeserFullInner`
+           which is required by `&mut &[u8]: epserde::deser::DeserializeFull`

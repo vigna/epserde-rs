@@ -8,12 +8,11 @@
 //! Implementations for strings.
 //!
 //! The string types `String`, `Box<str>`, and `&str` have the same
-//! serialization type, `Box<str>`; the deserializable owners `String` and
-//! `Box<str>` have deserialization type `&str`. Thus, you can serialize a
-//! `String` and fully deserialize it as `Box<str>`.
+//! serialization type, `Box<str>`, and the same deserialization type, `&str`.
+//! Thus, you can serialize a `String` and fully deserialize it as `Box<str>`.
 //!
-//! Similarly to the case of [slices], the [`SerInner`] implementation for
-//! `&str` is a serialization-only convenience.
+//! Similarly to the case of [slices], `&str` supports ε-copy deserialization
+//! only, as a reference cannot own the string.
 //!
 //! We implement [`TypeHash`] for `str` so that it can be used in
 //! [`PhantomData`].
@@ -156,4 +155,21 @@ impl TypeHash for &str {
 }
 impl CopyType for &str {
     type Copy = Deep;
+}
+
+impl HasDeserType for &str {
+    type DeserType<'a> = &'a str;
+    check_covariance!();
+}
+
+impl DeserEpsInner for &str {
+    // Strings are serialized as sequences of bytes
+    const EPS_ALIGN_OF: usize = align_of::<u8>();
+
+    #[inline(always)]
+    fn _deser_eps_inner<'a, M: Mode>(
+        backend: &mut SliceWithPos<'a, M>,
+    ) -> deser::Result<Self::DeserType<'a>> {
+        String::_deser_eps_inner(backend)
+    }
 }

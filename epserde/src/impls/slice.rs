@@ -5,15 +5,16 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-//! Convenience implementation for references to slices.
+//! Implementations for references to slices.
 //!
-//! In theory all types serialized by ε-serde must not contain references.
-//! However, we provide a convenience implementation that serializes references
-//! to slices as boxed slices.
+//! References to slices are serialized as boxed slices, so the data they write
+//! is the same written by a vector or by a boxed slice with the same elements;
+//! see the [example] in the crate documentation.
 //!
-//! Note, however, that you must deserialize the slice as a vector or as a
-//! boxed slice, even when it appears as a type parameter; see the [example] in
-//! the crate documentation.
+//! A reference to a slice of zero-copy values supports ε-copy deserialization,
+//! and its deserialization type is a reference to a slice of the serialized
+//! data. As a reference cannot own the elements, references to slices do not
+//! support full-copy deserialization: use a vector or a boxed slice.
 //!
 //! We provide a type hash for `[T]` so that it can be used in [`PhantomData`].
 //!
@@ -22,11 +23,12 @@
 
 use core::hash::Hash;
 
-use crate::prelude::*;
+use crate::{check_covariance, prelude::*};
+use deser::*;
 use ser::*;
 
 #[cfg(not(feature = "std"))]
-use alloc::boxed::Box;
+use alloc::{boxed::Box, vec::Vec};
 
 // For use with PhantomData
 impl<T: TypeHash> TypeHash for [T] {
@@ -94,3 +96,20 @@ macro_rules! impl_slice_ref {
 }
 
 impl_slice_ref!(&[T], &mut [T]);
+
+impl<T: ZeroCopy> HasDeserType for &[T] {
+    type DeserType<'a> = &'a [T];
+    check_covariance!();
+}
+
+impl<T: ZeroCopy> DeserEpsInner for &[T] {
+    // The data is that of a vector
+    const EPS_ALIGN_OF: usize = <Vec<T> as DeserEpsHelper<Zero>>::EPS_ALIGN_OF_IMPL;
+
+    #[inline(always)]
+    fn _deser_eps_inner<'a, M: Mode>(
+        backend: &mut SliceWithPos<'a, M>,
+    ) -> deser::Result<Self::DeserType<'a>> {
+        deser_eps_slice_zero(backend)
+    }
+}

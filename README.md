@@ -768,9 +768,12 @@ the [list of all attributes].
 
 ## Example: (Structures containing references to) slices
 
-For convenience, ε-serde can serialize references to slices, and will
-deserialize them as if they were vectors/boxed slices. You must however be careful to
-deserialize with the correct type. For example,
+ε-serde can serialize references to slices: the serialized data is the same as
+that of a vector or of a boxed slice with the same elements, so you can
+deserialize it using any of these types. A reference to a slice of zero-copy
+values supports ε-copy deserialization only, as a reference cannot own the
+elements: for full-copy deserialization, use a vector or a boxed slice. For
+example,
 
 ```rust
 # use epserde::prelude::*;
@@ -784,7 +787,10 @@ s.store(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
-// We must deserialize as a vector, even if we are getting back a reference
+// We can ε-copy deserialize using the type of the reference
+let t: &[i32] = <&[i32]>::deserialize_eps(b.as_ref())?;
+
+// Or as a vector, which supports full-copy deserialization, too
 let t: &[i32] = <Vec<i32>>::deserialize_eps(b.as_ref())?;
 let t: Vec<i32> = <Vec<i32>>::deserialize_full(
         &mut std::fs::File::open(&file)?
@@ -806,7 +812,10 @@ d.store(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
-// We must deserialize the field as a vector, even if we are getting back a reference
+// We can ε-copy deserialize using the type of the reference
+let t: Data<&[i32]> = <Data<&[i32]>>::deserialize_eps(b.as_ref())?;
+
+// Or as a vector, which supports full-copy deserialization, too
 let t: Data<&[i32]> = <Data<Vec<i32>>>::deserialize_eps(b.as_ref())?;
 let t: Data<Vec<i32>> = <Data<Vec<i32>>>::deserialize_full(
         &mut std::fs::File::open(&file)?
