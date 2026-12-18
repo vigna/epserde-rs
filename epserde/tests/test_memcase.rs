@@ -212,3 +212,12 @@ fn test_deref() -> anyhow::Result<()> {
     let _uncase: &Vec<i32> = mem_case.uncase();
     Ok(())
 }
+
+#[test]
+fn test_owned_has_only_a_deser_type() -> anyhow::Result<()> {
+    fn has_deser_type<T: HasDeserType>() {}
+    has_deser_type::<Owned<Vec<u64>>>();
+    let case: MemCase<Owned<Vec<u64>>> = vec![1_u64, 2].into();
+    assert_eq!(case.uncase(), &vec![1_u64, 2]);
+    Ok(())
+}

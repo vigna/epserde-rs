@@ -238,7 +238,7 @@ pub(crate) fn gen_ser_deser_where_clauses(
     // level, but we drop it together with the DeserInner bound for symmetry.
     //
     // The DeserInner bound could be replaced by one specifying the expected
-    // deserialization type, for<'a> FieldType: DeserInner<DeserType<'a> = ...>,
+    // deserialization type, for<'a> FieldType: HasDeserType<DeserType<'a> = ...>,
     // but then a wrong substitution would be reported where the type is used,
     // and not where it is defined, and the types of the fields, possibly
     // private, would be part of the public where clause.

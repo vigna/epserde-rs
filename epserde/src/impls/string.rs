@@ -61,8 +61,12 @@ macro_rules! impl_ser_string {
 
 impl_ser_string!(String, Box<str>, &str);
 
-impl DeserInner for String {
+impl HasDeserType for String {
+    type DeserType<'a> = &'a str;
     check_covariance!();
+}
+
+impl DeserInner for String {
     // Strings are serialized as sequences of bytes
     const EPS_ALIGN_OF: usize = align_of::<u8>();
 
@@ -75,8 +79,6 @@ impl DeserInner for String {
         // correct serialization (see the Deserialize contract).
         Ok(unsafe { String::from_utf8_unchecked(slice) })
     }
-
-    type DeserType<'a> = &'a str;
 
     unsafe fn _deser_eps_inner<'a>(
         backend: &mut SliceWithPos<'a>,
@@ -110,8 +112,12 @@ impl AlignHash for Box<str> {
     fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
 }
 
-impl DeserInner for Box<str> {
+impl HasDeserType for Box<str> {
+    type DeserType<'a> = &'a str;
     check_covariance!();
+}
+
+impl DeserInner for Box<str> {
     // Strings are serialized as sequences of bytes
     const EPS_ALIGN_OF: usize = align_of::<u8>();
 
@@ -119,8 +125,6 @@ impl DeserInner for Box<str> {
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(unsafe { String::_deser_full_inner(backend) }?.into_boxed_str())
     }
-
-    type DeserType<'a> = &'a str;
 
     #[inline(always)]
     unsafe fn _deser_eps_inner<'a>(

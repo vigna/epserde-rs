@@ -1,0 +1,28 @@
+error[E0599]: the associated function or constant `deserialize_eps_checked` exists for struct `epserde::deser::Owned<Vec<u8>>`, but its trait bounds were not satisfied
+  --> tests/fail/owned_deserialize.rs:12:47
+   |
+12 |     let _ = <epserde::deser::Owned<Vec<u8>>>::deserialize_eps_checked(&[]);
+   |                                               ^^^^^^^^^^^^^^^^^^^^^^^ associated function or constant cannot be called on `epserde::deser::Owned<Vec<u8>>` due to unsatisfied trait bounds
+   |
+  ::: src/deser/mem_case.rs
+   |
+   | pub struct Owned<T>(T);
+   | ------------------- doesn't satisfy `_: Deserialize`, `epserde::deser::Owned<Vec<u8>>: DeserInner` or `epserde::deser::Owned<Vec<u8>>: SerInner`
+   |
+   = note: the following trait bounds were not satisfied:
+           `epserde::deser::Owned<Vec<u8>>: SerInner`
+           which is required by `epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
+           `epserde::deser::Owned<Vec<u8>>: DeserInner`
+           which is required by `epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
+           `&epserde::deser::Owned<Vec<u8>>: SerInner`
+           which is required by `&epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
+           `epserde::deser::Owned<Vec<u8>>: SerInner`
+           which is required by `&epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
+           `&epserde::deser::Owned<Vec<u8>>: DeserInner`
+           which is required by `&epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
+           `&mut epserde::deser::Owned<Vec<u8>>: SerInner`
+           which is required by `&mut epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
+           `epserde::deser::Owned<Vec<u8>>: SerInner`
+           which is required by `&mut epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
+           `&mut epserde::deser::Owned<Vec<u8>>: DeserInner`
+           which is required by `&mut epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`

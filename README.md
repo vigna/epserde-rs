@@ -904,7 +904,7 @@ trait HasMask {
 # impl HasMask for &[usize] { type Mask = usize; }
 #[derive(Epserde, Debug, Clone)]
 #[epserde(bound(
-    deser = "for<'a> <B as DeserInner>::DeserType<'a>: HasMask<Mask = B::Mask>"
+    deser = "for<'a> <B as HasDeserType>::DeserType<'a>: HasMask<Mask = B::Mask>"
 ))]
 struct Data<B: HasMask> {
     bits: B,
@@ -1128,12 +1128,13 @@ impl<'a> SerInner for S<'a> {
     }
 }
 
-impl<'a> DeserInner for S<'a> {
+impl<'a> HasDeserType for S<'a> {
     type DeserType<'b> = S<'b>;
-
     // Checks that the deserialization type is covariant in its lifetime
     epserde::check_covariance!();
+}
 
+impl<'a> DeserInner for S<'a> {
     const EPS_ALIGN_OF: usize = <Box<[u8]>>::EPS_ALIGN_OF;
 
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
@@ -1410,7 +1411,8 @@ The two main traits of ε-serde are [`SerInner`] and [`DeserInner`], which
 specify respectively how to serialize and deserialize a type. [`SerInner`] has
 an associated [`SerType`], which is (approximately) the type that will be
 actually serialized; this approach makes it possible, for example, to serialize
-iterators as boxed slices. [`DeserInner`] has an associated _deserialization
+iterators as boxed slices. [`DeserInner`] has, through its supertrait
+[`HasDeserType`], an associated _deserialization
 type_ [`DeserType<'_>`], which has a lifetime and will be used to deserialize
 instances from in-memory data, mostly referencing to such data instead of
 copying it: we call this process _ε-copy deserialization_.
@@ -1503,7 +1505,7 @@ bound `A: AsRef<[Z]>`.
 
 The derive code substitutes every type parameter `T` with `<T as
 SerInner>::SerType` in the [`SerType`], and every ε-copy type parameter `T` with
-`<T as DeserInner>::DeserType<'_>` in the [`DeserType`] (full-copy parameters
+`<T as HasDeserType>::DeserType<'_>` in the [`DeserType`] (full-copy parameters
 are kept unchanged). Note that the projection on [`SerType`] normalizes all
 sequence types (vectors and slices) to boxed slices and erases wrappers such as
 smart pointers.
@@ -1686,7 +1688,7 @@ struct Eps<X>(Full<X>);
 
 In this case, `X` is ε-copy, so the deserialization type of `Eps(Full(X))` is
 `Eps(Full(X::DeserType<'_>))`, and the compiler complains that it expected
-`Full<<X as DeserInner>::DeserType<'_>>` (the type of the ε-copy deserialized
+`Full<<X as HasDeserType>::DeserType<'_>>` (the type of the ε-copy deserialized
 field), but found `Full<X>` (the type of the only field of `Eps`).
 
 ### Serialization and deserialization types
@@ -1850,6 +1852,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`AlignHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.AlignHash.html
 [type hash]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.TypeHash.html
 [`DeserInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html
+[`HasDeserType`]: https://docs.rs/epserde/latest/epserde/deser/trait.HasDeserType.html
 [`Deserialize`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html
 [`SerInner`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html
 [`Serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html
@@ -1862,7 +1865,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`Deserialize::read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_checked
 [`Deserialize::read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_checked
 [a few prerequisites]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html
-[deserialization type]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html#associatedtype.DeserType
+[deserialization type]: https://docs.rs/epserde/latest/epserde/deser/trait.HasDeserType.html#associatedtype.DeserType
 [`DeserType<'_>`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html
 [`DeserType<'_,T>`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html
 [`DeserType<'_, B>`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html
@@ -1889,7 +1892,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`S::SerType`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedtype.SerType
 [`D::SerType`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedtype.SerType
 [`SerType`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedtype.SerType
-[`D::DeserType<'_>`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html#associatedtype.DeserType
+[`D::DeserType<'_>`]: https://docs.rs/epserde/latest/epserde/deser/trait.HasDeserType.html#associatedtype.DeserType
 [`Read`]: https://doc.rust-lang.org/std/io/trait.Read.html
 [`read_exact`]: https://doc.rust-lang.org/std/io/trait.Read.html#method.read_exact
 [_deep-copy_]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.DeepCopy.html

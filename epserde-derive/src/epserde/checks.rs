@@ -42,7 +42,7 @@ pub(crate) fn gen_zero_copy_exprs(
 /// [replaceable] parameters of a field marked `#[epserde(force_full_copy)]`.
 ///
 /// For each conflicting parameter the assertion requires the bound `for<'a> <T
-/// as DeserInner>::DeserType<'a>: EitherFullOrEpsCopy<T>`. The blanket impl
+/// as HasDeserType>::DeserType<'a>: EitherFullOrEpsCopy<T>`. The blanket impl
 /// `impl<T> EitherFullOrEpsCopy<T> for T` makes the bound trivially hold when
 /// `DeserType<'a> = T` (the fixed-point condition the user can supply through
 /// `bound(deser = ...)`); otherwise the impl does not apply and the
@@ -73,7 +73,7 @@ pub(crate) fn gen_fixed_point_check(conflict_params: &[syn::Ident]) -> proc_macr
         quote::quote_spanned! {param.span()=>
             __epserde__fixed__point__check::<
                 #param,
-                <#param as ::epserde::deser::DeserInner>::DeserType<'_>,
+                <#param as ::epserde::deser::HasDeserType>::DeserType<'_>,
             >();
         }
     });
@@ -146,7 +146,7 @@ impl syn::fold::Fold for EpsParamSubst<'_> {
 /// parameter (collected in `check_fields`).
 ///
 /// For each such field the assertion requires `<Field as
-/// DeserInner>::DeserType<'_>: FullCopyConsistent<Slot>`, where `Slot` is the
+/// HasDeserType>::DeserType<'_>: FullCopyConsistent<Slot>`, where `Slot` is the
 /// field's slot in `Self::DeserType` (the field type with the ε-copy parameters
 /// in `eps_params` substituted and the pinned ones left verbatim, built by
 /// [`EpsParamSubst`]). The blanket impl `impl<T> FullCopyConsistent<T> for T`
@@ -177,7 +177,7 @@ pub(crate) fn gen_full_copy_consistency_check(
         let slot_ty = syn::fold::Fold::fold_type(&mut subst, (*field_ty).clone());
         quote::quote_spanned! {type_diag_span(field_ty)=>
             __epserde__full__copy__consistency::<
-                <#field_ty as ::epserde::deser::DeserInner>::DeserType<#lifetime>,
+                <#field_ty as ::epserde::deser::HasDeserType>::DeserType<#lifetime>,
                 #slot_ty,
             >();
         }

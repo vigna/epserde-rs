@@ -98,21 +98,20 @@ error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice,
    |
    = note: types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap
    = note: if `A` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`
-   = note: required for `Vec<A>` to implement `DeserInner`
+   = note: required for `Vec<A>` to implement `HasDeserType`
 note: required by a bound in `__check_type_covariance`
   --> src/deser/mod.rs
    |
-   | pub fn __check_type_covariance<T: DeserInner>() {
-   |                                   ^^^^^^^^^^ required by this bound in `__check_type_covariance`
+   | pub fn __check_type_covariance<T: HasDeserType>() {
+   |                                   ^^^^^^^^^^^^ required by this bound in `__check_type_covariance`
 
-error[E0277]: `Vec<A>` cannot be deserialized by ε-serde, as it does not implement `DeserInner`
+error[E0277]: `Vec<A>` has no deserialization type
   --> tests/fail/seq_param_not_deep.rs:12:14
    |
 12 |     payload: Vec<A>,
-   |              ^^^^^^ `Vec<A>` does not implement `DeserInner`
+   |              ^^^^^^ the trait `DeserHelper<_>` is not implemented for `Vec<A>`
    |
-   = help: the trait `DeserHelper<_>` is not implemented for `Vec<A>`
-   = note: types deriving `Epserde` implement `SerInner` and `DeserInner`; the standard types supported by ε-serde implement them when their type parameters do
+   = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
 help: `Vec<T>` implements trait `DeserHelper<T>`
   --> src/impls/vec.rs
    |
@@ -124,12 +123,12 @@ help: `Vec<T>` implements trait `DeserHelper<T>`
 ...
    | impl_seq!(Vec<T>, Vec<DeserType<'a, T>>);
    | ---------------------------------------- in this macro invocation
-   = note: required for `Vec<A>` to implement `DeserInner`
+   = note: required for `Vec<A>` to implement `HasDeserType`
 note: required by a bound in `__check_type_covariance`
   --> src/deser/mod.rs
    |
-   | pub fn __check_type_covariance<T: DeserInner>() {
-   |                                   ^^^^^^^^^^ required by this bound in `__check_type_covariance`
+   | pub fn __check_type_covariance<T: HasDeserType>() {
+   |                                   ^^^^^^^^^^^^ required by this bound in `__check_type_covariance`
    = note: this error originates in the macro `impl_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
@@ -140,16 +139,23 @@ error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice,
    |
    = note: types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap
    = note: if `A` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`
-   = note: required for `Vec<A>` to implement `DeserInner`
+   = note: required for `Vec<A>` to implement `HasDeserType`
+note: required by a bound in `EPS_ALIGN_OF`
+  --> src/deser/mod.rs
+   |
+   | pub trait DeserInner: HasDeserType {
+   |                       ^^^^^^^^^^^^ required by this bound in `DeserInner::EPS_ALIGN_OF`
+...
+   |     const EPS_ALIGN_OF: usize;
+   |
 
-error[E0277]: `Vec<A>` cannot be deserialized by ε-serde, as it does not implement `DeserInner`
+error[E0277]: `Vec<A>` has no deserialization type
   --> tests/fail/seq_param_not_deep.rs:12:14
    |
 12 |     payload: Vec<A>,
-   |              ^^^^^^ `Vec<A>` does not implement `DeserInner`
+   |              ^^^^^^ the trait `DeserHelper<_>` is not implemented for `Vec<A>`
    |
-   = help: the trait `DeserHelper<_>` is not implemented for `Vec<A>`
-   = note: types deriving `Epserde` implement `SerInner` and `DeserInner`; the standard types supported by ε-serde implement them when their type parameters do
+   = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
 help: `Vec<T>` implements trait `DeserHelper<T>`
   --> src/impls/vec.rs
    |
@@ -161,7 +167,88 @@ help: `Vec<T>` implements trait `DeserHelper<T>`
 ...
    | impl_seq!(Vec<T>, Vec<DeserType<'a, T>>);
    | ---------------------------------------- in this macro invocation
-   = note: required for `Vec<A>` to implement `DeserInner`
+   = note: required for `Vec<A>` to implement `HasDeserType`
+note: required by a bound in `EPS_ALIGN_OF`
+  --> src/deser/mod.rs
+   |
+   | pub trait DeserInner: HasDeserType {
+   |                       ^^^^^^^^^^^^ required by this bound in `DeserInner::EPS_ALIGN_OF`
+...
+   |     const EPS_ALIGN_OF: usize;
+   = note: this error originates in the macro `impl_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
+  --> tests/fail/seq_param_not_deep.rs:12:14
+   |
+12 |     payload: Vec<A>,
+   |              ^^^^^^ `A` does not implement `CopyType`
+   |
+   = note: types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap
+   = note: if `A` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`
+   = note: required for `Vec<A>` to implement `HasDeserType`
+note: required by a bound in `_deser_full_inner`
+  --> src/deser/mod.rs
+   |
+   | pub trait DeserInner: HasDeserType {
+   |                       ^^^^^^^^^^^^ required by this bound in `DeserInner::_deser_full_inner`
+...
+   |     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> Result<Self>;
+   |
+
+error[E0277]: `Vec<A>` has no deserialization type
+  --> tests/fail/seq_param_not_deep.rs:12:14
+   |
+12 |     payload: Vec<A>,
+   |              ^^^^^^ the trait `DeserHelper<_>` is not implemented for `Vec<A>`
+   |
+   = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
+help: `Vec<T>` implements trait `DeserHelper<T>`
+  --> src/impls/vec.rs
+   |
+   |         impl<T: ZeroCopy> DeserHelper<Zero> for $ty {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<epserde::traits::Zero>`
+...
+   |         impl<T: DeepCopy + DeserInner> DeserHelper<Deep> for $ty {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<Deep>`
+...
+   | impl_seq!(Vec<T>, Vec<DeserType<'a, T>>);
+   | ---------------------------------------- in this macro invocation
+   = note: required for `Vec<A>` to implement `HasDeserType`
+note: required by a bound in `_deser_full_inner`
+  --> src/deser/mod.rs
+   |
+   | pub trait DeserInner: HasDeserType {
+   |                       ^^^^^^^^^^^^ required by this bound in `DeserInner::_deser_full_inner`
+...
+   |     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> Result<Self>;
+   = note: this error originates in the macro `impl_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Vec<A>` has no deserialization type
+  --> tests/fail/seq_param_not_deep.rs:12:14
+   |
+12 |     payload: Vec<A>,
+   |              ^^^^^^ the trait `DeserHelper<_>` is not implemented for `Vec<A>`
+   |
+   = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
+help: `Vec<T>` implements trait `DeserHelper<T>`
+  --> src/impls/vec.rs
+   |
+   |         impl<T: ZeroCopy> DeserHelper<Zero> for $ty {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<epserde::traits::Zero>`
+...
+   |         impl<T: DeepCopy + DeserInner> DeserHelper<Deep> for $ty {
+   |         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `DeserHelper<Deep>`
+...
+   | impl_seq!(Vec<T>, Vec<DeserType<'a, T>>);
+   | ---------------------------------------- in this macro invocation
+   = note: required for `Vec<A>` to implement `HasDeserType`
+note: required by a bound in `_deser_eps_inner`
+  --> src/deser/mod.rs
+   |
+   | pub trait DeserInner: HasDeserType {
+   |                       ^^^^^^^^^^^^ required by this bound in `DeserInner::_deser_eps_inner`
+...
+   |     unsafe fn _deser_eps_inner<'a>(backend: &mut SliceWithPos<'a>) -> Result<Self::DeserType<'a>>;
    = note: this error originates in the macro `impl_seq` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`
@@ -172,7 +259,7 @@ error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice,
    |
    = note: types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap
    = note: if `A` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`
-   = note: required for `Vec<A>` to implement `DeserInner`
+   = note: required for `Vec<A>` to implement `HasDeserType`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: the elements of `Vec<A>` cannot be deserialized by ε-serde, as their type implements neither `ZeroCopy` nor `DeepCopy`
@@ -194,5 +281,5 @@ help: `Vec<T>` implements trait `DeserHelper<T>`
 ...
    | impl_seq!(Vec<T>, Vec<DeserType<'a, T>>);
    | ---------------------------------------- in this macro invocation
-   = note: required for `Vec<A>` to implement `DeserInner`
+   = note: required for `Vec<A>` to implement `HasDeserType`
    = note: this error originates in the derive macro `Epserde` which comes from the expansion of the macro `impl_seq` (in Nightly builds, run with -Z macro-backtrace for more info)

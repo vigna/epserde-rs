@@ -67,7 +67,7 @@ macro_rules! impl_seq {
 
         // This delegates to a private helper trait which we can specialize on
         // in stable Rust
-        impl<T: CopyType + DeserInner> DeserInner for $ty
+        impl<T: CopyType + DeserInner> HasDeserType for $ty
         where
             $ty: DeserHelper<<T as CopyType>::Copy, FullType = $ty>,
         {
@@ -78,6 +78,12 @@ macro_rules! impl_seq {
             // elements, and T::DeserType is covariant (enforced by T's own
             // __check_covariance).
             crate::unsafe_assume_covariance!(T);
+        }
+
+        impl<T: CopyType + DeserInner> DeserInner for $ty
+        where
+            $ty: DeserHelper<<T as CopyType>::Copy, FullType = $ty>,
+        {
             const EPS_ALIGN_OF: usize = <$ty>::EPS_ALIGN_OF_IMPL;
 
             #[inline(always)]

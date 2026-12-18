@@ -116,7 +116,7 @@ mod utils;
 /// ```ignore
 /// #[derive(Epserde)]
 /// #[epserde(bound(
-///     deser = "for<'a> <B as DeserInner>::DeserType<'a>: WordType<Word = B::Word>"
+///     deser = "for<'a> <B as HasDeserType>::DeserType<'a>: WordType<Word = B::Word>"
 /// ))]
 /// pub struct BitFieldVec<B: WordType = Vec<usize>> {
 ///     bits: B,

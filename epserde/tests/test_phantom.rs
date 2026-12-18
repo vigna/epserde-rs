@@ -339,7 +339,7 @@ fn test_only_phantom_deser_data() -> anyhow::Result<()> {
         unsafe { <OnlyPhantomDeserData<Vec<i32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
     assert_eq!(eps.other, obj.other);
     // The phantom slot must be PhantomDeserData<&[i32]> after T is
-    // substituted into <Vec<i32> as DeserInner>::DeserType<'_>.
+    // substituted into <Vec<i32> as HasDeserType>::DeserType<'_>.
     let _phantom_check: PhantomDeserData<&[i32]> = eps.phantom;
 
     Ok(())

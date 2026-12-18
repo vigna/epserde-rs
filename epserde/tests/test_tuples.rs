@@ -66,10 +66,13 @@ fn test_tuple_is_zero_copy_forwarded() {
             Ok(())
         }
     }
-    impl DeserInner for Fake {
-        epserde::check_covariance!();
-        const EPS_ALIGN_OF: usize = align_of::<Self>();
+    impl HasDeserType for Fake {
         type DeserType<'a> = Self;
+        epserde::check_covariance!();
+    }
+
+    impl DeserInner for Fake {
+        const EPS_ALIGN_OF: usize = align_of::<Self>();
         unsafe fn _deser_full_inner(
             _backend: &mut impl ReadWithPos,
         ) -> epserde::deser::Result<Self> {

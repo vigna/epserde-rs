@@ -241,7 +241,7 @@ pub unsafe trait CopyType: Sized {
 /// automatically implemented by a blanket implementation.
 ///
 /// Note that we require `SerInner<SerType = Self>` but just `DeserInner` and
-/// not, say, `DeserInner<DeserType<'_> = &Self>`, which would be natural for
+/// not, say, `HasDeserType<DeserType<'_> = &Self>`, which would be natural for
 /// user-defined zero-copy types, because primitive types and standard zero-copy
 /// zero-sized types such as `()` and `PhantomData` have deserialization type
 /// `Self`.

@@ -18,7 +18,7 @@ use core::{hash::Hash, marker::PhantomData, mem::transmute};
 pub use epserde_derive::{Epserde, TypeInfo};
 
 use crate::{
-    deser::{DeserInner, DeserType, ReadWithPos, SliceWithPos},
+    deser::{DeserInner, DeserType, HasDeserType, ReadWithPos, SliceWithPos},
     ser::{SerInner, WriteWithNames},
     traits::{AlignHash, CopyType, PadTo, TypeHash, Zero},
 };
@@ -62,6 +62,7 @@ pub mod prelude {
     pub use crate::deser::DeserType;
     pub use crate::deser::Deserialize;
     pub use crate::deser::Flags;
+    pub use crate::deser::HasDeserType;
     pub use crate::deser::MemCase;
     pub use crate::deser::ReadWithPos;
     pub use crate::deser::SliceWithPos;
@@ -226,16 +227,20 @@ impl<T> SerInner for PhantomDeserData<T> {
 }
 
 #[allow(deprecated)]
-impl<T: DeserInner> DeserInner for PhantomDeserData<T> {
+impl<T: HasDeserType> HasDeserType for PhantomDeserData<T> {
+    type DeserType<'a> = PhantomDeserData<T::DeserType<'a>>;
     // SAFETY: it is a zero-sized type
     unsafe_assume_covariance!();
+}
+
+#[allow(deprecated)]
+impl<T: DeserInner> DeserInner for PhantomDeserData<T> {
     const EPS_ALIGN_OF: usize = align_of::<Self>();
 
     #[inline(always)]
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(PhantomDeserData(PhantomData))
     }
-    type DeserType<'a> = PhantomDeserData<T::DeserType<'a>>;
     #[inline(always)]
     unsafe fn _deser_eps_inner<'a>(
         _backend: &mut SliceWithPos<'a>,

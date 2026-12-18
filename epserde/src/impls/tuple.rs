@@ -143,9 +143,12 @@ macro_rules! impl_tuples {
             }
         }
 
-        impl<T: ZeroCopy> DeserInner for ($($t,)*) {
-            check_covariance!();
+        impl<T: ZeroCopy> HasDeserType for ($($t,)*) {
             type DeserType<'a> = &'a ($($t,)*);
+            check_covariance!();
+        }
+
+        impl<T: ZeroCopy> DeserInner for ($($t,)*) {
             const EPS_ALIGN_OF: usize = crate::deser::__max_align(align_of::<Self>(), Self::PAD_TO);
 
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {

@@ -196,7 +196,7 @@ fn ser(value: &impl Serialize) -> Result<Vec<u8>> {
 fn check<T>(values: &[T], layout: &[Option<u8>]) -> Result<()>
 where
     T: ZeroCopy + PartialEq + Debug,
-    Vec<T>: Serialize + Deserialize + for<'a> DeserInner<DeserType<'a> = &'a [T]>,
+    Vec<T>: Serialize + Deserialize + for<'a> HasDeserType<DeserType<'a> = &'a [T]>,
 {
     let name = core::any::type_name::<T>();
     let values = dirty(values, layout);

@@ -98,10 +98,14 @@ macro_rules! impl_range {
             }
         }
 
-        impl<Idx: DeserInner> DeserInner for $ty<Idx> {
+        impl<Idx: HasDeserType> HasDeserType for $ty<Idx> {
+            type DeserType<'a> = $ty<DeserType<'a, Idx>>;
             // SAFETY: ranges are covariant in Idx, and Idx::DeserType is
             // covariant (enforced by Idx's own __check_covariance).
             crate::unsafe_assume_covariance!(Idx);
+        }
+
+        impl<Idx: DeserInner> DeserInner for $ty<Idx> {
             const EPS_ALIGN_OF: usize = Idx::EPS_ALIGN_OF;
 
             #[inline(always)]
@@ -109,7 +113,6 @@ macro_rules! impl_range {
                 $(let $field = unsafe { Idx::_deser_full_inner(backend) }?;)+
                 Ok($new)
             }
-            type DeserType<'a> = $ty<DeserType<'a, Idx>>;
             #[inline(always)]
             unsafe fn _deser_eps_inner<'a>(
                 backend: &mut SliceWithPos<'a>,

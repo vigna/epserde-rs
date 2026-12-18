@@ -1340,9 +1340,11 @@ macro_rules! assert_no_utf8_scan {
 ///         Ok(())
 ///     }
 /// }
-/// impl DeserInner for HandWritten {
+/// impl HasDeserType for HandWritten {
 ///     type DeserType<'a> = Self;
 ///     epserde::check_covariance!();
+/// }
+/// impl DeserInner for HandWritten {
 ///     const EPS_ALIGN_OF: usize = 128;
 ///     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
 ///         Ok(Self)
@@ -1381,9 +1383,11 @@ macro_rules! assert_no_utf8_scan {
 ///         Ok(())
 ///     }
 /// }
-/// impl DeserInner for HandWritten {
+/// impl HasDeserType for HandWritten {
 ///     type DeserType<'a> = Self;
 ///     epserde::check_covariance!();
+/// }
+/// impl DeserInner for HandWritten {
 ///     const EPS_ALIGN_OF: usize = 100;
 ///     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
 ///         Ok(Self)

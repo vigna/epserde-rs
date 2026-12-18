@@ -11,7 +11,7 @@
 //!
 //! [ε-copy deserialized]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked
 
-use crate::{DeserInner, deser::DeserType, ser::SerInner};
+use crate::deser::{DeserType, HasDeserType};
 use aliasable::boxed::AliasableBox;
 use bitflags::bitflags;
 use core::fmt;
@@ -149,16 +149,16 @@ impl MemBackend {
     }
 }
 
-/// A transparent wrapper that implements the ε-serde (de)serialization traits
-/// with (de)serialization type equal to `T`.
+/// A transparent wrapper whose deserialization type is `T`.
 ///
 /// The only purpose of this wrapper is to make [encasing] of arbitrary owned
 /// types possible, since the parameter of a [`MemCase`] must implement
-/// [`DeserInner`].
+/// [`HasDeserType`]. The wrapper implements no other trait of ε-serde, so it
+/// cannot be serialized or deserialized.
 ///
-/// No instance of this structure will ever be accessible to the user. All
-/// methods are unimplemented. If the convenience type alias [`MemOwned<T>`] is
-/// used, the user does not even have to ever mention this type.
+/// No instance of this structure will ever be accessible to the user. If the
+/// convenience type alias [`MemOwned<T>`] is used, the user does not even have
+/// to ever mention this type.
 ///
 /// [encasing]: MemCase::encase
 /// [`MemOwned<T>`]: MemOwned
@@ -176,39 +176,13 @@ pub struct Owned<T>(T);
 /// [implementation of `From<T>` for `MemOwned<T>`]: struct.MemCase.html#impl-From<T>-for-MemCase<Owned<T>>
 pub type MemOwned<T> = MemCase<Owned<T>>;
 
-impl<T> DeserInner for Owned<T> {
+impl<T> HasDeserType for Owned<T> {
     type DeserType<'a> = T;
-
     #[inline(always)]
     fn __check_covariance<'__long: '__short, '__short>(
         proof: super::CovariantProof<Self::DeserType<'__long>>,
     ) -> super::CovariantProof<Self::DeserType<'__short>> {
         proof
-    }
-
-    const EPS_ALIGN_OF: usize = align_of::<Self>();
-
-    unsafe fn _deser_full_inner(_backend: &mut impl super::ReadWithPos) -> super::Result<Self> {
-        unimplemented!();
-    }
-
-    unsafe fn _deser_eps_inner<'a>(
-        _backend: &mut super::SliceWithPos<'a>,
-    ) -> super::Result<Self::DeserType<'a>> {
-        unimplemented!();
-    }
-}
-
-impl<T> SerInner for Owned<T> {
-    type SerType = T;
-
-    const IS_ZERO_COPY: bool = false;
-
-    unsafe fn _ser_inner(
-        &self,
-        _backend: &mut impl crate::ser::WriteWithNames,
-    ) -> crate::ser::Result<()> {
-        unimplemented!();
     }
 }
 
@@ -226,7 +200,7 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 /// and [`Deref`], and an implementation of [`PartialEq`] and [`Eq`] whenever
 /// the inner type supports them.
 ///
-/// A [`MemCase`] is parameterized by a type `S` implementing [`DeserInner`],
+/// A [`MemCase`] is parameterized by a type `S` implementing [`HasDeserType`],
 /// but it stores an inner instance of type [`DeserType<'static, S>`]. The
 /// references contained in the latter point inside the [`MemBackend`] (i.e., a
 /// [`MemCase`] is in general self-referential). You must use [`uncase`] to get
@@ -261,7 +235,7 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 ///    blanket impl for arbitrary structs.
 /// 2. **Stronger covariance check.** [`Yokeable`] is an unsafe trait whose
 ///    lifetime cast is sound only by contract. We instead prove covariance with
-///    the compiler-checked [`CovariantProof`] / [`DeserInner::__check_covariance`]
+///    the compiler-checked [`CovariantProof`] / [`HasDeserType::__check_covariance`]
 ///    machinery.
 /// 3. **No support for arbitrary owned instances.** [`encase`] wraps an
 ///    *arbitrary* owned `T` (see the [`From`] impl for [`MemOwned<T>`]) with no
@@ -291,17 +265,17 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 /// instance implements [`Index<usize>`]:
 ///
 /// ```
-/// use epserde::deser::{MemCase, DeserInner};
+/// use epserde::deser::{MemCase, HasDeserType};
 /// use core::ops::Index;
 ///
-/// fn do_something<S: for<'a> DeserInner<DeserType<'a>: Index<usize, Output = usize>>>(
+/// fn do_something<S: for<'a> HasDeserType<DeserType<'a>: Index<usize, Output = usize>>>(
 ///     indexable: MemCase<S>
 /// ) -> usize{
 ///     indexable.uncase()[0]
 /// }
 ///```
 #[cfg_attr(feature = "mem_dbg", derive(mem_dbg::MemDbg, mem_dbg::MemSize))]
-pub struct MemCase<S: DeserInner>(
+pub struct MemCase<S: HasDeserType>(
     pub(crate) MaybeDangling<DeserType<'static, S>>,
     pub(crate) MemBackend,
 );
@@ -325,7 +299,7 @@ impl<T> MemCase<Owned<T>> {
     }
 }
 
-impl<S: DeserInner> MemCase<S> {
+impl<S: HasDeserType> MemCase<S> {
     /// Returns a reference to the instance contained in this [`MemCase`].
     ///
     /// Both the lifetime of the returned reference and the lifetime of
@@ -337,7 +311,7 @@ impl<S: DeserInner> MemCase<S> {
         super::__check_type_covariance::<S>();
         // SAFETY: 'static outlives 'a, and DeserType<'_, S> is covariant in its
         // lifetime parameter, as enforced by the required method
-        // DeserInner::__check_covariance.
+        // HasDeserType::__check_covariance.
         // &*self.0 derefs the MaybeDangling wrapper to &DeserType<'static, S>.
         unsafe { core::mem::transmute::<&'a DeserType<'static, S>, &'a DeserType<'a, S>>(&*self.0) }
     }
@@ -359,7 +333,7 @@ impl<S: DeserInner> MemCase<S> {
     }
 }
 
-impl<S: DeserInner> fmt::Debug for MemCase<S>
+impl<S: HasDeserType> fmt::Debug for MemCase<S>
 where
     for<'a> DeserType<'a, S>: fmt::Debug,
 {
@@ -398,10 +372,10 @@ impl<T> From<T> for MemCase<Owned<T>> {
 // mmap_rs::Mmap implements Send and Sync (in mmap-rs 0.7 all platform mapping
 // types implement them explicitly). The deserialized value is covered by the
 // where clauses, which require the deserialization type of S to be Send/Sync.
-unsafe impl<S: DeserInner> Send for MemCase<S> where DeserType<'static, S>: Send {}
-unsafe impl<S: DeserInner> Sync for MemCase<S> where DeserType<'static, S>: Sync {}
+unsafe impl<S: HasDeserType> Send for MemCase<S> where DeserType<'static, S>: Send {}
+unsafe impl<S: HasDeserType> Sync for MemCase<S> where DeserType<'static, S>: Sync {}
 
-impl<A: ?Sized, S: DeserInner> AsRef<A> for MemCase<S>
+impl<A: ?Sized, S: HasDeserType> AsRef<A> for MemCase<S>
 where
     for<'a> DeserType<'a, S>: AsRef<A>,
 {
@@ -410,7 +384,7 @@ where
     }
 }
 
-impl<A: ?Sized, S: DeserInner> core::ops::Deref for MemCase<S>
+impl<A: ?Sized, S: HasDeserType> core::ops::Deref for MemCase<S>
 where
     for<'a> DeserType<'a, S>: core::ops::Deref<Target = A>,
 {
@@ -421,7 +395,7 @@ where
     }
 }
 
-impl<S: DeserInner> PartialEq<MemCase<S>> for MemCase<S>
+impl<S: HasDeserType> PartialEq<MemCase<S>> for MemCase<S>
 where
     for<'a, 'b> DeserType<'a, S>: PartialEq<DeserType<'b, S>>,
 {
@@ -430,7 +404,7 @@ where
     }
 }
 
-impl<S: DeserInner> Eq for MemCase<S>
+impl<S: HasDeserType> Eq for MemCase<S>
 where
     for<'a, 'b> DeserType<'a, S>: PartialEq<DeserType<'b, S>>,
     for<'a> DeserType<'a, S>: Eq,

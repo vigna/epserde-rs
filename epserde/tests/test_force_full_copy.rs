@@ -171,7 +171,7 @@ fn test_force_full_copy_mixed_eps_copy_and_pinned() -> anyhow::Result<()> {
 
 // Default behavior with T appearing both directly and inside a wrapper. In both
 // fields T is a replaceable parameter, so both occurrences are substituted, and
-// both slots end up as <T as DeserInner>::DeserType<'_>.
+// both slots end up as <T as HasDeserType>::DeserType<'_>.
 #[derive(Epserde, Debug, PartialEq, Eq, Clone)]
 struct Mixed<T> {
     direct: T,

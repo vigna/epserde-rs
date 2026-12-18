@@ -20,6 +20,17 @@
 - `ReadWithPos` has a new required method `skip_padding`, used by the code
   of full-copy deserialization.
 
+- The deserialization type is in its own trait, `HasDeserType`, a supertrait
+  of `DeserInner`: write `<T as HasDeserType>::DeserType<'a>` in place of
+  `<T as DeserInner>::DeserType<'a>`, and `HasDeserType<DeserType<'a> = ...>`
+  in place of `DeserInner<DeserType<'a> = ...>` (the alias `DeserType<'a, T>`
+  works as before). Hand-written implementations move `DeserType` and the
+  covariance check (`check_covariance!` or `unsafe_assume_covariance!`) to an
+  implementation of `HasDeserType`. `MemCase<S>` requires `S: HasDeserType`.
+
+- `Owned<T>` implements `HasDeserType` only: it was never possible to serialize
+  or deserialize it (the methods panicked), and now it is a compile-time error.
+
 - The feature `checked` does not exist: the module `checked`, the safe
   methods, and the attributes and macros asserting properties of types are
   always available. Remove `checked` from the features you enable.

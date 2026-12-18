@@ -86,7 +86,7 @@ impl<T: DeepCopy, const N: usize> SerHelper<Deep> for [T; N] {
     }
 }
 
-impl<T: CopyType + DeserInner, const N: usize> DeserInner for [T; N]
+impl<T: CopyType + DeserInner, const N: usize> HasDeserType for [T; N]
 where
     [T; N]: DeserHelper<<T as CopyType>::Copy, FullType = [T; N]>,
 {
@@ -96,7 +96,12 @@ where
     // covariant in their element type, and T::DeserType is covariant
     // (enforced by T's own __check_covariance).
     crate::unsafe_assume_covariance!(T);
+}
 
+impl<T: CopyType + DeserInner, const N: usize> DeserInner for [T; N]
+where
+    [T; N]: DeserHelper<<T as CopyType>::Copy, FullType = [T; N]>,
+{
     const EPS_ALIGN_OF: usize = <[T; N] as DeserHelper<<T as CopyType>::Copy>>::EPS_ALIGN_OF_IMPL;
 
     #[inline(always)]

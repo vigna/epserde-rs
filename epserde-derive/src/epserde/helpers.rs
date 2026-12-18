@@ -78,7 +78,7 @@ pub(crate) fn gen_epserde_parts(
     let generics_for_ser_type = gen_generics_for_ser_type(ctx, &params);
     // A type parameter that is both ε-copy and full-copy produces
     // a slot mismatch in the generated _deser_eps_inner: one occurrence
-    // becomes <T as DeserInner>::DeserType<'_>, the other stays as T. The
+    // becomes <T as HasDeserType>::DeserType<'_>, the other stays as T. The
     // user can resolve the conflict with a bound that forces DeserType<'_>
     // = T (automatic for ZeroCopy types). The assertion below requests
     // EitherFullOrEpsCopy for each conflicting parameter so that, when the
@@ -217,15 +217,21 @@ pub(crate) fn gen_zero_copy_impl(
         }
 
         #[automatically_derived]
-        impl #generics_for_impl ::epserde::deser::DeserInner for #name #generics_for_type #deser_where_clause
+        impl #generics_for_impl ::epserde::deser::HasDeserType for #name #generics_for_type #deser_where_clause
         {
+            type DeserType<'__epserde__desertype> = &'__epserde__desertype Self;
+
             #[inline(always)]
             fn __check_covariance<'__epserde__long: '__epserde__short, '__epserde__short>(
                 proof: ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__long>>,
             ) -> ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__short>> {
                 proof
             }
+        }
 
+        #[automatically_derived]
+        impl #generics_for_impl ::epserde::deser::DeserInner for #name #generics_for_type #deser_where_clause
+        {
             const EPS_ALIGN_OF: usize = ::epserde::deser::__max_align(
                 ::core::mem::align_of::<Self>(),
                 <Self as ::epserde::traits::PadTo>::PAD_TO,
@@ -236,8 +242,6 @@ pub(crate) fn gen_zero_copy_impl(
             ) -> ::core::result::Result<Self, ::epserde::deser::Error> {
                 unsafe { ::epserde::deser::helpers::deser_full_zero::<Self>(backend) }
             }
-
-            type DeserType<'__epserde__desertype> = &'__epserde__desertype Self;
 
             unsafe fn _deser_eps_inner<'__epserde__deser__eps>(
                 backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps>,
@@ -360,7 +364,9 @@ pub(crate) fn gen_deep_copy_impl(
         }
 
         #[automatically_derived]
-        impl #generics_for_impl ::epserde::deser::DeserInner for #name #generics_for_type #deser_where_clause {
+        impl #generics_for_impl ::epserde::deser::HasDeserType for #name #generics_for_type #deser_where_clause {
+            type DeserType<'__epserde__desertype> = #name<#(#generics_for_deser_type,)*>;
+
             #[allow(clippy::useless_transmute)]
             #[inline(always)]
             fn __check_covariance<'__epserde__long: '__epserde__short, '__epserde__short>(
@@ -374,7 +380,10 @@ pub(crate) fn gen_deep_copy_impl(
                 )*
                 unsafe { ::core::mem::transmute(proof) }
             }
+        }
 
+        #[automatically_derived]
+        impl #generics_for_impl ::epserde::deser::DeserInner for #name #generics_for_type #deser_where_clause {
             const EPS_ALIGN_OF: usize = {
                 #[allow(unused_mut)]
                 let mut eps_align_of = 1;
@@ -394,8 +403,6 @@ pub(crate) fn gen_deep_copy_impl(
 
                 #full_body
             }
-
-            type DeserType<'__epserde__desertype> = #name<#(#generics_for_deser_type,)*>;
 
             unsafe fn _deser_eps_inner<'__epserde__deser__eps>(
                 backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps>,

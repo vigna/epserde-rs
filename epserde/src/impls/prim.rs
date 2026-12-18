@@ -68,9 +68,12 @@ macro_rules! impl_prim_ser_des {
             }
         }
 
-        impl DeserInner for $ty {
+        impl HasDeserType for $ty {
             type DeserType<'a> = Self;
             check_covariance!();
+        }
+
+        impl DeserInner for $ty {
             // The value is copied, so no alignment is necessary
             const EPS_ALIGN_OF: usize = 1;
 
@@ -118,12 +121,15 @@ macro_rules! impl_prim_ser_des_via {
             }
         }
 
-        impl DeserInner for $ty {
+        impl HasDeserType for $ty {
             // Note that primitive types are declared zero-copy to be able to
             // be part of zero-copy types, but we actually deserialize
             // them in isolation as values.
             type DeserType<'a> = Self;
             check_covariance!();
+        }
+
+        impl DeserInner for $ty {
             // The value is copied, so no alignment is necessary
             const EPS_ALIGN_OF: usize = 1;
 
@@ -239,8 +245,14 @@ macro_rules! impl_unit_ser_des {
             }
         }
 
-        impl<$($g)*> DeserInner for $ty {
+        impl<$($g)*> HasDeserType for $ty {
+            // Zero-sized types from the standard library are ε-copy deserialized
+            // by value
+            type DeserType<'a> = Self;
             crate::check_covariance!();
+        }
+
+        impl<$($g)*> DeserInner for $ty {
             // Nothing is serialized, so no alignment is necessary
             const EPS_ALIGN_OF: usize = 1;
 
@@ -248,9 +260,6 @@ macro_rules! impl_unit_ser_des {
             unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
                 Ok($value)
             }
-            // Zero-sized types from the standard library are ε-copy deserialized
-            // by value
-            type DeserType<'a> = Self;
             #[inline(always)]
             unsafe fn _deser_eps_inner<'a>(
                 _backend: &mut SliceWithPos<'a>,
@@ -370,11 +379,15 @@ macro_rules! impl_enum {
             }
         }
 
-        impl<$($p: DeserInner),+> DeserInner for $ty<$($p),+> {
+        impl<$($p: HasDeserType),+> HasDeserType for $ty<$($p),+> {
+            type DeserType<'a> = $ty<$(DeserType<'a, $p>),+>;
             // SAFETY: the enum is covariant in its parameters, and their
             // DeserType is covariant (enforced by their own
             // __check_covariance).
             crate::unsafe_assume_covariance!($($p),+);
+        }
+
+        impl<$($p: DeserInner),+> DeserInner for $ty<$($p),+> {
             const EPS_ALIGN_OF: usize = {
                 let mut align = 1;
                 $(align = crate::deser::__max_align(align, $p::EPS_ALIGN_OF);)+
@@ -388,8 +401,6 @@ macro_rules! impl_enum {
                     tag => Err(deser::Error::InvalidTag(tag as usize)),
                 }
             }
-
-            type DeserType<'a> = $ty<$(DeserType<'a, $p>),+>;
 
             #[inline(always)]
             unsafe fn _deser_eps_inner<'a>(

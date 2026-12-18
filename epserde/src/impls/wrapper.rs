@@ -138,12 +138,14 @@ macro_rules! impl_all {
     ($type:ident) => {
         impl_ser!($type<T>);
 
-        impl<T: DeserInner> DeserInner for $type<T> {
+        impl<T: HasDeserType> HasDeserType for $type<T> {
             type DeserType<'a> = $type<DeserType<'a, T>>;
             // SAFETY: Box/Rc/Arc are covariant in T, and T::DeserType is
             // covariant (enforced by T's own __check_covariance).
             crate::unsafe_assume_covariance!(T);
+        }
 
+        impl<T: DeserInner> DeserInner for $type<T> {
             const EPS_ALIGN_OF: usize = T::EPS_ALIGN_OF;
 
             #[inline(always)]

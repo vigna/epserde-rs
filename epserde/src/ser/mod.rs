@@ -444,12 +444,10 @@ pub trait SerInner {
 ///
 /// Note the bound on the [`SerType`] of `T`: we need to be able to compute type
 /// and alignment hashes for it. We could bound it in the definition of
-/// [`SerInner`], but having the bound here instead gives us more flexibility
-/// and makes the implementation of [`Owned`] easier.
+/// [`SerInner`], but having the bound here instead gives us more flexibility.
 ///
 /// [writes a header]: write_header
 /// [`SerType`]: SerInner::SerType
-/// [`Owned`]: crate::deser::Owned
 impl<T: SerInner<SerType: TypeHash + AlignHash>> Serialize for T {
     unsafe fn ser_on_field_write(&self, backend: &mut impl WriteWithNames) -> Result<()> {
         write_header::<SerType<Self>>(backend)?;

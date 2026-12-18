@@ -4,8 +4,8 @@ error[E0277]: a field deserialization type is inconsistent with `#[epserde(full_
 19 | struct S<F, E>(std::ops::ControlFlow<F, E>);
    |                          ^^^^^^^^^^^ a parameter pinned by `#[epserde(full_copy(...))]` is ε-copy deserialized by this field
    |
-   = help: the trait `FullCopyConsistent<ControlFlow<F, <E as DeserInner>::DeserType<'__epserde__deser__eps>>>` is not implemented for `ControlFlow<<F as DeserInner>::DeserType<'__epserde__deser__eps>, <E as DeserInner>::DeserType<'__epserde__deser__eps>>`
-   = note: the field ε-copy deserializes to `ControlFlow<<F as DeserInner>::DeserType<'__epserde__deser__eps>, <E as DeserInner>::DeserType<'__epserde__deser__eps>>`, but `#[epserde(full_copy(...))]` requires `ControlFlow<F, <E as DeserInner>::DeserType<'__epserde__deser__eps>>`
+   = help: the trait `FullCopyConsistent<ControlFlow<F, <E as HasDeserType>::DeserType<'__epserde__deser__eps>>>` is not implemented for `ControlFlow<<F as HasDeserType>::DeserType<'__epserde__deser__eps>, <E as HasDeserType>::DeserType<'__epserde__deser__eps>>`
+   = note: the field ε-copy deserializes to `ControlFlow<<F as HasDeserType>::DeserType<'__epserde__deser__eps>, <E as HasDeserType>::DeserType<'__epserde__deser__eps>>`, but `#[epserde(full_copy(...))]` requires `ControlFlow<F, <E as HasDeserType>::DeserType<'__epserde__deser__eps>>`
    = note: consider removing that parameter from `#[epserde(full_copy(...))]`
    = note: alternatively, mark this field with `#[epserde(force_full_copy)]`
 note: required by a bound in `__epserde__full__copy__consistency`
@@ -24,8 +24,8 @@ error[E0308]: `?` operator has incompatible types
 19 | struct S<F, E>(std::ops::ControlFlow<F, E>);
    |          - expected this type parameter
    |
-   = note: `?` operator cannot convert from `ControlFlow<<F as DeserInner>::DeserType<'_>, <E as DeserInner>::DeserType<'_>>` to `ControlFlow<F, <E as DeserInner>::DeserType<'__epserde__deser__eps>>`
-   = note: expected enum `ControlFlow<F, <E as DeserInner>::DeserType<'__epserde__deser__eps>>`
-              found enum `ControlFlow<<F as DeserInner>::DeserType<'_>, <E as DeserInner>::DeserType<'_>>`
+   = note: `?` operator cannot convert from `ControlFlow<<F as HasDeserType>::DeserType<'_>, <E as HasDeserType>::DeserType<'_>>` to `ControlFlow<F, <E as HasDeserType>::DeserType<'__epserde__deser__eps>>`
+   = note: expected enum `ControlFlow<F, <E as HasDeserType>::DeserType<'__epserde__deser__eps>>`
+              found enum `ControlFlow<<F as HasDeserType>::DeserType<'_>, <E as HasDeserType>::DeserType<'_>>`
    = note: you might be missing a type parameter or trait bound
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)

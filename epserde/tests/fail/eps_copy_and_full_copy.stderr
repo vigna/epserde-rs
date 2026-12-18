@@ -4,8 +4,8 @@ error[E0277]: type parameter `T` is both full-copy and ε-copy (it appears both 
 14 |     a: T,
    |        ^ this occurrence of `T` in an ε-copy field conflicts with its use in a full-copy field
    |
-   = help: the trait `EitherFullOrEpsCopy<T>` is not implemented for `<T as DeserInner>::DeserType<'_>`
-   = note: consider restricting type parameter `T` with `T: for<'a> DeserInner<DeserType<'a> = T>`
+   = help: the trait `EitherFullOrEpsCopy<T>` is not implemented for `<T as HasDeserType>::DeserType<'_>`
+   = note: consider restricting type parameter `T` with `T: for<'a> HasDeserType<DeserType<'a> = T>`
    = note: alternatively, mark the ε-copy field with `#[epserde(force_full_copy)]`
    = note: alternatively, pin the parameter to full-copy with `#[epserde(full_copy(T))]` on the type
 note: required by a bound in `__epserde__fixed__point__check`
@@ -19,12 +19,15 @@ error[E0308]: `?` operator has incompatible types
   --> tests/fail/eps_copy_and_full_copy.rs:12:10
    |
 12 | #[derive(Epserde)]
-   |          ^^^^^^^ expected `Inner<<T as DeserInner>::DeserType<'_>>`, found `Inner<T>`
+   |          ^^^^^^^ expected `Inner<_>`, found `Inner<T>`
 13 | struct Outer<T: DeepCopy> {
    |              - found this type parameter
    |
-   = note: `?` operator cannot convert from `Inner<T>` to `Inner<<T as DeserInner>::DeserType<'__epserde__deser__eps>>`
-   = note: expected struct `Inner<<T as DeserInner>::DeserType<'__epserde__deser__eps>>`
+   = note: `?` operator cannot convert from `Inner<T>` to `Inner<<T as HasDeserType>::DeserType<'__epserde__deser__eps>>`
+   = note: expected struct `Inner<<T as HasDeserType>::DeserType<'__epserde__deser__eps>>`
               found struct `Inner<T>`
-   = note: you might be missing a type parameter or trait bound
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider further restricting this bound
+   |
+13 | struct Outer<T: DeepCopy<DeserType<'__epserde__deser__eps> = T>> {
+   |                         +++++++++++++++++++++++++++++++++++++++

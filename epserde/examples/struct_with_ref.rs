@@ -56,12 +56,13 @@ impl<'a> SerInner for S<'a> {
     }
 }
 
-impl DeserInner for S<'_> {
+impl HasDeserType for S<'_> {
     type DeserType<'b> = S<'b>;
-
     // Checks that the deserialization type is covariant in its lifetime
     epserde::check_covariance!();
+}
 
+impl DeserInner for S<'_> {
     const EPS_ALIGN_OF: usize = <Box<[u8]>>::EPS_ALIGN_OF;
 
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
