@@ -148,13 +148,15 @@ macro_rules! impl_tuples {
             check_covariance!();
         }
 
-        impl<T: ZeroCopy> DeserInner for ($($t,)*) {
-            const EPS_ALIGN_OF: usize = crate::deser::__max_align(align_of::<Self>(), Self::PAD_TO);
-
+        impl<T: ZeroCopy> DeserFullInner for ($($t,)*) {
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
                 const { Self::ASSERT_LAYOUT };
                 unsafe { deser_full_zero::<($($t,)*)>(backend) }
             }
+        }
+
+        impl<T: ZeroCopy> DeserEpsInner for ($($t,)*) {
+            const EPS_ALIGN_OF: usize = crate::deser::__max_align(align_of::<Self>(), Self::PAD_TO);
 
             unsafe fn _deser_eps_inner<'a>(
                 backend: &mut SliceWithPos<'a>,

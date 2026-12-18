@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-use epserde::{deser::DeserInner, prelude::*, ser::SerType};
+use epserde::{prelude::*, ser::SerType};
 use std::marker::PhantomData;
 #[derive(Epserde, Debug, PartialEq, Eq, Clone)]
 struct Data<A: PartialEq = usize, const Q: usize = 3> {
@@ -145,7 +145,7 @@ enum DeepCopyEnumParam<T: ZeroCopy> {
 
 // Test #[epserde(bound(...))] for pinning associated types.
 trait HasWord {
-    type Word: epserde::ser::SerInner + DeserInner + Copy + 'static;
+    type Word: epserde::ser::SerInner + DeserFullInner + DeserEpsInner + Copy + 'static;
 }
 
 impl HasWord for Vec<usize> {
@@ -214,7 +214,8 @@ fn test_relaxed_bound_param() -> anyhow::Result<()> {
 }
 
 // A parameter declared phantom must be left completely untouched: no
-// SerType/DeserType substitution and no SerInner/DeserInner bounds. This
+// SerType/DeserType substitution and no bounds on serialization or
+// deserialization traits. This
 // makes it possible to instantiate the parameter with a type that is not
 // serializable at all, such as str, when nested field types hold the
 // parameter only in PhantomData slots the derive cannot see.

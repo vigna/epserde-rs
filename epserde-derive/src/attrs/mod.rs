@@ -51,7 +51,7 @@ pub(crate) struct EpserdeAttrs {
     /// Whether `#[epserde(no_utf8_scan)]` was specified, which asserts that
     /// checked deserialization of the type does not validate strings.
     pub(crate) no_utf8_scan: bool,
-    /// Additional where-clause predicates for `DeserInner` impl from
+    /// Additional where-clause predicates for `DeserFullInner`/`DeserEpsInner` impl from
     /// `#[epserde(bound(deser = "..."))]`.
     pub(crate) deser_bounds: Vec<WherePredicate>,
     /// Additional where-clause predicates for `SerInner` impl from
@@ -63,7 +63,7 @@ pub(crate) struct EpserdeAttrs {
     pub(crate) full_copy_params: Vec<syn::Ident>,
     /// Type-parameter idents listed in `#[epserde(phantom(...))]`. These are
     /// declared phantom throughout the type and left completely untouched: no
-    /// `SerType`/`DeserType` substitution and no `SerInner`/`DeserInner`
+    /// `SerType`/`DeserType` substitution and no `SerInner`/`DeserFullInner`/`DeserEpsInner`
     /// bounds.
     pub(crate) phantom_params: Vec<syn::Ident>,
 }

@@ -117,8 +117,8 @@ pub(crate) struct FieldClassification<'a> {
     /// All the [replaceable] parameters of an ε-copy field, including those
     /// listed in `#[epserde(full_copy(...))]`. For ε-copy fields the field-type
     /// bound is suppressed (it would [shadow the `DeserType<'_>` projection]),
-    /// so the caller emits an explicit `T: DeserInner` bound for each of these.
-    /// Parameters of full-copy fields instead obtain `DeserInner` from their
+    /// so the caller emits an explicit `T: DeserFullInner + DeserEpsInner` bound for each of these.
+    /// Parameters of full-copy fields instead obtain `DeserFullInner`/`DeserEpsInner` from their
     /// field-type bound, so they are not collected here.
     ///
     /// [shadow the `DeserType<'_>` projection]: https://github.com/rust-lang/rust/issues/152409
@@ -211,9 +211,9 @@ impl<'a> FieldClassification<'a> {
         }
 
         if has_eps {
-            // The field-type DeserInner bound is suppressed for ε-copy fields,
+            // The field-type DeserFullInner/DeserEpsInner bound is suppressed for ε-copy fields,
             // so each parameter of this field, listed in full_copy(...) or not,
-            // needs an explicit DeserInner bound emitted by the caller.
+            // needs an explicit DeserFullInner/DeserEpsInner bound emitted by the caller.
             self.deser_inner_params.extend(&field_occ);
             let mut field_seq_deep = HashSet::new();
             collect_seq_forced_deep_params(

@@ -323,7 +323,7 @@ fn test_eps_copy_field_remains_tight() -> Result<()> {
 }
 
 // The alignments are usable in constant expressions
-const _: () = assert!(<Vec<u64> as DeserInner>::EPS_ALIGN_OF == 8);
+const _: () = assert!(<Vec<u64> as DeserEpsInner>::EPS_ALIGN_OF == 8);
 const _: () = assert!(<u64 as PadTo>::PAD_TO == 8);
 
 // Alignments larger than that of the blocks allocated by the methods loading

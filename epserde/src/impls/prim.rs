@@ -73,16 +73,19 @@ macro_rules! impl_prim_ser_des {
             check_covariance!();
         }
 
-        impl DeserInner for $ty {
-            // The value is copied, so no alignment is necessary
-            const EPS_ALIGN_OF: usize = 1;
-
+        impl DeserFullInner for $ty {
             #[inline(always)]
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<$ty> {
                 let mut buf = [0; size_of::<$ty>()];
                 backend.read_exact(&mut buf)?;
                 Ok(<$ty>::from_ne_bytes(buf))
             }
+        }
+
+        impl DeserEpsInner for $ty {
+            // The value is copied, so no alignment is necessary
+            const EPS_ALIGN_OF: usize = 1;
+
             #[inline(always)]
             unsafe fn _deser_eps_inner<'a>(
                 backend: &mut SliceWithPos<'a>,
@@ -102,7 +105,7 @@ impl_prim_ser_des!(
     isize, i8, i16, i32, i64, i128, usize, u8, u16, u32, u64, u128, f32, f64
 );
 
-/// Implements [`SerInner`] and [`DeserInner`] for primitive types with invalid
+/// Implements [`SerInner`] and the deserialization traits for primitive types with invalid
 /// bit patterns using the implementations of a base type, which is the type of
 /// the serialized value.
 ///
@@ -129,10 +132,7 @@ macro_rules! impl_prim_ser_des_via {
             check_covariance!();
         }
 
-        impl DeserInner for $ty {
-            // The value is copied, so no alignment is necessary
-            const EPS_ALIGN_OF: usize = 1;
-
+        impl DeserFullInner for $ty {
             #[inline(always)]
             // The transmute used for booleans, unlike the coercion suggested by
             // clippy, makes the unchecked-conversion contract explicit: no
@@ -148,6 +148,11 @@ macro_rules! impl_prim_ser_des_via {
                 // Deserialize contract).
                 Ok(unsafe { $new_unchecked(value) })
             }
+        }
+
+        impl DeserEpsInner for $ty {
+            // The value is copied, so no alignment is necessary
+            const EPS_ALIGN_OF: usize = 1;
 
             #[inline(always)]
             unsafe fn _deser_eps_inner<'a>(
@@ -227,7 +232,7 @@ impl_prim_ser_des_via!(
 
 impl_prim_type_hash!(bool => all_bool, char => all_char, ());
 
-/// Implements [`SerInner`] and [`DeserInner`] for a zero-sized type for which no
+/// Implements [`SerInner`] and the deserialization traits for a zero-sized type for which no
 /// reading or writing is performed.
 ///
 /// The arguments are the generic parameters of the implementation between
@@ -252,14 +257,17 @@ macro_rules! impl_unit_ser_des {
             crate::check_covariance!();
         }
 
-        impl<$($g)*> DeserInner for $ty {
-            // Nothing is serialized, so no alignment is necessary
-            const EPS_ALIGN_OF: usize = 1;
-
+        impl<$($g)*> DeserFullInner for $ty {
             #[inline(always)]
             unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
                 Ok($value)
             }
+        }
+
+        impl<$($g)*> DeserEpsInner for $ty {
+            // Nothing is serialized, so no alignment is necessary
+            const EPS_ALIGN_OF: usize = 1;
+
             #[inline(always)]
             unsafe fn _deser_eps_inner<'a>(
                 _backend: &mut SliceWithPos<'a>,
@@ -387,13 +395,7 @@ macro_rules! impl_enum {
             crate::unsafe_assume_covariance!($($p),+);
         }
 
-        impl<$($p: DeserInner),+> DeserInner for $ty<$($p),+> {
-            const EPS_ALIGN_OF: usize = {
-                let mut align = 1;
-                $(align = crate::deser::__max_align(align, $p::EPS_ALIGN_OF);)+
-                align
-            };
-
+        impl<$($p: DeserFullInner),+> DeserFullInner for $ty<$($p),+> {
             #[inline(always)]
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
                 match unsafe { u8::_deser_full_inner(backend) }? {
@@ -401,6 +403,14 @@ macro_rules! impl_enum {
                     tag => Err(deser::Error::InvalidTag(tag as usize)),
                 }
             }
+        }
+
+        impl<$($p: DeserEpsInner),+> DeserEpsInner for $ty<$($p),+> {
+            const EPS_ALIGN_OF: usize = {
+                let mut align = 1;
+                $(align = crate::deser::__max_align(align, $p::EPS_ALIGN_OF);)+
+                align
+            };
 
             #[inline(always)]
             unsafe fn _deser_eps_inner<'a>(

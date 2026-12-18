@@ -105,14 +105,17 @@ macro_rules! impl_range {
             crate::unsafe_assume_covariance!(Idx);
         }
 
-        impl<Idx: DeserInner> DeserInner for $ty<Idx> {
-            const EPS_ALIGN_OF: usize = Idx::EPS_ALIGN_OF;
-
+        impl<Idx: DeserFullInner> DeserFullInner for $ty<Idx> {
             #[inline(always)]
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
                 $(let $field = unsafe { Idx::_deser_full_inner(backend) }?;)+
                 Ok($new)
             }
+        }
+
+        impl<Idx: DeserEpsInner> DeserEpsInner for $ty<Idx> {
+            const EPS_ALIGN_OF: usize = Idx::EPS_ALIGN_OF;
+
             #[inline(always)]
             unsafe fn _deser_eps_inner<'a>(
                 backend: &mut SliceWithPos<'a>,

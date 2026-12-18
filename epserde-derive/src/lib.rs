@@ -24,8 +24,9 @@ mod utils;
 /// Generates an [ε-serde] implementation for custom types.
 ///
 /// It generates implementations for the traits [`CopyType`], [`TypeHash`],
-/// [`AlignHash`], [`SerInner`], and [`DeserInner`] (and [`PadTo`] for zero-copy
-/// types), and [`Checkable`]. The methods of [`Serialize`] and [`Deserialize`]
+/// [`AlignHash`], [`SerInner`], [`HasDeserType`], [`DeserFullInner`], and
+/// [`DeserEpsInner`] (and [`PadTo`] for zero-copy types), and [`Checkable`].
+/// The methods of [`Serialize`] and [`Deserialize`]
 /// are then available for the type.
 ///
 /// Presently we do not support unions, where clauses on the original type,
@@ -131,7 +132,7 @@ mod utils;
 ///
 /// By default, when a field type mentions a type parameter, that field is
 /// deserialized via the ε-copy path and the parameter is ε-copy: in
-/// `Self::DeserType<'a>` it is substituted with `<T as DeserInner>::
+/// `Self::DeserType<'a>` it is substituted with `<T as HasDeserType>::
 /// DeserType<'a>`. Occurrences nested inside `PhantomData<…>` are transparent
 /// and do not count. Fields whose type mentions no type parameter default to
 /// full-copy: there is nothing to substitute.
@@ -222,8 +223,8 @@ mod utils;
 /// A parameter may be listed only if every occurrence of it in field types is
 /// inside a `PhantomData`. Listed parameters are excluded from the
 /// replaceable-parameter walk entirely: neither `SerType` nor `DeserType<'_>`
-/// substitutes them, and no `SerInner`/`DeserInner` bounds are emitted for
-/// them, so they can be instantiated with non-serializable types such as
+/// substitutes them, and no bounds on the (de)serialization traits are emitted
+/// for them, so they can be instantiated with non-serializable types such as
 /// `str`.
 ///
 /// It shares the rejections of `full_copy(...)`: it is rejected on a
@@ -262,7 +263,9 @@ mod utils;
 /// [`AlignHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.AlignHash.html
 /// [`PadTo`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.PadTo.html
 /// [`SerInner`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html
-/// [`DeserInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html
+/// [`HasDeserType`]: https://docs.rs/epserde/latest/epserde/deser/trait.HasDeserType.html
+/// [`DeserFullInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserFullInner.html
+/// [`DeserEpsInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserEpsInner.html
 /// [`Serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html
 /// [`Deserialize`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html
 /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
@@ -277,7 +280,7 @@ pub fn epserde_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 ///
 /// It generates implementations just for the traits [`TypeHash`] and
 /// [`AlignHash`] (plus [`PadTo`] for zero-copy types), but not for [`CopyType`],
-/// [`SerInner`], or [`DeserInner`].
+/// [`SerInner`], or the deserialization traits.
 ///
 /// The only [attributes] supported are `#[epserde(zero_copy)]` and
 /// `#[epserde(deep_copy)]`. See the documentation of [`Epserde`] for more
@@ -290,7 +293,6 @@ pub fn epserde_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 /// [`AlignHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.AlignHash.html
 /// [`PadTo`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.PadTo.html
 /// [`SerInner`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html
-/// [`DeserInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html
 #[proc_macro_derive(TypeInfo, attributes(epserde))]
 pub fn type_info_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     expand(input, type_info::derive)

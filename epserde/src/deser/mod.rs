@@ -10,11 +10,14 @@
 //! [`Deserialize`] is the main deserialization trait. The method
 //! [`deserialize_eps_checked`] implements ε-copy deserialization, whereas
 //! [`deserialize_full_checked`] implements full-copy deserialization; both have
-//! an [unchecked version]. The implementation of this trait is based on
-//! [`DeserInner`], which is automatically derived with `#[derive(Epserde)]`.
+//! an [unchecked version]. The two kinds of deserialization have separate
+//! traits, [`DeserializeEps`] and [`DeserializeFull`], and [`Deserialize`]
+//! is implemented by the types supporting both. Their implementations are
+//! based on [`DeserEpsInner`] and [`DeserFullInner`], which are automatically
+//! derived with `#[derive(Epserde)]`.
 //!
-//! [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked
-//! [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_full_checked
+//! [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps_checked
+//! [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full_checked
 //! [unchecked version]: Deserialize#unchecked-deserialization
 
 use crate::ser::SerInner;
@@ -54,7 +57,7 @@ pub type Result<T> = core::result::Result<T, Error>;
 pub type DeserType<'a, T> = <T as HasDeserType>::DeserType<'a>;
 
 /// Returns the maximum of two alignments. Used in the definitions of
-/// [`DeserInner::EPS_ALIGN_OF`] and [`PadTo::PAD_TO`], as the methods of
+/// [`DeserEpsInner::EPS_ALIGN_OF`] and [`PadTo::PAD_TO`], as the methods of
 /// [`Ord`] cannot be used in constant expressions.
 ///
 /// [`PadTo::PAD_TO`]: crate::traits::PadTo::PAD_TO
@@ -82,10 +85,10 @@ impl core::fmt::Display for Hash256 {
 #[non_exhaustive]
 /// Errors that can happen during deserialization.
 pub enum Error {
-    /// A convenience method (e.g., [`Deserialize::load_full_checked`]) could
+    /// A convenience method (e.g., [`DeserializeFull::load_full_checked`]) could
     /// not open the provided file or read its metadata.
     ///
-    /// [`Deserialize::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
+    /// [`DeserializeFull::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full_checked
     #[cfg(feature = "std")]
     #[error("Error opening or inspecting file during ε-serde deserialization: {0}")]
     FileOpenError(#[source] std::io::Error),
@@ -126,7 +129,7 @@ pub enum Error {
     ///
     /// [alignment section]: Deserialize#alignment
     #[error(
-        "Alignment error. Most likely you are deserializing from a memory region with insufficient alignment (DeserInner::EPS_ALIGN_OF is a sufficient alignment)."
+        "Alignment error. Most likely you are deserializing from a memory region with insufficient alignment (DeserEpsInner::EPS_ALIGN_OF is a sufficient alignment)."
     )]
     AlignmentError,
     /// The file was serialized with a version of ε-serde that is not
@@ -162,10 +165,6 @@ pub enum Error {
     /// error.
     #[error("Invalid UTF-8 string: {0}")]
     InvalidUtf8(#[source] core::str::Utf8Error),
-    /// The type does not support full-copy deserialization (e.g., because it
-    /// contains references, so there is no owned value to return).
-    #[error("The type {0} does not support full-copy deserialization")]
-    FullCopyUnsupported(&'static str),
     /// The type hash is wrong. Probably the user is trying to deserialize a
     /// file with the wrong type.
     #[error(
@@ -324,7 +323,7 @@ macro_rules! unsafe_assume_covariance {
 ///
 /// `deser` must be sound on the bytes of `backend`, which must not be
 /// [`MemBackend::None`].
-unsafe fn deser_from_backend<S: DeserInner>(
+unsafe fn deser_from_backend<S: DeserEpsInner>(
     backend: MemBackend,
     range: core::ops::Range<usize>,
     deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
@@ -352,14 +351,14 @@ const ZEROED_CHUNK_LEN: usize = 1 << 20;
 /// [`ZEROED_CHUNK_LEN`] bytes.
 ///
 /// The data is stored at an address that is a multiple of
-/// [`DeserInner::EPS_ALIGN_OF`].
+/// [`DeserEpsInner::EPS_ALIGN_OF`].
 ///
-/// See [`Deserialize::read_mem_unchecked`].
+/// See [`DeserializeEps::read_mem_unchecked`].
 ///
 /// # Safety
 ///
 /// `deser` must be sound on the bytes read from `read`.
-pub(crate) unsafe fn read_mem_with<S: DeserInner>(
+pub(crate) unsafe fn read_mem_with<S: DeserEpsInner>(
     mut read: impl ReadNoStd,
     size: usize,
     zeroed: bool,
@@ -440,13 +439,13 @@ pub(crate) unsafe fn read_mem_with<S: DeserInner>(
 /// a data structure from it using `deser`, returning a [`MemCase`] containing
 /// the data structure and the memory.
 ///
-/// See [`Deserialize::read_mmap_unchecked`].
+/// See [`DeserializeEps::read_mmap_unchecked`].
 ///
 /// # Safety
 ///
 /// `deser` must be sound on the bytes read from `read`.
 #[cfg(feature = "mmap")]
-pub(crate) unsafe fn read_mmap_with<S: DeserInner>(
+pub(crate) unsafe fn read_mmap_with<S: DeserEpsInner>(
     mut read: impl ReadNoStd,
     size: usize,
     flags: Flags,
@@ -491,14 +490,14 @@ pub(crate) unsafe fn read_mmap_with<S: DeserInner>(
 /// `deser`, returning a [`MemCase`] containing the data structure and the
 /// memory mapping.
 ///
-/// See [`Deserialize::mmap_unchecked`].
+/// See [`DeserializeEps::mmap_unchecked`].
 ///
 /// # Safety
 ///
 /// `deser` must be sound on the content of the file, and the file must not
 /// be modified while it is mapped.
 #[cfg(all(feature = "mmap", feature = "std"))]
-pub(crate) unsafe fn mmap_with<S: DeserInner>(
+pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
     path: impl AsRef<Path>,
     flags: Flags,
     deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
@@ -517,9 +516,16 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
     unsafe { deser_from_backend(MemBackend::Mmap(mmap), 0..file_len, deser) }
 }
 
-/// Main deserialization trait. It is separated from [`DeserInner`] to prevent
-/// users from modifying its behavior, and to hide internal deserialization
-/// methods.
+/// Main deserialization trait, implemented by the types supporting both
+/// full-copy and ε-copy deserialization.
+///
+/// The methods performing full-copy deserialization belong to the supertrait
+/// [`DeserializeFull`], and those performing ε-copy deserialization to the
+/// supertrait [`DeserializeEps`]: a type implements each of the two traits
+/// when it supports that kind of deserialization. The three traits are
+/// separated from the inner traits ([`DeserFullInner`] and [`DeserEpsInner`])
+/// so that their methods behave in the same way for all types, and to hide
+/// internal deserialization methods.
 ///
 /// The main methods are [`deserialize_full_checked`], which full-copy
 /// deserializes from a reader, and [`deserialize_eps_checked`], which ε-copy
@@ -570,9 +576,6 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// correct serialization (see [below](#safety)). On such data, a checked method
 /// and its unchecked version return the same value.
 ///
-/// The methods without a suffix (e.g., `deserialize_eps`) are deprecated
-/// aliases of the unchecked methods.
-///
 /// # Attributes
 ///
 /// The following attributes of the [`Epserde`] derive macro are related to
@@ -606,7 +609,7 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 ///
 /// - if you pass a byte slice to [`deserialize_eps_checked`], it is your
 ///   responsibility to make sure that the address of the slice is a multiple of
-///   the value returned by [`DeserInner::EPS_ALIGN_OF`] on the type; the
+///   the value returned by [`DeserEpsInner::EPS_ALIGN_OF`] on the type; the
 ///   documentation of the method explains how to obtain such a slice;
 ///
 /// - the methods reading data into memory ([`read_mem_checked`],
@@ -663,15 +666,15 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// The last issue is more an issue of security than undefined behavior, but
 /// that is in the eye of the beholder.
 ///
-/// [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_full_checked
-/// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked
-/// [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
-/// [`read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_checked
-/// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
-/// [`read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_checked
-/// [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
-/// [`mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
-/// [`deserialize_eps_unchecked`]: Self::deserialize_eps_unchecked
+/// [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full_checked
+/// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps_checked
+/// [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full_checked
+/// [`read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem_checked
+/// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_checked
+/// [`read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap_checked
+/// [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap_checked
+/// [`mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap_checked
+/// [`deserialize_eps_unchecked`]: DeserializeEps::deserialize_eps_unchecked
 /// [`Checkable`]: https://docs.rs/epserde/latest/epserde/checked/trait.Checkable.html
 /// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [assertions]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
@@ -685,14 +688,26 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// [full-copy]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-full_copy-type-level-attribute
 /// [phantom]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-phantom-type-level-attribute
 /// [trait bounds]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-bound-type-level-attribute
-/// [`DeserInner::EPS_ALIGN_OF`]: crate::deser::DeserInner::EPS_ALIGN_OF
+/// [`DeserEpsInner::EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
 /// [`AlignedCursor`]: crate::utils::AlignedCursor
 /// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
 /// [`NonZeroUsize`]: core::num::NonZeroUsize
 /// [`read_exact`]: ReadNoStd::read_exact
 /// [`MaybeUninit`]: core::mem::MaybeUninit
 /// [`Read::read`]: https://doc.rust-lang.org/std/io/trait.Read.html#tymethod.read
-pub trait Deserialize: DeserInner {
+pub trait Deserialize: DeserializeFull + DeserializeEps {}
+
+impl<T: DeserializeFull + DeserializeEps> Deserialize for T {}
+
+/// The methods performing full-copy deserialization.
+///
+/// This trait is implemented for every type that implements
+/// [`DeserFullInner`], and [`SerInner`] with a serialization type implementing
+/// [`TypeHash`] and [`AlignHash`]. All its methods are provided, and its
+/// only implementation is the blanket one, so the behavior of the methods is
+/// the same for all types. See the documentation of [`Deserialize`] for a
+/// description of deserialization.
+pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHash> {
     /// Fully deserializes a structure of this type from the given reader.
     ///
     /// This method validates the deserialized values, so it is safe on any
@@ -708,7 +723,7 @@ pub trait Deserialize: DeserInner {
     ///
     /// [linear time]: crate::checked#linear-time-validation
     /// [memory usage]: crate::checked#memory-usage
-    /// [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
+    /// [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full_checked
     /// [`checked`]: crate::checked
     /// [unchecked version]: Self::deserialize_full_unchecked
     fn deserialize_full_checked(backend: &mut impl ReadNoStd) -> Result<Self>
@@ -717,11 +732,89 @@ pub trait Deserialize: DeserInner {
     {
         const { <Self as Checkable>::ASSERTIONS };
         let mut backend = ReaderWithPos::new_checked(backend);
-        Self::__check_header(&mut backend)?;
+        check_header::<Self>(&mut backend)?;
         // SAFETY: Self is Checkable and the backend is in checked mode
         unsafe { Self::_deser_full_inner(&mut backend) }
     }
 
+    /// Convenience method to fully deserialize from a file.
+    ///
+    /// The content of the file is validated as in [`deserialize_full_checked`].
+    ///
+    /// [`deserialize_full_checked`]: Self::deserialize_full_checked
+    #[cfg(feature = "std")]
+    fn load_full_checked(path: impl AsRef<Path>) -> anyhow::Result<Self>
+    where
+        Self: Checkable,
+    {
+        const { <Self as Checkable>::ASSERTIONS };
+        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+        // The length of the file is a hint bounding the memory allocated at
+        // once (pipes and some special files report a length of zero), so it
+        // is never a reason to reject the file, even if it is unavailable or
+        // it does not fit the current architecture
+        let hint = file
+            .metadata()
+            .ok()
+            .and_then(|metadata| usize::try_from(metadata.len()).ok());
+        let mut buf_reader = BufReader::new(file);
+        let mut backend = ReaderWithPos::new_checked_with_hint(&mut buf_reader, hint);
+        check_header::<Self>(&mut backend)?;
+        // SAFETY: Self is Checkable and the backend is in checked mode
+        Ok(unsafe { Self::_deser_full_inner(&mut backend) }?)
+    }
+
+    /// Unchecked version of [`deserialize_full_checked`].
+    ///
+    /// This method does not validate the deserialized values, so it can be
+    /// faster, but it must be used only on data coming from a correct
+    /// serialization.
+    ///
+    /// # Safety
+    ///
+    /// See the [trait documentation].
+    ///
+    /// [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full_checked
+    /// [trait documentation]: Deserialize#safety
+    unsafe fn deserialize_full_unchecked(backend: &mut impl ReadNoStd) -> Result<Self> {
+        let mut backend = ReaderWithPos::new(backend);
+        check_header::<Self>(&mut backend)?;
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { Self::_deser_full_inner(&mut backend) }
+    }
+
+    /// Unchecked version of [`load_full_checked`].
+    ///
+    /// This method does not validate the deserialized values, so it can be
+    /// faster, but it must be used only on data coming from a correct
+    /// serialization.
+    ///
+    /// # Safety
+    ///
+    /// See the [trait documentation].
+    ///
+    /// [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full_checked
+    /// [trait documentation]: Deserialize#safety
+    #[cfg(feature = "std")]
+    unsafe fn load_full_unchecked(path: impl AsRef<Path>) -> anyhow::Result<Self> {
+        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+        let mut buf_reader = BufReader::new(file);
+        // SAFETY: the caller guarantees the safety requirements
+        unsafe { Self::deserialize_full_unchecked(&mut buf_reader).map_err(|e| e.into()) }
+    }
+}
+
+impl<T: DeserFullInner + SerInner<SerType: TypeHash + AlignHash>> DeserializeFull for T {}
+
+/// The methods performing ε-copy deserialization.
+///
+/// This trait is implemented for every type that implements
+/// [`DeserEpsInner`], and [`SerInner`] with a serialization type implementing
+/// [`TypeHash`] and [`AlignHash`]. All its methods are provided, and its
+/// only implementation is the blanket one, so the behavior of the methods is
+/// the same for all types. See the documentation of [`Deserialize`] for a
+/// description of deserialization.
+pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash> {
     /// ε-copy deserializes a structure of this type from the given byte slice.
     ///
     /// This method validates the deserialized values, also when they are
@@ -781,9 +874,9 @@ pub trait Deserialize: DeserInner {
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
     ///
-    /// [`EPS_ALIGN_OF`]: crate::deser::DeserInner::EPS_ALIGN_OF
+    /// [`EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
     /// [alignment error]: Error::AlignmentError
-    /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
+    /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_checked
     /// [`read_mem_checked`]: Self::read_mem_checked
     /// [`AlignedCursor`]: crate::utils::AlignedCursor
     /// [alignment section]: Deserialize#alignment
@@ -796,36 +889,9 @@ pub trait Deserialize: DeserInner {
     {
         const { <Self as Checkable>::ASSERTIONS };
         let mut backend = SliceWithPos::new_checked(backend);
-        Self::__check_header(&mut backend)?;
+        check_header::<Self>(&mut backend)?;
         // SAFETY: Self is Checkable and the backend is in checked mode
         unsafe { Self::_deser_eps_inner(&mut backend) }
-    }
-
-    /// Convenience method to fully deserialize from a file.
-    ///
-    /// The content of the file is validated as in [`deserialize_full_checked`].
-    ///
-    /// [`deserialize_full_checked`]: Self::deserialize_full_checked
-    #[cfg(feature = "std")]
-    fn load_full_checked(path: impl AsRef<Path>) -> anyhow::Result<Self>
-    where
-        Self: Checkable,
-    {
-        const { <Self as Checkable>::ASSERTIONS };
-        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
-        // The length of the file is a hint bounding the memory allocated at
-        // once (pipes and some special files report a length of zero), so it
-        // is never a reason to reject the file, even if it is unavailable or
-        // it does not fit the current architecture
-        let hint = file
-            .metadata()
-            .ok()
-            .and_then(|metadata| usize::try_from(metadata.len()).ok());
-        let mut buf_reader = BufReader::new(file);
-        let mut backend = ReaderWithPos::new_checked_with_hint(&mut buf_reader, hint);
-        Self::__check_header(&mut backend)?;
-        // SAFETY: Self is Checkable and the backend is in checked mode
-        Ok(unsafe { Self::_deser_full_inner(&mut backend) }?)
     }
 
     /// Reads data from a reader into heap-allocated memory and ε-copy
@@ -853,7 +919,7 @@ pub trait Deserialize: DeserInner {
     ///
     /// [sufficient alignment]: Deserialize#alignment
     /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
-    /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
+    /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_checked
     fn read_mem_checked(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>>
     where
         Self: Checkable,
@@ -1005,24 +1071,6 @@ pub trait Deserialize: DeserInner {
         unsafe { mmap_with(path, flags, |mem| Self::deserialize_eps_checked(mem)) }
     }
 
-    /// Unchecked version of [`deserialize_full_checked`].
-    ///
-    /// This method does not validate the deserialized values, so it can be
-    /// faster, but it must be used only on data coming from a correct
-    /// serialization.
-    ///
-    /// # Safety
-    ///
-    /// See the [trait documentation].
-    ///
-    /// [`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_full_checked
-    /// [trait documentation]: Deserialize#safety
-    #[allow(deprecated)]
-    unsafe fn deserialize_full_unchecked(backend: &mut impl ReadNoStd) -> Result<Self> {
-        // SAFETY: the caller guarantees the safety requirements
-        unsafe { Self::deserialize_full(backend) }
-    }
-
     /// Unchecked version of [`deserialize_eps_checked`], whose documentation
     /// explains how to obtain a sufficiently aligned byte slice.
     ///
@@ -1034,31 +1082,13 @@ pub trait Deserialize: DeserInner {
     ///
     /// See the [trait documentation].
     ///
-    /// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked
+    /// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps_checked
     /// [trait documentation]: Deserialize#safety
-    #[allow(deprecated)]
     unsafe fn deserialize_eps_unchecked(backend: &'_ [u8]) -> Result<Self::DeserType<'_>> {
+        let mut backend = SliceWithPos::new(backend);
+        check_header::<Self>(&mut backend)?;
         // SAFETY: the caller guarantees the safety requirements
-        unsafe { Self::deserialize_eps(backend) }
-    }
-
-    /// Unchecked version of [`load_full_checked`].
-    ///
-    /// This method does not validate the deserialized values, so it can be
-    /// faster, but it must be used only on data coming from a correct
-    /// serialization.
-    ///
-    /// # Safety
-    ///
-    /// See the [trait documentation].
-    ///
-    /// [`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
-    /// [trait documentation]: Deserialize#safety
-    #[cfg(feature = "std")]
-    #[allow(deprecated)]
-    unsafe fn load_full_unchecked(path: impl AsRef<Path>) -> anyhow::Result<Self> {
-        // SAFETY: the caller guarantees the safety requirements
-        unsafe { Self::load_full(path) }
+        unsafe { Self::_deser_eps_inner(&mut backend) }
     }
 
     /// Unchecked version of [`read_mem_checked`].
@@ -1071,15 +1101,18 @@ pub trait Deserialize: DeserInner {
     ///
     /// See the [trait documentation].
     ///
-    /// [`read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_checked
+    /// [`read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem_checked
     /// [trait documentation]: Deserialize#safety
-    #[allow(deprecated)]
     unsafe fn read_mem_unchecked(
         read: impl ReadNoStd,
         size: usize,
     ) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: the caller guarantees the safety requirements
-        unsafe { Self::read_mem(read, size) }
+        unsafe {
+            read_mem_with(read, size, false, |mem| {
+                Self::deserialize_eps_unchecked(mem)
+            })
+        }
     }
 
     /// Unchecked version of [`load_mem_checked`].
@@ -1092,13 +1125,13 @@ pub trait Deserialize: DeserInner {
     ///
     /// See the [trait documentation].
     ///
-    /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
+    /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_checked
     /// [trait documentation]: Deserialize#safety
     #[cfg(feature = "std")]
-    #[allow(deprecated)]
     unsafe fn load_mem_unchecked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
+        let (content, len) = open_content(path)?;
         // SAFETY: the caller guarantees the safety requirements
-        unsafe { Self::load_mem(path) }
+        unsafe { Self::read_mem_unchecked(content, len) }
     }
 
     /// Unchecked version of [`read_mmap_checked`].
@@ -1111,17 +1144,20 @@ pub trait Deserialize: DeserInner {
     ///
     /// See the [trait documentation].
     ///
-    /// [`read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_checked
+    /// [`read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap_checked
     /// [trait documentation]: Deserialize#safety
     #[cfg(feature = "mmap")]
-    #[allow(deprecated)]
     unsafe fn read_mmap_unchecked(
         read: impl ReadNoStd,
         size: usize,
         flags: Flags,
     ) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: the caller guarantees the safety requirements
-        unsafe { Self::read_mmap(read, size, flags) }
+        unsafe {
+            read_mmap_with(read, size, flags, |mem| {
+                Self::deserialize_eps_unchecked(mem)
+            })
+        }
     }
 
     /// Unchecked version of [`load_mmap_checked`].
@@ -1134,16 +1170,16 @@ pub trait Deserialize: DeserInner {
     ///
     /// See the [trait documentation].
     ///
-    /// [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
+    /// [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap_checked
     /// [trait documentation]: Deserialize#safety
     #[cfg(all(feature = "mmap", feature = "std"))]
-    #[allow(deprecated)]
     unsafe fn load_mmap_unchecked(
         path: impl AsRef<Path>,
         flags: Flags,
     ) -> anyhow::Result<MemCase<Self>> {
+        let (content, len) = open_content(path)?;
         // SAFETY: the caller guarantees the safety requirements
-        unsafe { Self::load_mmap(path, flags) }
+        unsafe { Self::read_mmap_unchecked(content, len, flags) }
     }
 
     /// Unchecked version of [`mmap_checked`].
@@ -1156,176 +1192,21 @@ pub trait Deserialize: DeserInner {
     ///
     /// See the [trait documentation] and [mmap's `with_file`'s documentation].
     ///
-    /// [`mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
+    /// [`mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap_checked
     /// [trait documentation]: Deserialize#safety
     /// [mmap's `with_file`'s documentation]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapOptions.html#method.with_file
     #[cfg(all(feature = "mmap", feature = "std"))]
-    #[allow(deprecated)]
     unsafe fn mmap_unchecked(
         path: impl AsRef<Path>,
         flags: Flags,
     ) -> anyhow::Result<MemCase<Self>> {
-        // SAFETY: the caller guarantees the safety requirements
-        unsafe { Self::mmap(path, flags) }
-    }
-
-    /// Checks the header of serialized data.
-    ///
-    /// This method is used by the checked methods, and it is overridden by
-    /// the blanket implementation of this trait. The soundness of checked
-    /// deserialization does not depend on the header.
-    #[doc(hidden)]
-    fn __check_header(_backend: &mut impl ReadWithPos) -> Result<()> {
-        Ok(())
-    }
-
-    /// Deprecated alias of [`deserialize_full_unchecked`].
-    ///
-    /// This is the method that implementations of this trait provide, and that
-    /// the default implementation of [`deserialize_full_unchecked`] invokes.
-    ///
-    /// # Safety
-    ///
-    /// See [`deserialize_full_unchecked`].
-    ///
-    /// [`deserialize_full_unchecked`]: Self::deserialize_full_unchecked
-    #[deprecated(
-        since = "0.13.3",
-        note = "use `deserialize_full_checked` or `deserialize_full_unchecked` instead"
-    )]
-    unsafe fn deserialize_full(backend: &mut impl ReadNoStd) -> Result<Self>;
-
-    /// Deprecated alias of [`deserialize_eps_unchecked`].
-    ///
-    /// This is the method that implementations of this trait provide, and that
-    /// the default implementation of [`deserialize_eps_unchecked`] invokes.
-    ///
-    /// # Safety
-    ///
-    /// See [`deserialize_eps_unchecked`].
-    ///
-    /// [`deserialize_eps_unchecked`]: Self::deserialize_eps_unchecked
-    #[deprecated(
-        since = "0.13.3",
-        note = "use `deserialize_eps_checked` or `deserialize_eps_unchecked` instead"
-    )]
-    unsafe fn deserialize_eps(backend: &'_ [u8]) -> Result<Self::DeserType<'_>>;
-
-    /// Deprecated alias of [`load_full_unchecked`].
-    ///
-    /// # Safety
-    ///
-    /// See [`load_full_unchecked`].
-    ///
-    /// [`load_full_unchecked`]: Self::load_full_unchecked
-    #[cfg(feature = "std")]
-    #[deprecated(
-        since = "0.13.3",
-        note = "use `load_full_checked` or `load_full_unchecked` instead"
-    )]
-    unsafe fn load_full(path: impl AsRef<Path>) -> anyhow::Result<Self> {
-        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
-        let mut buf_reader = BufReader::new(file);
-        unsafe { Self::deserialize_full_unchecked(&mut buf_reader).map_err(|e| e.into()) }
-    }
-
-    /// Deprecated alias of [`read_mem_unchecked`].
-    ///
-    /// # Safety
-    ///
-    /// See [`read_mem_unchecked`].
-    ///
-    /// [`read_mem_unchecked`]: Self::read_mem_unchecked
-    #[deprecated(
-        since = "0.13.3",
-        note = "use `read_mem_checked` or `read_mem_unchecked` instead"
-    )]
-    unsafe fn read_mem(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
-        // SAFETY: the caller guarantees the Deserialize contract
-        unsafe {
-            read_mem_with(read, size, false, |mem| {
-                Self::deserialize_eps_unchecked(mem)
-            })
-        }
-    }
-
-    /// Deprecated alias of [`load_mem_unchecked`].
-    ///
-    /// # Safety
-    ///
-    /// See [`load_mem_unchecked`].
-    ///
-    /// [`load_mem_unchecked`]: Self::load_mem_unchecked
-    #[cfg(feature = "std")]
-    #[deprecated(
-        since = "0.13.3",
-        note = "use `load_mem_checked` or `load_mem_unchecked` instead"
-    )]
-    unsafe fn load_mem(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
-        let (content, len) = open_content(path)?;
-        unsafe { Self::read_mem_unchecked(content, len) }
-    }
-
-    /// Deprecated alias of [`read_mmap_unchecked`].
-    ///
-    /// # Safety
-    ///
-    /// See [`read_mmap_unchecked`].
-    ///
-    /// [`read_mmap_unchecked`]: Self::read_mmap_unchecked
-    #[cfg(feature = "mmap")]
-    #[deprecated(
-        since = "0.13.3",
-        note = "use `read_mmap_checked` or `read_mmap_unchecked` instead"
-    )]
-    unsafe fn read_mmap(
-        read: impl ReadNoStd,
-        size: usize,
-        flags: Flags,
-    ) -> anyhow::Result<MemCase<Self>> {
-        // SAFETY: the caller guarantees the Deserialize contract
-        unsafe {
-            read_mmap_with(read, size, flags, |mem| {
-                Self::deserialize_eps_unchecked(mem)
-            })
-        }
-    }
-
-    /// Deprecated alias of [`load_mmap_unchecked`].
-    ///
-    /// # Safety
-    ///
-    /// See [`load_mmap_unchecked`].
-    ///
-    /// [`load_mmap_unchecked`]: Self::load_mmap_unchecked
-    #[cfg(all(feature = "mmap", feature = "std"))]
-    #[deprecated(
-        since = "0.13.3",
-        note = "use `load_mmap_checked` or `load_mmap_unchecked` instead"
-    )]
-    unsafe fn load_mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
-        let (content, len) = open_content(path)?;
-        unsafe { Self::read_mmap_unchecked(content, len, flags) }
-    }
-
-    /// Deprecated alias of [`mmap_unchecked`].
-    ///
-    /// # Safety
-    ///
-    /// See [`mmap_unchecked`].
-    ///
-    /// [`mmap_unchecked`]: Self::mmap_unchecked
-    #[cfg(all(feature = "mmap", feature = "std"))]
-    #[deprecated(
-        since = "0.13.3",
-        note = "use `mmap_checked` or `mmap_unchecked` instead"
-    )]
-    unsafe fn mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
-        // SAFETY: the caller guarantees the Deserialize contract and the
-        // requirements of memory mapping
+        // SAFETY: the caller guarantees the safety requirements, and that
+        // the file is not modified or truncated while mapped
         unsafe { mmap_with(path, flags, |mem| Self::deserialize_eps_unchecked(mem)) }
     }
 }
+
+impl<T: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash>> DeserializeEps for T {}
 
 /// Opens a file, returning it with its length, and checking that the length
 /// fits the current architecture.
@@ -1486,26 +1367,48 @@ pub trait HasDeserType: Sized {
     ) -> CovariantProof<Self::DeserType<'__short>>;
 }
 
-/// Inner trait to implement deserialization of a type.
+/// Inner trait to implement full-copy deserialization of a type.
 ///
-/// This trait exists to separate the user-facing [`Deserialize`] trait from the
-/// low-level deserialization mechanisms of [`DeserInner::_deser_full_inner`]
-/// and [`DeserInner::_deser_eps_inner`]. Moreover, it makes it possible to
-/// behave slightly differently at the top of the recursion tree (e.g., to check
-/// the endianness marker), and to prevent the user from modifying the methods
-/// in [`Deserialize`].
+/// This trait exists to separate the user-facing [`DeserializeFull`] trait
+/// from the low-level deserialization mechanism of [`_deser_full_inner`].
+/// Moreover, it makes it possible to behave slightly differently at the top
+/// of the recursion tree (e.g., to check the endianness marker), and to
+/// prevent the user from modifying the methods in [`DeserializeFull`].
 ///
 /// The user should not implement this trait directly, but rather derive it.
 ///
 /// # Safety
 ///
 /// See [`Deserialize`].
-#[diagnostic::on_unimplemented(
-    message = "`{Self}` cannot be deserialized by ε-serde, as it does not implement `DeserInner`",
-    label = "`{Self}` does not implement `DeserInner`",
-    note = "types deriving `Epserde` implement `SerInner` and `DeserInner`; the standard types supported by ε-serde implement them when their type parameters do"
-)]
-pub trait DeserInner: HasDeserType {
+///
+/// [`_deser_full_inner`]: DeserFullInner::_deser_full_inner
+#[diagnostic::on_unimplemented(message = "`{Self}` does not support full-copy deserialization")]
+pub trait DeserFullInner: Sized {
+    /// # Safety
+    ///
+    /// See the documentation of [`Deserialize`].
+    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> Result<Self>;
+}
+
+/// Inner trait to implement ε-copy deserialization of a type.
+///
+/// This trait exists to separate the user-facing [`DeserializeEps`] trait from
+/// the low-level deserialization mechanism of [`_deser_eps_inner`], which
+/// returns the [deserialization type] of the type. Moreover, it makes it
+/// possible to behave slightly differently at the top of the recursion tree
+/// (e.g., to check the endianness marker), and to prevent the user from
+/// modifying the methods in [`DeserializeEps`].
+///
+/// The user should not implement this trait directly, but rather derive it.
+///
+/// # Safety
+///
+/// See [`Deserialize`].
+///
+/// [`_deser_eps_inner`]: DeserEpsInner::_deser_eps_inner
+/// [deserialization type]: HasDeserType::DeserType
+#[diagnostic::on_unimplemented(message = "`{Self}` does not support ε-copy deserialization")]
+pub trait DeserEpsInner: HasDeserType {
     /// An alignment (in bytes) sufficient for the ε-copy deserialization of
     /// this type.
     ///
@@ -1558,17 +1461,12 @@ pub trait DeserInner: HasDeserType {
     /// ```
     ///
     /// [alignment error]: Error::AlignmentError
-    /// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked
+    /// [`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps_checked
     /// [`align_of`]: core::mem::align_of
     /// [`PadTo::PAD_TO`]: crate::traits::PadTo::PAD_TO
-    /// [`_deser_eps_inner`]: DeserInner::_deser_eps_inner
-    /// [`_deser_full_inner`]: DeserInner::_deser_full_inner
+    /// [`_deser_eps_inner`]: DeserEpsInner::_deser_eps_inner
+    /// [`_deser_full_inner`]: DeserFullInner::_deser_full_inner
     const EPS_ALIGN_OF: usize;
-
-    /// # Safety
-    ///
-    /// See the documentation of [`Deserialize`].
-    unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> Result<Self>;
 
     /// # Safety
     ///
@@ -1668,38 +1566,6 @@ impl<T: crate::traits::DeepCopy> DeepCopyInSeq for T {}
 pub trait FullCopyConsistent<Expected: ?Sized> {}
 
 impl<T: ?Sized> FullCopyConsistent<T> for T {}
-
-/// Blanket implementation that prevents the user from overwriting the methods
-/// in [`Deserialize`].
-///
-/// This implementation [checks the header] written by the blanket
-/// implementation of [`crate::ser::Serialize`] and then delegates to
-/// [`DeserInner::_deser_full_inner`] or [`DeserInner::_deser_eps_inner`].
-///
-/// [checks the header]: check_header
-impl<T: SerInner<SerType: TypeHash + AlignHash> + DeserInner> Deserialize for T {
-    /// # Safety
-    ///
-    /// See the documentation of [`Deserialize`].
-    unsafe fn deserialize_full(backend: &mut impl ReadNoStd) -> Result<Self> {
-        let mut backend = ReaderWithPos::new(backend);
-        check_header::<Self>(&mut backend)?;
-        unsafe { Self::_deser_full_inner(&mut backend) }
-    }
-
-    /// # Safety
-    ///
-    /// See the documentation of [`Deserialize`].
-    unsafe fn deserialize_eps(backend: &'_ [u8]) -> Result<Self::DeserType<'_>> {
-        let mut backend = SliceWithPos::new(backend);
-        check_header::<Self>(&mut backend)?;
-        unsafe { Self::_deser_eps_inner(&mut backend) }
-    }
-
-    fn __check_header(backend: &mut impl ReadWithPos) -> Result<()> {
-        check_header::<Self>(backend)
-    }
-}
 
 /// Common header check code for both ε-copy and full-copy deserialization.
 ///
@@ -1810,35 +1676,55 @@ fn check_header_with(
     Ok(())
 }
 
-/// A helper trait that makes it possible to implement differently
-/// deserialization for [`crate::traits::ZeroCopy`] and
-/// [`crate::traits::DeepCopy`] types. See [`crate::traits::CopyType`] for more
-/// information.
+/// A helper trait that makes it possible to define differently the
+/// deserialization type of sequences of [`crate::traits::ZeroCopy`] and
+/// [`crate::traits::DeepCopy`] elements. See [`crate::traits::CopyType`] for
+/// more information.
 #[diagnostic::on_unimplemented(
     message = "the elements of `{Self}` cannot be deserialized by ε-serde, as their type implements neither `ZeroCopy` nor `DeepCopy`",
     label = "the element type of `{Self}` implements neither `ZeroCopy` nor `DeepCopy`",
     note = "the element type must implement `CopyType` (e.g., by deriving `Epserde`), and the other traits required by `ZeroCopy` or `DeepCopy`"
 )]
 pub trait DeserHelper<T: CopySelector> {
-    /// The type returned by full-copy deserialization (an owned instance).
-    type FullType;
     /// The type returned by ε-copy deserialization for lifetime `'a`.
     type DeserType<'a>;
+}
 
-    /// The value of [`DeserInner::EPS_ALIGN_OF`].
-    const EPS_ALIGN_OF_IMPL: usize;
-
+/// A helper trait that makes it possible to implement differently full-copy
+/// deserialization for sequences of [`crate::traits::ZeroCopy`] and
+/// [`crate::traits::DeepCopy`] elements. See [`crate::traits::CopyType`] for
+/// more information.
+#[diagnostic::on_unimplemented(
+    message = "the elements of `{Self}` do not support full-copy deserialization",
+    label = "the element type of `{Self}` does not support full-copy deserialization",
+    note = "the element type must be zero-copy, or deep-copy and implement `DeserFullInner`"
+)]
+pub trait DeserFullHelper<T: CopySelector>: Sized {
     /// # Safety
     ///
     /// See the documentation of [`Deserialize`].
-    unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> Result<Self::FullType>;
+    unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> Result<Self>;
+}
+
+/// A helper trait that makes it possible to implement differently ε-copy
+/// deserialization for sequences of [`crate::traits::ZeroCopy`] and
+/// [`crate::traits::DeepCopy`] elements. See [`crate::traits::CopyType`] for
+/// more information.
+#[diagnostic::on_unimplemented(
+    message = "the elements of `{Self}` do not support ε-copy deserialization",
+    label = "the element type of `{Self}` does not support ε-copy deserialization",
+    note = "the element type must be zero-copy, or deep-copy and implement `DeserEpsInner`"
+)]
+pub trait DeserEpsHelper<T: CopySelector>: DeserHelper<T> {
+    /// The value of [`DeserEpsInner::EPS_ALIGN_OF`].
+    const EPS_ALIGN_OF_IMPL: usize;
 
     /// # Safety
     ///
     /// See the documentation of [`Deserialize`].
     unsafe fn _deser_eps_inner_impl<'a>(
         backend: &mut SliceWithPos<'a>,
-    ) -> Result<Self::DeserType<'a>>;
+    ) -> Result<<Self as DeserHelper<T>>::DeserType<'a>>;
 }
 
 #[cfg(all(test, feature = "std"))]

@@ -86,9 +86,9 @@ impl<T: DeepCopy, const N: usize> SerHelper<Deep> for [T; N] {
     }
 }
 
-impl<T: CopyType + DeserInner, const N: usize> HasDeserType for [T; N]
+impl<T: CopyType + HasDeserType, const N: usize> HasDeserType for [T; N]
 where
-    [T; N]: DeserHelper<<T as CopyType>::Copy, FullType = [T; N]>,
+    [T; N]: DeserHelper<<T as CopyType>::Copy>,
 {
     type DeserType<'a> = <[T; N] as DeserHelper<<T as CopyType>::Copy>>::DeserType<'a>;
     // SAFETY: In the Zero case, DeserType<'a> = &'a [T; N], which is covariant.
@@ -98,40 +98,51 @@ where
     crate::unsafe_assume_covariance!(T);
 }
 
-impl<T: CopyType + DeserInner, const N: usize> DeserInner for [T; N]
+impl<T: CopyType, const N: usize> DeserFullInner for [T; N]
 where
-    [T; N]: DeserHelper<<T as CopyType>::Copy, FullType = [T; N]>,
+    [T; N]: DeserFullHelper<<T as CopyType>::Copy>,
 {
-    const EPS_ALIGN_OF: usize = <[T; N] as DeserHelper<<T as CopyType>::Copy>>::EPS_ALIGN_OF_IMPL;
-
     #[inline(always)]
     unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        unsafe { <[T; N] as DeserHelper<<T as CopyType>::Copy>>::_deser_full_inner_impl(backend) }
+        unsafe {
+            <[T; N] as DeserFullHelper<<T as CopyType>::Copy>>::_deser_full_inner_impl(backend)
+        }
     }
+}
+
+impl<T: CopyType + HasDeserType, const N: usize> DeserEpsInner for [T; N]
+where
+    [T; N]: DeserEpsHelper<<T as CopyType>::Copy>,
+{
+    const EPS_ALIGN_OF: usize =
+        <[T; N] as DeserEpsHelper<<T as CopyType>::Copy>>::EPS_ALIGN_OF_IMPL;
 
     #[inline(always)]
     unsafe fn _deser_eps_inner<'a>(
         backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<<[T; N] as DeserHelper<<T as CopyType>::Copy>>::DeserType<'a>> {
-        unsafe { <[T; N] as DeserHelper<<T as CopyType>::Copy>>::_deser_eps_inner_impl(backend) }
+    ) -> deser::Result<Self::DeserType<'a>> {
+        unsafe { <[T; N] as DeserEpsHelper<<T as CopyType>::Copy>>::_deser_eps_inner_impl(backend) }
     }
 }
 
 impl<T: ZeroCopy, const N: usize> DeserHelper<Zero> for [T; N] {
-    type FullType = Self;
     type DeserType<'a> = &'a [T; N];
+}
 
-    const EPS_ALIGN_OF_IMPL: usize = crate::deser::__max_align(align_of::<T>(), T::PAD_TO);
-
+impl<T: ZeroCopy, const N: usize> DeserFullHelper<Zero> for [T; N] {
     #[inline(always)]
     unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         unsafe { deser_full_zero(backend) }
     }
+}
+
+impl<T: ZeroCopy, const N: usize> DeserEpsHelper<Zero> for [T; N] {
+    const EPS_ALIGN_OF_IMPL: usize = crate::deser::__max_align(align_of::<T>(), T::PAD_TO);
 
     #[inline(always)]
     unsafe fn _deser_eps_inner_impl<'a>(
         backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<DeserType<'a, Self>> {
+    ) -> deser::Result<<Self as DeserHelper<Zero>>::DeserType<'a>> {
         unsafe { deser_eps_zero(backend) }
     }
 }
@@ -171,19 +182,22 @@ fn try_init_array<T, const N: usize>(
     Ok(unsafe { res.assume_init() })
 }
 
-impl<T: DeepCopy + DeserInner, const N: usize> DeserHelper<Deep> for [T; N] {
-    type FullType = Self;
+impl<T: DeepCopy + HasDeserType, const N: usize> DeserHelper<Deep> for [T; N] {
     type DeserType<'a> = [DeserType<'a, T>; N];
+}
 
-    const EPS_ALIGN_OF_IMPL: usize = T::EPS_ALIGN_OF;
-
+impl<T: DeepCopy + DeserFullInner, const N: usize> DeserFullHelper<Deep> for [T; N] {
     unsafe fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         try_init_array(|| unsafe { T::_deser_full_inner(backend) })
     }
+}
+
+impl<T: DeepCopy + DeserEpsInner, const N: usize> DeserEpsHelper<Deep> for [T; N] {
+    const EPS_ALIGN_OF_IMPL: usize = T::EPS_ALIGN_OF;
 
     unsafe fn _deser_eps_inner_impl<'a>(
         backend: &mut SliceWithPos<'a>,
-    ) -> deser::Result<DeserType<'a, Self>> {
+    ) -> deser::Result<<Self as DeserHelper<Deep>>::DeserType<'a>> {
         try_init_array(|| unsafe { T::_deser_eps_inner(backend) })
     }
 }

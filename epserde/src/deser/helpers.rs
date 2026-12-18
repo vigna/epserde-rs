@@ -8,7 +8,7 @@
 //! Helpers for deserialization.
 
 use super::SliceWithPos;
-use super::{DeserInner, read::*};
+use super::{DeserEpsInner, DeserFullInner, read::*};
 use crate::deser;
 use crate::traits::*;
 use core::mem::MaybeUninit;
@@ -204,7 +204,7 @@ pub unsafe fn deser_full_vec_zero<T: ZeroCopy>(
 /// See the documentation of [`Deserialize`].
 ///
 /// [`Deserialize`]: super::Deserialize#safety
-pub unsafe fn deser_full_vec_deep<T: DeepCopy + DeserInner>(
+pub unsafe fn deser_full_vec_deep<T: DeepCopy + DeserFullInner>(
     backend: &mut impl ReadWithPos,
 ) -> deser::Result<Vec<T>> {
     // SAFETY: the caller guarantees the safety requirements
@@ -259,7 +259,7 @@ pub unsafe fn deser_eps_slice_zero<'a, T: ZeroCopy>(
 /// See the documentation of [`Deserialize`].
 ///
 /// [`Deserialize`]: super::Deserialize#safety
-pub unsafe fn deser_eps_vec_deep<'a, T: DeepCopy + DeserInner>(
+pub unsafe fn deser_eps_vec_deep<'a, T: DeepCopy + DeserEpsInner>(
     backend: &mut SliceWithPos<'a>,
 ) -> deser::Result<Vec<DeserType<'a, T>>> {
     // SAFETY: the caller guarantees the safety requirements

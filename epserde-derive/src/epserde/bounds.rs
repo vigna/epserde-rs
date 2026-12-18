@@ -45,7 +45,7 @@ use crate::utils::empty_where_clause;
 ///
 /// * `ser_where_clause` - The `SerInner` where clause, extended in place.
 ///
-/// * `deser_where_clause` - The `DeserInner` where clause, extended in place.
+/// * `deser_where_clause` - The `DeserFullInner`/`DeserEpsInner` where clause, extended in place.
 ///
 /// [replaceable]: crate::epserde::classify::collect_repl_param_occs
 pub(crate) fn bound_ser_deser_types(
@@ -132,10 +132,10 @@ pub(crate) fn bound_ser_deser_types(
 /// Adds to the (de)serialization where clauses the bounds for the given field
 /// type.
 ///
-/// The deser side always gets `ty: DeserInner`. The ser side gets `ty:
+/// The deser side always gets `ty: DeserFullInner + DeserEpsInner`. The ser side gets `ty:
 /// SerInner` for a deep-copy type, or `ty: ZeroCopy` for a zero-copy type
 /// (every field of a zero-copy type must itself be zero-copy). The deser side
-/// stays at `DeserInner` even for zero-copy types: we cannot impose
+/// stays at `DeserFullInner`/`DeserEpsInner` even for zero-copy types: we cannot impose
 /// `DeserType<'_> = &Self` because of primitive types.
 pub(crate) fn add_ser_deser_trait_bounds(
     ty: &syn::Type,
@@ -157,7 +157,7 @@ pub(crate) fn add_ser_deser_trait_bounds(
     // Note that we cannot impose DeserType<'_> = &Self in the zero-copy case
     // because of primitive types
     deser_where_clause.predicates.push(syn::parse_quote!(
-        #ty: ::epserde::deser::DeserInner
+        #ty: ::epserde::deser::DeserFullInner + ::epserde::deser::DeserEpsInner
     ));
 }
 
@@ -199,7 +199,7 @@ pub(crate) fn gen_generics_for_ser_type(
         .collect()
 }
 
-/// Generates where clauses for `SerInner` and `DeserInner`
+/// Generates where clauses for `SerInner` and `DeserFullInner`/`DeserEpsInner`
 /// implementations.
 ///
 /// The where clauses bound all field types with the trait being implemented,
@@ -211,7 +211,7 @@ pub(crate) fn gen_generics_for_ser_type(
 /// For ε-copy fields the field-type bound is suppressed: it would shadow the
 /// impl's `DeserType<'_>` projection ([Rust issue #152409]), making the derived
 /// `_deser_eps_inner` body fail to type-check. The per-parameter `T:
-/// SerInner`/`T: DeserInner` bounds emitted by the caller are sufficient for
+/// SerInner`/`T: DeserFullInner + DeserEpsInner` bounds emitted by the caller are sufficient for
 /// Rust to resolve impls of wrappers whose `DeserType<'_>` does not depend on
 /// whether `T` is zero-copy or deep-copy (`Box<T>`, `Rc<T>`, `Arc<T>`,
 /// `Option<T>`, `Range<T>`, tuples).
@@ -235,9 +235,9 @@ pub(crate) fn gen_ser_deser_where_clauses(
     // Add trait bounds for the field types, except for those of ε-copy fields.
     //
     // The SerInner bound would be harmless, as SerType appears only at the type
-    // level, but we drop it together with the DeserInner bound for symmetry.
+    // level, but we drop it together with the DeserFullInner/DeserEpsInner bound for symmetry.
     //
-    // The DeserInner bound could be replaced by one specifying the expected
+    // The DeserFullInner/DeserEpsInner bound could be replaced by one specifying the expected
     // deserialization type, for<'a> FieldType: HasDeserType<DeserType<'a> = ...>,
     // but then a wrong substitution would be reported where the type is used,
     // and not where it is defined, and the types of the fields, possibly

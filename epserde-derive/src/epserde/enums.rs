@@ -90,7 +90,7 @@ pub(crate) fn gen_epserde_enum_impl(
         });
         variant_full_des.push(quote! {
             #(
-                #field_names: unsafe { <#field_types as DeserInner>::_deser_full_inner(backend)? },
+                #field_names: unsafe { <#field_types as DeserFullInner>::_deser_full_inner(backend)? },
             )*
         });
         variant_eps_des.push(quote! { #( #method_calls, )* });
@@ -124,7 +124,7 @@ pub(crate) fn gen_epserde_enum_impl(
     let gen_deser_body = |ty: proc_macro2::TokenStream, fields: &[proc_macro2::TokenStream]| {
         let tag = tag.clone();
         quote! {
-            match unsafe { <usize as DeserInner>::_deser_full_inner(backend)? } {
+            match unsafe { <usize as DeserFullInner>::_deser_full_inner(backend)? } {
                 #(
                     #tag => Ok(#ty::#variant_ids{ #fields }),
                 )*

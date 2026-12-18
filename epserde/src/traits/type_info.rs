@@ -178,11 +178,11 @@ pub(crate) fn std_align_hash<T: ZeroCopy>(
 /// sufficient alignment in case the attribute `repr(align(N))` was specified.
 ///
 /// To know the alignment necessary to ε-copy deserialize a type, use the
-/// constant [`DeserInner::EPS_ALIGN_OF`].
+/// constant [`DeserEpsInner::EPS_ALIGN_OF`].
 ///
 /// Deep-copy types do not need to implement [`PadTo`].
 ///
-/// [`DeserInner::EPS_ALIGN_OF`]: crate::deser::DeserInner::EPS_ALIGN_OF
+/// [`DeserEpsInner::EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not zero-copy, as it does not implement `PadTo`, so it cannot be the type of a field of a zero-copy type",
     label = "`{Self}` does not implement `PadTo`",

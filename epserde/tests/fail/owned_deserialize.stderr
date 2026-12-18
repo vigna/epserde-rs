@@ -7,22 +7,22 @@ error[E0599]: the associated function or constant `deserialize_eps_checked` exis
   ::: src/deser/mem_case.rs
    |
    | pub struct Owned<T>(T);
-   | ------------------- doesn't satisfy `_: Deserialize`, `epserde::deser::Owned<Vec<u8>>: DeserInner` or `epserde::deser::Owned<Vec<u8>>: SerInner`
+   | ------------------- doesn't satisfy `_: DeserializeEps`, `epserde::deser::Owned<Vec<u8>>: DeserEpsInner` or `epserde::deser::Owned<Vec<u8>>: SerInner`
    |
    = note: the following trait bounds were not satisfied:
+           `epserde::deser::Owned<Vec<u8>>: DeserEpsInner`
+           which is required by `epserde::deser::Owned<Vec<u8>>: epserde::deser::DeserializeEps`
            `epserde::deser::Owned<Vec<u8>>: SerInner`
-           which is required by `epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
-           `epserde::deser::Owned<Vec<u8>>: DeserInner`
-           which is required by `epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
+           which is required by `epserde::deser::Owned<Vec<u8>>: epserde::deser::DeserializeEps`
+           `&epserde::deser::Owned<Vec<u8>>: DeserEpsInner`
+           which is required by `&epserde::deser::Owned<Vec<u8>>: epserde::deser::DeserializeEps`
            `&epserde::deser::Owned<Vec<u8>>: SerInner`
-           which is required by `&epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
+           which is required by `&epserde::deser::Owned<Vec<u8>>: epserde::deser::DeserializeEps`
            `epserde::deser::Owned<Vec<u8>>: SerInner`
-           which is required by `&epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
-           `&epserde::deser::Owned<Vec<u8>>: DeserInner`
-           which is required by `&epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
+           which is required by `&epserde::deser::Owned<Vec<u8>>: epserde::deser::DeserializeEps`
+           `&mut epserde::deser::Owned<Vec<u8>>: DeserEpsInner`
+           which is required by `&mut epserde::deser::Owned<Vec<u8>>: epserde::deser::DeserializeEps`
            `&mut epserde::deser::Owned<Vec<u8>>: SerInner`
-           which is required by `&mut epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
+           which is required by `&mut epserde::deser::Owned<Vec<u8>>: epserde::deser::DeserializeEps`
            `epserde::deser::Owned<Vec<u8>>: SerInner`
-           which is required by `&mut epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
-           `&mut epserde::deser::Owned<Vec<u8>>: DeserInner`
-           which is required by `&mut epserde::deser::Owned<Vec<u8>>: epserde::deser::Deserialize`
+           which is required by `&mut epserde::deser::Owned<Vec<u8>>: epserde::deser::DeserializeEps`

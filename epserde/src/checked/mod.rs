@@ -37,7 +37,7 @@
 //! validate, and the checked methods perform the same operations as the
 //! unchecked ones.
 //!
-//! Memory mapping a file ([`Deserialize::mmap_checked`]) is still unsafe, as
+//! Memory mapping a file ([`DeserializeEps::mmap_checked`]) is still unsafe, as
 //! the file might be modified while it is mapped; its only safety requirement
 //! is that this does not happen. The other methods loading from a file copy it
 //! into private memory, and are safe.
@@ -159,7 +159,7 @@
 //!
 //! The length of the input is available to ε-copy deserialization (and thus
 //! to the methods returning a [`MemCase`]) and to
-//! [`Deserialize::load_full_checked`] (as the length of the file). In these
+//! [`DeserializeFull::load_full_checked`] (as the length of the file). In these
 //! cases, a vector of zero-copy values is allocated at once, and read with a
 //! single operation, so its checked full-copy deserialization is about as fast
 //! as the unchecked one, if its values are not validated. A vector of deep-copy
@@ -168,10 +168,10 @@
 //! deep-copy value can be shorter than the value (e.g., that of `None` is a
 //! single byte): in this case, the vector grows as its elements are read.
 //!
-//! [`Deserialize::deserialize_full_checked`] reads from a generic reader, whose
+//! [`DeserializeFull::deserialize_full_checked`] reads from a generic reader, whose
 //! length is not available, so it reads vectors of zero-copy values in chunks,
 //! which is slower: to deserialize the content of a file, use
-//! [`Deserialize::load_full_checked`].
+//! [`DeserializeFull::load_full_checked`].
 //!
 //! # Structures with padding
 //!
@@ -315,9 +315,9 @@
 //!
 //! [`Serialize`]: crate::ser::Serialize
 //! [`Deserialize`]: crate::deser::Deserialize
-//! [`Deserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
-//! [`Deserialize::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
-//! [`Deserialize::deserialize_full_checked`]: crate::deser::Deserialize::deserialize_full_checked
+//! [`DeserializeEps::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap_checked
+//! [`DeserializeFull::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full_checked
+//! [`DeserializeFull::deserialize_full_checked`]: crate::deser::DeserializeFull::deserialize_full_checked
 //! [`MemCase`]: crate::deser::MemCase
 //! [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 //! [`PhantomDeserData`]: crate::PhantomDeserData
@@ -354,11 +354,7 @@ mod impls;
 ///   [`Epserde`] derive macro on the instantiations of generic types are
 ///   evaluated, too.
 ///
-/// - A type that cannot be deserialized in some way (e.g., full-copy) can
-///   panic, but it should rather return an error (e.g.,
-///   [`FullCopyUnsupported`]).
-///
-/// - If the type implements [`DeserInner`], its deserialization type should
+/// - If the type implements [`HasDeserType`], its deserialization type should
 ///   implement this trait, too, so that ε-copy deserialized values can be
 ///   serialized again with the checked methods.
 ///
@@ -406,8 +402,7 @@ mod impls;
 /// [`NO_PADDING`]: Checkable::NO_PADDING
 /// [`NO_BIT_SCAN`]: Checkable::NO_BIT_SCAN
 /// [`NO_UTF8_SCAN`]: Checkable::NO_UTF8_SCAN
-/// [`FullCopyUnsupported`]: crate::deser::Error::FullCopyUnsupported
-/// [`DeserInner`]: crate::deser::DeserInner
+/// [`HasDeserType`]: crate::deser::HasDeserType
 /// [advanced example]: crate#example-advanced-structures-containing-references
 /// [`CopyType::is_valid_bits`]: crate::traits::CopyType::is_valid_bits
 /// [`CopyType::ANY_BITS`]: crate::traits::CopyType::ANY_BITS
@@ -1319,7 +1314,7 @@ macro_rules! assert_no_utf8_scan {
 ///
 /// ```
 /// use epserde::prelude::*;
-/// use epserde::deser::{self, ReadWithPos, SliceWithPos};
+/// use epserde::deser::{self, SliceWithPos};
 /// use epserde::ser::{self, WriteWithNames};
 ///
 /// struct HandWritten;
@@ -1344,11 +1339,8 @@ macro_rules! assert_no_utf8_scan {
 ///     type DeserType<'a> = Self;
 ///     epserde::check_covariance!();
 /// }
-/// impl DeserInner for HandWritten {
+/// impl DeserEpsInner for HandWritten {
 ///     const EPS_ALIGN_OF: usize = 128;
-///     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-///         Ok(Self)
-///     }
 ///     unsafe fn _deser_eps_inner<'a>(_backend: &mut SliceWithPos<'a>) -> deser::Result<Self> {
 ///         Ok(Self)
 ///     }
@@ -1362,7 +1354,7 @@ macro_rules! assert_no_utf8_scan {
 ///
 /// ```compile_fail
 /// use epserde::prelude::*;
-/// use epserde::deser::{self, ReadWithPos, SliceWithPos};
+/// use epserde::deser::{self, SliceWithPos};
 /// use epserde::ser::{self, WriteWithNames};
 ///
 /// struct HandWritten;
@@ -1387,11 +1379,8 @@ macro_rules! assert_no_utf8_scan {
 ///     type DeserType<'a> = Self;
 ///     epserde::check_covariance!();
 /// }
-/// impl DeserInner for HandWritten {
+/// impl DeserEpsInner for HandWritten {
 ///     const EPS_ALIGN_OF: usize = 100;
-///     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-///         Ok(Self)
-///     }
 ///     unsafe fn _deser_eps_inner<'a>(_backend: &mut SliceWithPos<'a>) -> deser::Result<Self> {
 ///         Ok(Self)
 ///     }

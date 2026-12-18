@@ -221,7 +221,7 @@ pub enum Error {
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [`CopyType`]: crate::traits::CopyType
 /// [`CopyType::NO_PADDING`]: crate::traits::CopyType::NO_PADDING
-/// [`EPS_ALIGN_OF`]: crate::deser::DeserInner::EPS_ALIGN_OF
+/// [`EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
 /// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
 pub trait Serialize {
     /// Serializes the type using the given backend, returning the number of
@@ -411,7 +411,7 @@ pub trait Serialize {
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be serialized by ε-serde, as it does not implement `SerInner`",
     label = "`{Self}` does not implement `SerInner`",
-    note = "types deriving `Epserde` implement `SerInner` and `DeserInner`; the standard types supported by ε-serde implement them when their type parameters do"
+    note = "types deriving `Epserde` implement `SerInner`; the standard types supported by ε-serde implement it when their type parameters do"
 )]
 pub trait SerInner {
     /// This is the type whose [`TypeHash`] will be written in the header of the

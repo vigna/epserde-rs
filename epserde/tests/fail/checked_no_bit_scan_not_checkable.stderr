@@ -1,7 +1,7 @@
 error[E0277]: `N` does not support checked (de)serialization
-  --> tests/fail/checked_no_bit_scan_not_checkable.rs:36:8
+  --> tests/fail/checked_no_bit_scan_not_checkable.rs:40:8
    |
-36 |     n: N,
+40 |     n: N,
    |        ^ `N` is not `Checkable`
    |
 help: the trait `Checkable` is not implemented for `N`

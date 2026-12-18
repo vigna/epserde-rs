@@ -13,12 +13,12 @@ use crate::prelude::*;
 /// `std::io::Cursor`-like structure for deserialization that does not
 /// depend on [`std`].
 ///
-/// Hand-written [`DeserInner`] implementations can read the still-unread
+/// Hand-written [`DeserEpsInner`] implementations can read the still-unread
 /// backing bytes with `data()` starting at the current position `pos()`, and
 /// advance the cursor with `skip()`, to build ε-copy references into the
 /// backing slice.
 ///
-/// [`DeserInner`]: super::DeserInner
+/// [`DeserEpsInner`]: super::DeserEpsInner
 ///
 /// [`std`]: https://doc.rust-lang.org/std/
 #[derive(Debug, Clone)]

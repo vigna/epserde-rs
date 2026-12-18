@@ -12,7 +12,8 @@
 //! field to return. The trait implementations must be written by hand, as the
 //! derive code does not at this time handle lifetimes. They follow closely the
 //! derive-generated code one would obtain if the inner type was `Vec<u8>`, just
-//! replacing the inner type where necessary, and returning an error on
+//! replacing the inner type where necessary, and implementing only the traits
+//! of ε-copy deserialization, so the structure has no method performing
 //! full-copy deserialization. Implementing the unsafe trait [`Checkable`]
 //! by hand, with the macro [`checkable_constants!`] defining its constants,
 //! makes the safe (checked) methods available.
@@ -62,14 +63,8 @@ impl HasDeserType for S<'_> {
     epserde::check_covariance!();
 }
 
-impl DeserInner for S<'_> {
+impl DeserEpsInner for S<'_> {
     const EPS_ALIGN_OF: usize = <Box<[u8]>>::EPS_ALIGN_OF;
-
-    unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        // There is no type with an owned inner field to return
-        let name = core::any::type_name::<Self>();
-        Err(deser::Error::FullCopyUnsupported(name))
-    }
 
     unsafe fn _deser_eps_inner<'c>(
         backend: &mut SliceWithPos<'c>,
@@ -79,9 +74,8 @@ impl DeserInner for S<'_> {
 }
 
 // SAFETY: serialization writes a slice of bytes, and ε-copy deserialization
-// references a slice of bytes, which accepts every bit pattern; full-copy
-// deserialization returns an error. The macro chains the constants of the
-// field type.
+// references a slice of bytes, which accepts every bit pattern. The macro
+// chains the constants of the field type.
 unsafe impl Checkable for S<'_> {
     epserde::checkable_constants!(&[u8]);
 }
@@ -110,8 +104,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let _bytes_written = v.serialize_checked(&mut cursor)?;
 
     // Do an ε-copy deserialization, which returns the structure with the field
-    // borrowing the serialized bytes. Full-copy deserialization is not
-    // possible.
+    // borrowing the serialized bytes. The structure has no method performing
+    // full-copy deserialization.
     let eps = <S>::deserialize_eps_checked(cursor.as_bytes())?;
     println!(
         "ε-copy deserialization: returns the associated deserialization type {}",
@@ -119,10 +113,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     println!("Value: {:x?}", eps);
     assert_eq!(eps.0, v.0);
-
-    // Full-copy deserialization returns an error
-    let err = <S>::deserialize_full_checked(&mut cursor.as_bytes()).err();
-    println!("Full-copy deserialization: {}", err.ok_or("no error")?);
 
     #[cfg(not(feature = "schema"))]
     println!("\nPlease compile with the \"schema\" feature to see the schema output");

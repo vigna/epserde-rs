@@ -100,7 +100,7 @@ These are the main limitations you should be aware of before choosing to use
 - While we provide procedural macros that implement serialization and
   deserialization, they require that your type is written and used in a specific
   way for ε-copy deserialization to work properly; in particular, the fields you
-  want to ε-copy must contain type parameters implementing [`DeserInner`], to
+  want to ε-copy must contain type parameters implementing [`HasDeserType`], to
   which a [deserialization type] is associated, and that will be replaced by
   such a type. For example, we provide implementations for `Vec<T>`/`Box<[T]>`,
   where `T` is zero-copy, or `String`/`Box<str>`, which have deserialization
@@ -116,9 +116,9 @@ These are the main limitations you should be aware of before choosing to use
   for a lifetime. If you need to store the deserialized instance in a field of a
   new structure you will need to couple permanently the instance with its
   serialization support, which is obtained by putting it in a [`MemCase`] using
-  the convenience methods [`Deserialize::load_mem_checked`],
-  [`Deserialize::read_mem_checked`], [`Deserialize::load_mmap_checked`],
-  [`Deserialize::read_mmap_checked`], [`Deserialize::mmap_checked`], and their
+  the convenience methods [`DeserializeEps::load_mem_checked`],
+  [`DeserializeEps::read_mem_checked`], [`DeserializeEps::load_mmap_checked`],
+  [`DeserializeEps::read_mmap_checked`], [`DeserializeEps::mmap_checked`], and their
   unchecked variants.
 
 - You must write `impl` blocks that work both for `T` and for
@@ -896,7 +896,7 @@ deserialization type:
 use epserde::prelude::*;
 
 trait HasMask {
-    type Mask: SerInner + DeserInner + Copy + 'static;
+    type Mask: SerInner + DeserFullInner + DeserEpsInner + Copy + 'static;
 }
 
 # impl HasMask for Vec<usize> { type Mask = usize; }
@@ -1134,14 +1134,8 @@ impl<'a> HasDeserType for S<'a> {
     epserde::check_covariance!();
 }
 
-impl<'a> DeserInner for S<'a> {
+impl<'a> DeserEpsInner for S<'a> {
     const EPS_ALIGN_OF: usize = <Box<[u8]>>::EPS_ALIGN_OF;
-
-    unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-        // There is no type with an owned inner field to return
-        let name = core::any::type_name::<Self>();
-        Err(deser::Error::FullCopyUnsupported(name))
-    }
 
     unsafe fn _deser_eps_inner<'c>(
         backend: &mut SliceWithPos<'c>,
@@ -1151,9 +1145,8 @@ impl<'a> DeserInner for S<'a> {
 }
 
 // SAFETY: serialization writes a slice of bytes, and ε-copy deserialization
-// references a slice of bytes, which accepts every bit pattern; full-copy
-// deserialization returns an error. The macro chains the constants of the
-// field type.
+// references a slice of bytes, which accepts every bit pattern. The macro
+// chains the constants of the field type.
 unsafe impl Checkable for S<'_> {
     epserde::checkable_constants!(&[u8]);
 }
@@ -1166,21 +1159,21 @@ v.store_checked(&file)?;
 let b = std::fs::read(&file)?;
 let w = <S>::deserialize_eps_checked(&b)?;
 assert_eq!(v.0, w.0);
-// Full-copy deserialization is not supported
-assert!(<S>::deserialize_full_checked(&mut b.as_slice()).is_err());
 #     Ok(())
 # }
 ```
 
 The code above follows closely the derive-generated implementation you could
 obtain if the inner type was `Vec<u8>`, just replacing the inner type where
-necessary, and returning an error on full-copy deserialization, as there is no
-type with an owned inner field to return. The macro [`check_covariance!`] checks
+necessary, and implementing only the traits of ε-copy deserialization
+([`HasDeserType`] and [`DeserEpsInner`]), as there is no type with an owned
+inner field to return: `S` implements [`DeserializeEps`], and has no method
+performing full-copy deserialization. The macro [`check_covariance!`] checks
 at compile time that the deserialization type is covariant in its lifetime,
 which is necessary to store it in a [`MemCase`]. Implementing by hand the unsafe
 trait [`Checkable`] makes the checked methods available: this is possible
 because the code is sound on every input, as it only references a slice of
-bytes, and returns an error when it cannot deserialize. The constants of the
+bytes. The constants of the
 trait are defined by the macro [`checkable_constants!`], given the type the code
 relies upon.
 
@@ -1297,7 +1290,7 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
 
 - `std` (default): support for the standard library; without it, the crate is
   `no_std` (but requires `alloc`), and the convenience methods based on files,
-  such as [`Deserialize::load_full_checked`], are not available.
+  such as [`DeserializeFull::load_full_checked`], are not available.
 
 - `mmap` (default): support for memory-mapped files based on [mmap_rs]
   (implies `std`).
@@ -1407,15 +1400,16 @@ In this section we describe in a somewhat formal way the specification of
 
 ### The main traits
 
-The two main traits of ε-serde are [`SerInner`] and [`DeserInner`], which
-specify respectively how to serialize and deserialize a type. [`SerInner`] has
-an associated [`SerType`], which is (approximately) the type that will be
-actually serialized; this approach makes it possible, for example, to serialize
-iterators as boxed slices. [`DeserInner`] has, through its supertrait
-[`HasDeserType`], an associated _deserialization
-type_ [`DeserType<'_>`], which has a lifetime and will be used to deserialize
-instances from in-memory data, mostly referencing to such data instead of
-copying it: we call this process _ε-copy deserialization_.
+The main traits of ε-serde are [`SerInner`], which specifies how to serialize a
+type, and [`DeserFullInner`] and [`DeserEpsInner`], which specify how to
+deserialize it in each of the two ways; a type can implement just one of the
+latter two. [`SerInner`] has an associated [`SerType`], which is
+(approximately) the type that will be actually serialized; this approach makes
+it possible, for example, to serialize iterators as boxed slices.
+[`DeserEpsInner`] has, through its supertrait [`HasDeserType`], an associated
+_deserialization type_ [`DeserType<'_>`], which has a lifetime and will be used
+to deserialize instances from in-memory data, mostly referencing to such data
+instead of copying it: we call this process _ε-copy deserialization_.
 
 The approximation above is due to the fact that when user-defined types are
 involved the serialization type might not be expressible in source code: for
@@ -1565,10 +1559,11 @@ source code.
 
 An ε-serde deserialization process involves instead three types:
 
-- `D`, the _deserializing type_, which must implement [`DeserInner`], and again
+- `D`, the _deserializing type_, which must implement [`DeserFullInner`] or
+  [`DeserEpsInner`], depending on the kind of deserialization, and again
   [`SerInner`] with associated type [`SerInner::SerType`] implementing
   [`TypeHash`] and [`AlignHash`], so the blanket implementation for
-  [`Deserialize`] applies. This is the type on which deserialization methods are
+  [`DeserializeFull`] or [`DeserializeEps`] applies. This is the type on which deserialization methods are
   invoked.
 
 - The _serialization type_, which is approximately [`D::SerType`].
@@ -1791,7 +1786,7 @@ Checked deserialization never passes uninitialized memory to [`read_exact`], and
 it does not inspect padding bytes, which accept every value. The type and
 alignment hashes are checked as usual, but the soundness of checked
 deserialization does not depend on them. All checked methods are safe, except
-for [`Deserialize::mmap_checked`], whose only safety requirement is that the
+for [`DeserializeEps::mmap_checked`], whose only safety requirement is that the
 file is not modified while it is mapped.
 
 The constants [`Checkable::NO_PADDING`], [`Checkable::NO_BIT_SCAN`], and
@@ -1815,7 +1810,8 @@ which can be used to add trait bounds to the generated code (see the example
 above on pinning associated types).
 
 You can also implement manually the traits [`CopyType`], [`PadTo`],
-[`TypeHash`], [`AlignHash`], [`SerInner`], and [`DeserInner`], but
+[`TypeHash`], [`AlignHash`], [`SerInner`], [`HasDeserType`], [`DeserFullInner`],
+and [`DeserEpsInner`], but
 the process is error-prone, and you must be fully aware of ε-serde's
 conventions. The procedural macro [`TypeInfo`] can be used to generate
 [`TypeHash`] and [`AlignHash`] automatically (plus [`PadTo`] for
@@ -1851,19 +1847,22 @@ European Union nor the Italian MUR can be held responsible for them.
 [`TypeHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.TypeHash.html
 [`AlignHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.AlignHash.html
 [type hash]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.TypeHash.html
-[`DeserInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html
+[`DeserFullInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserFullInner.html
+[`DeserEpsInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserEpsInner.html
+[`DeserializeFull`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html
+[`DeserializeEps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html
 [`HasDeserType`]: https://docs.rs/epserde/latest/epserde/deser/trait.HasDeserType.html
 [`Deserialize`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html
 [`SerInner`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html
 [`Serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html
 [`TypeInfo`]: https://docs.rs/epserde/latest/epserde/derive.TypeInfo.html
 [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
-[`Deserialize::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
+[`DeserializeFull::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full_checked
 [`DeserType`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html
-[`Deserialize::load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
-[`Deserialize::load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
-[`Deserialize::read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_checked
-[`Deserialize::read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_checked
+[`DeserializeEps::load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_checked
+[`DeserializeEps::load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap_checked
+[`DeserializeEps::read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem_checked
+[`DeserializeEps::read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap_checked
 [a few prerequisites]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html
 [deserialization type]: https://docs.rs/epserde/latest/epserde/deser/trait.HasDeserType.html#associatedtype.DeserType
 [`DeserType<'_>`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html
@@ -1917,7 +1916,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`CopyType::clear_padding`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html#method.clear_padding
 [`AnyBitPattern`]: https://docs.rs/bytemuck/latest/bytemuck/trait.AnyBitPattern.html
 [`bytemuck`]: https://docs.rs/bytemuck/latest/bytemuck/
-[`Deserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
+[`DeserializeEps::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap_checked
 [`assert_checkable!`]: https://docs.rs/epserde/latest/epserde/macro.assert_checkable.html
 [`checkable_constants!`]: https://docs.rs/epserde/latest/epserde/macro.checkable_constants.html
 [`assert_no_padding!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_padding.html
@@ -1926,12 +1925,12 @@ European Union nor the Italian MUR can be held responsible for them.
 [padding]: https://docs.rs/epserde/latest/epserde/checked/index.html#structures-with-padding
 [`assert_no_utf8_scan!`]: https://docs.rs/epserde/latest/epserde/macro.assert_no_utf8_scan.html
 [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
-[`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_full_checked
-[`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
-[`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
-[`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
-[`EPS_ALIGN_OF`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserInner.html#associatedconstant.EPS_ALIGN_OF
+[`deserialize_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full_checked
+[`load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full_checked
+[`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_checked
+[`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap_checked
+[`EPS_ALIGN_OF`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserEpsInner.html#associatedconstant.EPS_ALIGN_OF
 [sufficiently aligned]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#alignment
-[`read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_checked
+[`read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem_checked
 [`serialize_checked`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_checked
-[`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.deserialize_eps_checked
+[`deserialize_eps_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps_checked

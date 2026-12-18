@@ -24,7 +24,7 @@ use super::padding::gen_padding_items;
 use super::valid_bits::gen_valid_bits_items;
 use crate::utils::unique_field_types;
 
-/// The parts of the derived `SerInner` and `DeserInner` implementations that
+/// The parts of the derived `SerInner` and deserialization implementations that
 /// are computed identically for structs and enums from the classification of
 /// their fields.
 ///
@@ -51,7 +51,8 @@ pub(crate) struct EpserdeParts {
     pub(crate) could_be_zero_copy: proc_macro2::TokenStream,
     /// The where clause of the `SerInner` implementation.
     pub(crate) ser_where_clause: WhereClause,
-    /// The where clause of the `DeserInner` implementation.
+    /// The where clause of the deserialization implementations (`HasDeserType`,
+    /// `DeserFullInner`, and `DeserEpsInner`).
     pub(crate) deser_where_clause: WhereClause,
     /// The types of the ε-copy fields (for enums, of all variants): only
     /// their data is referenced by a deserialized instance, as full-copy
@@ -119,7 +120,7 @@ pub(crate) fn gen_epserde_parts(
         .extend(ctx.attrs.deser_bounds.iter().cloned());
 
     // Emit T: SerInner for every parameter substituted in SerType, and T:
-    // DeserInner for every parameter occurring in an ε-copy field, whose
+    // DeserFullInner/DeserEpsInner for every parameter occurring in an ε-copy field, whose
     // field-type bound has been skipped (see gen_ser_deser_where_clauses).
     if !ctx.attrs.is_zero_copy {
         for ident in &params {
@@ -129,7 +130,7 @@ pub(crate) fn gen_epserde_parts(
         }
         for ident in &cls.deser_inner_params {
             deser_where_clause.predicates.push(syn::parse_quote!(
-                #ident: ::epserde::deser::DeserInner
+                #ident: ::epserde::deser::DeserFullInner + ::epserde::deser::DeserEpsInner
             ));
         }
 
@@ -163,7 +164,7 @@ pub(crate) fn gen_epserde_parts(
     }
 }
 
-/// Generates the `CopyType`, `SerInner`, and `DeserInner` implementations of a
+/// Generates the `CopyType`, `SerInner`, and deserialization implementations of a
 /// zero-copy type.
 ///
 /// The generated code is identical for structs and enums: a zero-copy type is
@@ -230,18 +231,22 @@ pub(crate) fn gen_zero_copy_impl(
         }
 
         #[automatically_derived]
-        impl #generics_for_impl ::epserde::deser::DeserInner for #name #generics_for_type #deser_where_clause
+        impl #generics_for_impl ::epserde::deser::DeserFullInner for #name #generics_for_type #deser_where_clause
         {
-            const EPS_ALIGN_OF: usize = ::epserde::deser::__max_align(
-                ::core::mem::align_of::<Self>(),
-                <Self as ::epserde::traits::PadTo>::PAD_TO,
-            );
-
             unsafe fn _deser_full_inner(
                 backend: &mut impl ::epserde::deser::ReadWithPos,
             ) -> ::core::result::Result<Self, ::epserde::deser::Error> {
                 unsafe { ::epserde::deser::helpers::deser_full_zero::<Self>(backend) }
             }
+        }
+
+        #[automatically_derived]
+        impl #generics_for_impl ::epserde::deser::DeserEpsInner for #name #generics_for_type #deser_where_clause
+        {
+            const EPS_ALIGN_OF: usize = ::epserde::deser::__max_align(
+                ::core::mem::align_of::<Self>(),
+                <Self as ::epserde::traits::PadTo>::PAD_TO,
+            );
 
             unsafe fn _deser_eps_inner<'__epserde__deser__eps>(
                 backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps>,
@@ -295,13 +300,13 @@ pub(crate) fn gen_eps_deser_method_call(
     }
 
     if deser_full {
-        syn::parse_quote!(#field_name: unsafe { <#field_type as DeserInner>::_deser_full_inner(backend)? })
+        syn::parse_quote!(#field_name: unsafe { <#field_type as DeserFullInner>::_deser_full_inner(backend)? })
     } else {
-        syn::parse_quote!(#field_name: unsafe { <#field_type as DeserInner>::_deser_eps_inner(backend)? })
+        syn::parse_quote!(#field_name: unsafe { <#field_type as DeserEpsInner>::_deser_eps_inner(backend)? })
     }
 }
 
-/// Generates the `CopyType`, `SerInner`, and `DeserInner` implementations of a
+/// Generates the `CopyType`, `SerInner`, and deserialization implementations of a
 /// deep-copy type, which for structs and enums differ only in the bodies of
 /// `_ser_inner`, `_deser_full_inner`, and `_deser_eps_inner`.
 ///
@@ -383,32 +388,36 @@ pub(crate) fn gen_deep_copy_impl(
         }
 
         #[automatically_derived]
-        impl #generics_for_impl ::epserde::deser::DeserInner for #name #generics_for_type #deser_where_clause {
+        impl #generics_for_impl ::epserde::deser::DeserFullInner for #name #generics_for_type #deser_where_clause {
+            unsafe fn _deser_full_inner(
+                backend: &mut impl ::epserde::deser::ReadWithPos,
+            ) -> ::core::result::Result<Self, ::epserde::deser::Error> {
+                use ::epserde::deser::DeserFullInner;
+
+                #full_body
+            }
+        }
+
+        #[automatically_derived]
+        impl #generics_for_impl ::epserde::deser::DeserEpsInner for #name #generics_for_type #deser_where_clause {
             const EPS_ALIGN_OF: usize = {
                 #[allow(unused_mut)]
                 let mut eps_align_of = 1;
                 #(
                     eps_align_of = ::epserde::deser::__max_align(
                         eps_align_of,
-                        <#eps_field_types as ::epserde::deser::DeserInner>::EPS_ALIGN_OF,
+                        <#eps_field_types as ::epserde::deser::DeserEpsInner>::EPS_ALIGN_OF,
                     );
                 )*
                 eps_align_of
             };
 
-            unsafe fn _deser_full_inner(
-                backend: &mut impl ::epserde::deser::ReadWithPos,
-            ) -> ::core::result::Result<Self, ::epserde::deser::Error> {
-                use ::epserde::deser::DeserInner;
-
-                #full_body
-            }
-
             unsafe fn _deser_eps_inner<'__epserde__deser__eps>(
                 backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps>,
             ) -> ::core::result::Result<Self::DeserType<'__epserde__deser__eps>, ::epserde::deser::Error>
             {
-                use ::epserde::deser::DeserInner;
+                #[allow(unused_imports)]
+                use ::epserde::deser::{DeserEpsInner, DeserFullInner};
 
                 #fixed_point_check
                 #full_copy_consistency_check

@@ -5,10 +5,14 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-//! Implementations of [`SerInner`] and [`DeserInner`] for standard Rust types.
+//! Implementations of [`SerInner`] and of the deserialization traits
+//! ([`HasDeserType`], [`DeserFullInner`], and [`DeserEpsInner`]) for standard
+//! Rust types.
 //!
 //! [`SerInner`]: crate::ser::SerInner
-//! [`DeserInner`]: crate::deser::DeserInner
+//! [`HasDeserType`]: crate::deser::HasDeserType
+//! [`DeserFullInner`]: crate::deser::DeserFullInner
+//! [`DeserEpsInner`]: crate::deser::DeserEpsInner
 
 pub mod array;
 pub mod iter;

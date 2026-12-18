@@ -69,7 +69,7 @@ pub(crate) fn gen_epserde_struct_impl(
         },
         quote! {
             Ok(#name{
-                #( #field_names: unsafe { <#field_types as DeserInner>::_deser_full_inner(backend)? }, )*
+                #( #field_names: unsafe { <#field_types as DeserFullInner>::_deser_full_inner(backend)? }, )*
             })
         },
         quote! {

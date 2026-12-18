@@ -145,18 +145,21 @@ macro_rules! impl_all {
             crate::unsafe_assume_covariance!(T);
         }
 
-        impl<T: DeserInner> DeserInner for $type<T> {
-            const EPS_ALIGN_OF: usize = T::EPS_ALIGN_OF;
-
+        impl<T: DeserFullInner> DeserFullInner for $type<T> {
             #[inline(always)]
             unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-                unsafe { <T as DeserInner>::_deser_full_inner(backend).map($type::new) }
+                unsafe { <T as DeserFullInner>::_deser_full_inner(backend).map($type::new) }
             }
+        }
+
+        impl<T: DeserEpsInner> DeserEpsInner for $type<T> {
+            const EPS_ALIGN_OF: usize = T::EPS_ALIGN_OF;
+
             #[inline(always)]
             unsafe fn _deser_eps_inner<'a>(
                 backend: &mut SliceWithPos<'a>,
             ) -> deser::Result<Self::DeserType<'a>> {
-                unsafe { <T as DeserInner>::_deser_eps_inner(backend).map($type::new) }
+                unsafe { <T as DeserEpsInner>::_deser_eps_inner(backend).map($type::new) }
             }
         }
     };

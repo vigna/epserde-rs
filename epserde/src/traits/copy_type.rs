@@ -8,7 +8,7 @@
 //! Traits to mark types as zero-copy or deep-copy.
 
 use crate::{
-    deser::DeserInner,
+    deser::{DeserEpsInner, DeserFullInner},
     prelude::PadTo,
     ser::SerInner,
     traits::{AlignHash, TypeHash},
@@ -240,7 +240,7 @@ pub unsafe trait CopyType: Sized {
 /// you rather implement the traits on which it depends, and then it is
 /// automatically implemented by a blanket implementation.
 ///
-/// Note that we require `SerInner<SerType = Self>` but just `DeserInner` and
+/// Note that we require `SerInner<SerType = Self>` but just `DeserEpsInner` and
 /// not, say, `HasDeserType<DeserType<'_> = &Self>`, which would be natural for
 /// user-defined zero-copy types, because primitive types and standard zero-copy
 /// zero-sized types such as `()` and `PhantomData` have deserialization type
@@ -248,7 +248,8 @@ pub unsafe trait CopyType: Sized {
 pub trait ZeroCopy:
     CopyType<Copy = Zero>
     + Copy
-    + DeserInner
+    + DeserFullInner
+    + DeserEpsInner
     + SerInner<SerType = Self>
     + TypeHash
     + AlignHash
@@ -261,7 +262,8 @@ impl<
     T: CopyType<Copy = Zero>
         + Copy
         + SerInner<SerType = Self>
-        + DeserInner
+        + DeserFullInner
+        + DeserEpsInner
         + TypeHash
         + AlignHash
         + PadTo
@@ -274,7 +276,7 @@ impl<
 /// you rather implement the traits on which it depends, and then it is
 /// automatically implemented by a blanket implementation.
 ///
-/// Note that we require `SerInner` but not `DeserInner` to make the
+/// Note that we require `SerInner` but no deserialization trait to make the
 /// serialization of undeserializable types possible (for example, types
 /// containing a `SerIter` field).
 pub trait DeepCopy: CopyType<Copy = Deep> + SerInner<SerType: TypeHash + AlignHash> {}

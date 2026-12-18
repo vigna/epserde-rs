@@ -1654,7 +1654,7 @@ mod framed {
     use super::Framed;
     use core::hash::Hash;
     use epserde::deser::{
-        self, DeserInner, HasDeserType, ReadWithPos, ReaderWithPos, SliceWithPos,
+        self, DeserEpsInner, DeserFullInner, HasDeserType, ReadWithPos, ReaderWithPos, SliceWithPos,
     };
     use epserde::prelude::Checkable;
     use epserde::ser::{self, SerInner, WriteWithNames, WriterWithPos};
@@ -1693,9 +1693,7 @@ mod framed {
         epserde::check_covariance!();
     }
 
-    impl DeserInner for Framed {
-        const EPS_ALIGN_OF: usize = <Vec<u8>>::EPS_ALIGN_OF;
-
+    impl DeserFullInner for Framed {
         unsafe fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
             let blob = unsafe { <Vec<u8>>::_deser_full_inner(backend) }?;
             let mut blob = blob.as_slice();
@@ -1708,6 +1706,10 @@ mod framed {
                 <Vec<bool>>::_deser_full_inner(&mut inner)
             }?))
         }
+    }
+
+    impl DeserEpsInner for Framed {
+        const EPS_ALIGN_OF: usize = <Vec<u8>>::EPS_ALIGN_OF;
 
         unsafe fn _deser_eps_inner<'a>(
             backend: &mut SliceWithPos<'a>,

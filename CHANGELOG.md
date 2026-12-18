@@ -20,8 +20,34 @@
 - `ReadWithPos` has a new required method `skip_padding`, used by the code
   of full-copy deserialization.
 
+- Full-copy and ε-copy deserialization have separate traits, so a type can
+  support just one of them. `DeserInner` is replaced by `DeserFullInner`
+  (`_deser_full_inner`) and `DeserEpsInner` (`_deser_eps_inner` and
+  `EPS_ALIGN_OF`), and the methods of `Deserialize` belong to `DeserializeFull`
+  (`deserialize_full_*`, `load_full_*`) and `DeserializeEps` (all the others);
+  `Deserialize` is implemented by the types implementing both, and has no
+  methods. All three traits are in the prelude: code importing `Deserialize`
+  by path to call its methods must import the trait defining them. Standard
+  types and derived types implement each trait when their type arguments and
+  fields do. A hand-written type supporting ε-copy deserialization only
+  implements `HasDeserType` and `DeserEpsInner`; one supporting full-copy
+  deserialization only implements `DeserFullInner`.
+
+- The helper trait `DeserHelper` is split into `DeserHelper` (the
+  deserialization type), `DeserFullHelper`, and `DeserEpsHelper`; its
+  associated type `FullType` does not exist.
+
+- The deprecated deserialization methods without suffix (`deserialize_full`,
+  `deserialize_eps`, `load_full`, `read_mem`, `load_mem`, `read_mmap`,
+  `load_mmap`, `mmap`) do not exist: use the `_checked` or `_unchecked`
+  methods.
+
+- `deser::Error::FullCopyUnsupported` does not exist: a type that does not
+  support full-copy deserialization does not implement `DeserFullInner`, and
+  calling a full-copy method on it is a compile-time error.
+
 - The deserialization type is in its own trait, `HasDeserType`, a supertrait
-  of `DeserInner`: write `<T as HasDeserType>::DeserType<'a>` in place of
+  of `DeserEpsInner`: write `<T as HasDeserType>::DeserType<'a>` in place of
   `<T as DeserInner>::DeserType<'a>`, and `HasDeserType<DeserType<'a> = ...>`
   in place of `DeserInner<DeserType<'a> = ...>` (the alias `DeserType<'a, T>`
   works as before). Hand-written implementations move `DeserType` and the

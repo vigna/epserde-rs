@@ -18,7 +18,7 @@ use core::{hash::Hash, marker::PhantomData, mem::transmute};
 pub use epserde_derive::{Epserde, TypeInfo};
 
 use crate::{
-    deser::{DeserInner, DeserType, HasDeserType, ReadWithPos, SliceWithPos},
+    deser::{DeserEpsInner, DeserFullInner, DeserType, HasDeserType, ReadWithPos, SliceWithPos},
     ser::{SerInner, WriteWithNames},
     traits::{AlignHash, CopyType, PadTo, TypeHash, Zero},
 };
@@ -57,10 +57,15 @@ pub mod prelude {
     pub use crate::PhantomDeserData;
     pub use crate::checked::Checkable;
     pub use crate::deser;
+    pub use crate::deser::DeserEpsHelper;
+    pub use crate::deser::DeserEpsInner;
+    pub use crate::deser::DeserFullHelper;
+    pub use crate::deser::DeserFullInner;
     pub use crate::deser::DeserHelper;
-    pub use crate::deser::DeserInner;
     pub use crate::deser::DeserType;
     pub use crate::deser::Deserialize;
+    pub use crate::deser::DeserializeEps;
+    pub use crate::deser::DeserializeFull;
     pub use crate::deser::Flags;
     pub use crate::deser::HasDeserType;
     pub use crate::deser::MemCase;
@@ -157,7 +162,7 @@ pub const fn pad_align_to(value: usize, pad_to: usize) -> usize {
 /// files will fail to deserialize against the new definition; re-serialize the
 /// data after migration.
 ///
-/// Note that `T` must be sized because of a trait bound on [`DeserInner`].
+/// Note that `T` must be sized because of a trait bound on [`HasDeserType`].
 #[deprecated(
     since = "0.13.0",
     note = "use plain `PhantomData<T>` instead: the `Epserde` derive now substitutes \
@@ -169,13 +174,13 @@ previously-serialized files will fail to deserialize against the new definition.
 pub struct PhantomDeserData<T>(pub PhantomData<T>);
 
 #[allow(deprecated)]
-impl<T: DeserInner> PhantomDeserData<T> {
+impl<T: HasDeserType> PhantomDeserData<T> {
     /// A custom deserialization method for [`PhantomDeserData`] that transmutes
     /// the inner type.
     ///
     /// # Safety
     ///
-    /// See [`DeserInner::_deser_eps_inner`].
+    /// See [`DeserEpsInner::_deser_eps_inner`].
     #[inline(always)]
     pub unsafe fn _deser_eps_inner_special<'a>(
         _backend: &mut SliceWithPos<'a>,
@@ -234,13 +239,17 @@ impl<T: HasDeserType> HasDeserType for PhantomDeserData<T> {
 }
 
 #[allow(deprecated)]
-impl<T: DeserInner> DeserInner for PhantomDeserData<T> {
-    const EPS_ALIGN_OF: usize = align_of::<Self>();
-
+impl<T: DeserFullInner> DeserFullInner for PhantomDeserData<T> {
     #[inline(always)]
     unsafe fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
         Ok(PhantomDeserData(PhantomData))
     }
+}
+
+#[allow(deprecated)]
+impl<T: DeserEpsInner> DeserEpsInner for PhantomDeserData<T> {
+    const EPS_ALIGN_OF: usize = align_of::<Self>();
+
     #[inline(always)]
     unsafe fn _deser_eps_inner<'a>(
         _backend: &mut SliceWithPos<'a>,

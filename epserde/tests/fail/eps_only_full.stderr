@@ -1,0 +1,24 @@
+error[E0599]: `EpsOnly<'_>` does not support full-copy deserialization
+  --> tests/fail/eps_only_full.rs:61:22
+   |
+14 | struct EpsOnly<'a>(&'a [u8]);
+   | ------------------ associated function or constant `deserialize_full_checked` not found for this struct because it doesn't satisfy `EpsOnly<'_>: DeserFullInner` or `EpsOnly<'_>: epserde::deser::DeserializeFull`
+...
+61 |     let _ = EpsOnly::deserialize_full_checked(&mut &[][..]);
+   |                      ^^^^^^^^^^^^^^^^^^^^^^^^ associated function or constant cannot be called on `EpsOnly<'_>` due to unsatisfied trait bounds
+   |
+   = note: the following trait bounds were not satisfied:
+           `EpsOnly<'_>: DeserFullInner`
+           which is required by `EpsOnly<'_>: epserde::deser::DeserializeFull`
+           `&EpsOnly<'_>: DeserFullInner`
+           which is required by `&EpsOnly<'_>: epserde::deser::DeserializeFull`
+           `&mut EpsOnly<'_>: DeserFullInner`
+           which is required by `&mut EpsOnly<'_>: epserde::deser::DeserializeFull`
+note: the trait `DeserFullInner` must be implemented
+  --> src/deser/mod.rs
+   |
+   | pub trait DeserFullInner: Sized {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: items from traits can only be used if the trait is implemented and in scope
+   = note: the following trait defines an item `deserialize_full_checked`, perhaps you need to implement it:
+           candidate #1: `epserde::deser::DeserializeFull`

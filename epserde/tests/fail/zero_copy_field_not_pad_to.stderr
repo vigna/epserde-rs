@@ -56,36 +56,6 @@ note: required for `Holder` to implement `PadTo`
 ...
 14 | struct Holder {
    |        ^^^^^^
-   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
-
-error[E0277]: `Option<u32>` is not zero-copy, as it does not implement `PadTo`, so it cannot be the type of a field of a zero-copy type
-  --> tests/fail/zero_copy_field_not_pad_to.rs:11:10
-   |
-11 | #[derive(Epserde, Clone, Copy)]
-   |          ^^^^^^^ `Option<u32>` does not implement `PadTo`
-   |
-   = help: the trait `PadTo` is not implemented for `Option<u32>`
-   = note: types deriving `Epserde` are zero-copy only if they are declared as such with `#[epserde(zero_copy)]`; `Option`, `Vec`, and `String` are always deep-copy
-   = note: if `Option<u32>` is deep-copy, a type with a field of type `Option<u32>` must be deep-copy, too
-   = note: if `Option<u32>` is a type parameter, restrict it with `ZeroCopy`
-   = help: the following other types implement trait `PadTo`:
-             ()
-             (T,)
-             (T, T)
-             (T, T, T)
-             (T, T, T, T)
-             (T, T, T, T, T)
-             (T, T, T, T, T, T)
-             (T, T, T, T, T, T, T)
-           and $N others
-note: required for `Holder` to implement `PadTo`
-  --> tests/fail/zero_copy_field_not_pad_to.rs:14:8
-   |
-11 | #[derive(Epserde, Clone, Copy)]
-   |          ------- type parameter would need to implement `PadTo`
-...
-14 | struct Holder {
-   |        ^^^^^^
    = note: required for `Holder` to implement `ZeroCopy`
 note: required by a bound in `deser_full_zero`
   --> src/deser/helpers.rs
@@ -116,6 +86,36 @@ note: required by a bound in `deser_full_zero`
    |
    | pub unsafe fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<T> {
    |                                  ^^^^^^^^ required by this bound in `deser_full_zero`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `Option<u32>` is not zero-copy, as it does not implement `PadTo`, so it cannot be the type of a field of a zero-copy type
+  --> tests/fail/zero_copy_field_not_pad_to.rs:11:10
+   |
+11 | #[derive(Epserde, Clone, Copy)]
+   |          ^^^^^^^ `Option<u32>` does not implement `PadTo`
+   |
+   = help: the trait `PadTo` is not implemented for `Option<u32>`
+   = note: types deriving `Epserde` are zero-copy only if they are declared as such with `#[epserde(zero_copy)]`; `Option`, `Vec`, and `String` are always deep-copy
+   = note: if `Option<u32>` is deep-copy, a type with a field of type `Option<u32>` must be deep-copy, too
+   = note: if `Option<u32>` is a type parameter, restrict it with `ZeroCopy`
+   = help: the following other types implement trait `PadTo`:
+             ()
+             (T,)
+             (T, T)
+             (T, T, T)
+             (T, T, T, T)
+             (T, T, T, T, T)
+             (T, T, T, T, T, T)
+             (T, T, T, T, T, T, T)
+           and $N others
+note: required for `Holder` to implement `PadTo`
+  --> tests/fail/zero_copy_field_not_pad_to.rs:14:8
+   |
+11 | #[derive(Epserde, Clone, Copy)]
+   |          ------- type parameter would need to implement `PadTo`
+...
+14 | struct Holder {
+   |        ^^^^^^
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `Option<u32>` is not zero-copy, as it does not implement `PadTo`, so it cannot be the type of a field of a zero-copy type
