@@ -18,7 +18,7 @@ use syn::{
 };
 
 use super::EpserdeContext;
-use crate::utils::empty_where_clause;
+use crate::utils::{empty_where_clause, type_diag_span};
 
 /// For each bounded type parameter that is substituted in an associated
 /// (de)serialization type, bounds that substituted form with the same trait
@@ -259,14 +259,18 @@ pub(crate) fn gen_ser_deser_where_clauses(
             continue;
         }
 
-        deser_full.predicates.push(syn::parse_quote!(
+        // The deserialization bounds are located at the type of the field,
+        // so that an error on a type that mentions no parameter, which is
+        // reported where the type is defined, points at the field.
+        let span = type_diag_span(ty);
+        deser_full.predicates.push(syn::parse_quote_spanned!(span=>
             #ty: ::epserde::deser::DeserFullInner
         ));
         if is_full {
             ser.predicates.push(syn::parse_quote!(
                 #ty: ::epserde::ser::SerInner
             ));
-            deser_eps.predicates.push(syn::parse_quote!(
+            deser_eps.predicates.push(syn::parse_quote_spanned!(span=>
                 #ty: ::epserde::deser::DeserFullInner
             ));
         }
