@@ -104,11 +104,17 @@ pub(crate) fn gen_epserde_parts(
         &mut conflict_params,
     );
     let fixed_point_check = gen_fixed_point_check(&conflict_params);
-    let seq_deep_check = gen_seq_deep_check(
-        &cls.seq_deep_idents,
-        &ctx.generics_for_impl,
-        ctx.where_clause,
-    );
+    // The assertions of ε-copy deserialization do not concern a type that
+    // supports full-copy deserialization only
+    let seq_deep_check = if ctx.attrs.deser_eps {
+        gen_seq_deep_check(
+            &cls.seq_deep_idents,
+            &ctx.generics_for_impl,
+            ctx.where_clause,
+        )
+    } else {
+        quote!()
+    };
     let (is_zero_copy_expr, could_be_zero_copy) = if ctx.lifetime_params.is_empty() {
         gen_zero_copy_exprs(ctx.attrs.is_repr_c, field_types)
     } else {
@@ -188,15 +194,19 @@ pub(crate) fn gen_epserde_parts(
         .filter(|ident| !cls.eps_params.contains(*ident))
         .copied()
         .collect();
-    let full_copy_consistency_check = gen_full_copy_consistency_check(
-        &cls.full_copy_check_fields,
-        &cls.eps_params,
-        &cls.eps_lifetimes,
-        &syn::parse_quote!('__epserde__deser__eps),
-        &ctx.derive_input.generics,
-        &deser_eps,
-        &pinned_params,
-    );
+    let full_copy_consistency_check = if ctx.attrs.deser_eps {
+        gen_full_copy_consistency_check(
+            &cls.full_copy_check_fields,
+            &cls.eps_params,
+            &cls.eps_lifetimes,
+            &syn::parse_quote!('__epserde__deser__eps),
+            &ctx.derive_input.generics,
+            &deser_eps,
+            &pinned_params,
+        )
+    } else {
+        quote!()
+    };
 
     EpserdeParts {
         generics_for_ser_type,
@@ -453,6 +463,64 @@ pub(crate) fn gen_deep_copy_impl(
         }
     };
 
+    // The implementations of the kinds of deserialization selected by the
+    // attribute deser(...): both kinds, without the attribute. The
+    // deserialization type exists only with ε-copy deserialization
+    let has_deser_type_impl = ctx.attrs.deser_eps.then(|| {
+        quote! {
+            #[automatically_derived]
+            impl #generics_for_impl ::epserde::deser::HasDeserType for #name #generics_for_type #has_deser_type_where_clause {
+                type DeserType<'__epserde__desertype> = #name<#(#generics_for_deser_type,)*>;
+
+                #check_covariance
+            }
+        }
+    });
+    let deser_full_impl = ctx.attrs.deser_full.then(|| {
+        quote! {
+            #[automatically_derived]
+            impl #generics_for_impl ::epserde::deser::DeserFullInner for #name #generics_for_type #deser_full_where_clause {
+                fn _deser_full_inner(
+                    backend: &mut impl ::epserde::deser::ReadWithPos,
+                ) -> ::core::result::Result<Self, ::epserde::deser::Error> {
+                    use ::epserde::deser::DeserFullInner;
+
+                    #full_body
+                }
+            }
+        }
+    });
+    let deser_eps_impl = ctx.attrs.deser_eps.then(|| {
+        quote! {
+            #[automatically_derived]
+            impl #generics_for_impl ::epserde::deser::DeserEpsInner for #name #generics_for_type #deser_eps_where_clause {
+                const EPS_ALIGN_OF: usize = {
+                    #[allow(unused_mut)]
+                    let mut eps_align_of = 1;
+                    #(
+                        eps_align_of = ::epserde::deser::__max_align(
+                            eps_align_of,
+                            <#eps_field_types as ::epserde::deser::DeserEpsInner>::EPS_ALIGN_OF,
+                        );
+                    )*
+                    eps_align_of
+                };
+
+                fn _deser_eps_inner<'__epserde__deser__eps, __Epserde__Mode: ::epserde::deser::Mode>(
+                    backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps, __Epserde__Mode>,
+                ) -> ::core::result::Result<Self::DeserType<'__epserde__deser__eps>, ::epserde::deser::Error>
+                {
+                    #[allow(unused_imports)]
+                    use ::epserde::deser::{DeserEpsInner, DeserFullInner};
+
+                    #fixed_point_check
+
+                    #eps_body
+                }
+            }
+        }
+    });
+
     quote! {
         #seq_deep_check
 
@@ -483,49 +551,10 @@ pub(crate) fn gen_deep_copy_impl(
             }
         }
 
-        #[automatically_derived]
-        impl #generics_for_impl ::epserde::deser::HasDeserType for #name #generics_for_type #has_deser_type_where_clause {
-            type DeserType<'__epserde__desertype> = #name<#(#generics_for_deser_type,)*>;
+        #has_deser_type_impl
 
-            #check_covariance
-        }
+        #deser_full_impl
 
-        #[automatically_derived]
-        impl #generics_for_impl ::epserde::deser::DeserFullInner for #name #generics_for_type #deser_full_where_clause {
-            fn _deser_full_inner(
-                backend: &mut impl ::epserde::deser::ReadWithPos,
-            ) -> ::core::result::Result<Self, ::epserde::deser::Error> {
-                use ::epserde::deser::DeserFullInner;
-
-                #full_body
-            }
-        }
-
-        #[automatically_derived]
-        impl #generics_for_impl ::epserde::deser::DeserEpsInner for #name #generics_for_type #deser_eps_where_clause {
-            const EPS_ALIGN_OF: usize = {
-                #[allow(unused_mut)]
-                let mut eps_align_of = 1;
-                #(
-                    eps_align_of = ::epserde::deser::__max_align(
-                        eps_align_of,
-                        <#eps_field_types as ::epserde::deser::DeserEpsInner>::EPS_ALIGN_OF,
-                    );
-                )*
-                eps_align_of
-            };
-
-            fn _deser_eps_inner<'__epserde__deser__eps, __Epserde__Mode: ::epserde::deser::Mode>(
-                backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps, __Epserde__Mode>,
-            ) -> ::core::result::Result<Self::DeserType<'__epserde__deser__eps>, ::epserde::deser::Error>
-            {
-                #[allow(unused_imports)]
-                use ::epserde::deser::{DeserEpsInner, DeserFullInner};
-
-                #fixed_point_check
-
-                #eps_body
-            }
-        }
+        #deser_eps_impl
     }
 }

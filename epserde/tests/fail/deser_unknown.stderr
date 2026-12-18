@@ -1,0 +1,5 @@
+error: expected "full" or "eps"
+  --> tests/fail/deser_unknown.rs:10:17
+   |
+10 | #[epserde(deser(partial))]
+   |                 ^^^^^^^

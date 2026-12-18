@@ -26,6 +26,14 @@
 - `TypeHash` is implemented for `&T` and `&mut T`, so that `PhantomData<&'a
   T>` can be used as a marker for a lifetime parameter.
 
+- The type-level attribute `#[epserde(deser(...))]` selects the kinds of
+  deserialization that the derive macro implements. With `deser(full)` the
+  type supports full-copy deserialization only: it has no deserialization
+  type, so the rules of ε-copy deserialization do not apply to it (e.g., a
+  field of type `Vec<A>` can have a zero-copy parameter `A`). With
+  `deser(eps)` the type supports ε-copy deserialization only. Without the
+  attribute the macro implements both kinds, as `deser(full, eps)` does.
+
 ### Changed
 
 - Alignments are associated constants: `DeserInner::EPS_ALIGN_OF` replaces

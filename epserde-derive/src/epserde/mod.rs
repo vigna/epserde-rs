@@ -144,6 +144,11 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
                             meta.error("\"force_full_copy\" cannot appear inside a zero-copy type")
                         );
                     }
+                    if !attrs.deser_eps {
+                        return Err(meta.error(
+                            "\"force_full_copy\" has no effect with deser(full), as every field is read in full",
+                        ));
+                    }
                     return Ok(());
                 }
                 Err(meta.error("expected \"force_full_copy\""))
@@ -171,6 +176,23 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
         }),
         Data::Union(_) => Ok(()),
     }?;
+
+    // The attributes concerning ε-copy deserialization have no effect on a
+    // type supporting full-copy deserialization only.
+    if !attrs.deser_eps {
+        if let Some(ident) = attrs.full_copy_params.first() {
+            return Err(syn::Error::new_spanned(
+                ident,
+                "full_copy(...) has no effect with deser(full), as every field is read in full",
+            ));
+        }
+        if let Some(pred) = attrs.deser_bounds.first() {
+            return Err(syn::Error::new_spanned(
+                pred,
+                "bound(deser = \"...\") has no effect with deser(full), as the type has no deserialization type",
+            ));
+        }
+    }
 
     // Validate the type-level #[epserde(full_copy(...))] attribute and build
     // the set of forced parameters, referencing the declared type parameters.

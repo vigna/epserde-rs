@@ -593,6 +593,9 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 ///   [assert][assertions] that checked deserialization does not validate in
 ///   linear time sequences of zero-copy values, or strings, respectively;
 ///
+/// - `#[epserde(deser(full))]` and `#[epserde(deser(eps))]` select the [kind
+///   of deserialization] that the macro implements;
+///
 /// - `#[epserde(bound(deser = "..."))]` adds [trait bounds] to the
 ///   implementation.
 ///
@@ -699,6 +702,7 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 /// [full-copy]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-full_copy-type-level-attribute
 /// [phantom]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-phantom-type-level-attribute
 /// [trait bounds]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-bound-type-level-attribute
+/// [kind of deserialization]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-deser-type-level-attribute
 /// [`DeserEpsInner::EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
 /// [`AlignedCursor`]: crate::utils::AlignedCursor
 /// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file

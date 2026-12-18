@@ -1,0 +1,5 @@
+error: bound(deser = "...") has no effect with deser(full), as the type has no deserialization type
+  --> tests/fail/deser_full_bound.rs:10:38
+   |
+10 | #[epserde(deser(full), bound(deser = "T: Clone"))]
+   |                                      ^^^^^^^^^^

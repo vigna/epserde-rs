@@ -1,0 +1,24 @@
+error[E0599]: `MapOnly<Vec<u64>>` does not support full-copy deserialization
+  --> tests/fail/deser_eps_full_call.rs:17:34
+   |
+11 | struct MapOnly<T> {
+   | ----------------- associated function or constant `deserialize_full` not found for this struct because it doesn't satisfy `MapOnly<Vec<u64>>: DeserFullInner` or `MapOnly<Vec<u64>>: epserde::deser::DeserializeFull`
+...
+17 |     let _ = <MapOnly<Vec<u64>>>::deserialize_full(&mut &[][..]);
+   |                                  ^^^^^^^^^^^^^^^^ associated function or constant cannot be called on `MapOnly<Vec<u64>>` due to unsatisfied trait bounds
+   |
+   = note: the following trait bounds were not satisfied:
+           `MapOnly<Vec<u64>>: DeserFullInner`
+           which is required by `MapOnly<Vec<u64>>: epserde::deser::DeserializeFull`
+           `&MapOnly<Vec<u64>>: DeserFullInner`
+           which is required by `&MapOnly<Vec<u64>>: epserde::deser::DeserializeFull`
+           `&mut MapOnly<Vec<u64>>: DeserFullInner`
+           which is required by `&mut MapOnly<Vec<u64>>: epserde::deser::DeserializeFull`
+note: the trait `DeserFullInner` must be implemented
+  --> src/deser/mod.rs
+   |
+   | pub trait DeserFullInner: Sized {
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   = help: items from traits can only be used if the trait is implemented and in scope
+   = note: the following trait defines an item `deserialize_full`, perhaps you need to implement it:
+           candidate #1: `epserde::deser::DeserializeFull`

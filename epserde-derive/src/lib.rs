@@ -50,6 +50,9 @@ mod utils;
 /// - `#[epserde(phantom(T, ...))]` declares that the listed type parameters are
 ///   [phantom] throughout the type;
 ///
+/// - `#[epserde(deser(full))]` and `#[epserde(deser(eps))]` select the [kind of
+///   deserialization] that the macro implements;
+///
 /// - `#[epserde(bound(ser = "...", deser = "..."))]` adds [trait bounds] to the
 ///   generated implementations.
 ///
@@ -103,6 +106,37 @@ mod utils;
 /// deserialization only, `Pair<S>` supports ε-copy deserialization only, and
 /// just the methods of [`DeserializeEps`] are available for it. The type of a
 /// field that mentions no type or lifetime parameter must support full-copy
+/// deserialization.
+///
+/// # The `deser(...)` type-level attribute
+///
+/// A type-level attribute that selects the kinds of deserialization that the
+/// macro implements. It takes a comma-separated list of kinds, `full` and
+/// `eps`; `#[epserde(deser(full, eps))]` is the default.
+///
+/// With `#[epserde(deser(full))]` the macro implements [`DeserFullInner`]
+/// only. The type has no deserialization type, so nothing that concerns
+/// ε-copy deserialization applies to it: for example, the type parameter of a
+/// field of type `Vec<A>` can be zero-copy. For the same reason, the
+/// attributes `#[epserde(force_full_copy)]`, `#[epserde(full_copy(...))]`, and
+/// `#[epserde(bound(deser = "..."))]` are rejected.
+///
+/// ```ignore
+/// #[derive(Epserde)]
+/// #[epserde(deser(full))]
+/// struct Loaded<A: ZeroCopy> {
+///     payload: Vec<A>,
+/// }
+/// ```
+///
+/// With `#[epserde(deser(eps))]` the macro implements [`HasDeserType`] and
+/// [`DeserEpsInner`] only, so a type meant to be mapped into memory cannot be
+/// loaded by copy by mistake. Such a type can be the type of a field of
+/// another type deriving `Epserde` only if the field is ε-copy, that is, it is
+/// the type argument of a type parameter, or its type mentions a lifetime
+/// parameter.
+///
+/// The attribute is rejected on zero-copy types, which support both kinds of
 /// deserialization.
 ///
 /// # Lifetime parameters
@@ -324,6 +358,7 @@ mod utils;
 /// [trait bounds]: #the-bound-type-level-attribute
 /// [full-copy deserialization of the field]: #the-force_full_copy-field-attribute
 /// [lifetime parameter]: #lifetime-parameters
+/// [kind of deserialization]: #the-deser-type-level-attribute
 /// [`CopyType`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html
 /// [`ZeroCopy`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html
 /// [`TypeHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.TypeHash.html

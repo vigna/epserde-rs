@@ -63,6 +63,14 @@ pub(crate) struct EpserdeAttrs {
     /// `SerType`/`DeserType` substitution and no `SerInner`/`DeserFullInner`/`DeserEpsInner`
     /// bounds.
     pub(crate) phantom_params: Vec<syn::Ident>,
+    /// The path of `#[epserde(deser(...))]`, if it was specified.
+    pub(crate) deser_attr: Option<syn::Path>,
+    /// Whether the derive implements full-copy deserialization: always, unless
+    /// `#[epserde(deser(...))]` was specified without `full`.
+    pub(crate) deser_full: bool,
+    /// Whether the derive implements ε-copy deserialization: always, unless
+    /// `#[epserde(deser(...))]` was specified without `eps`.
+    pub(crate) deser_eps: bool,
 }
 
 /// Collects the representation hints of all `repr` attributes of a type,
@@ -187,13 +195,48 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                     parse_param_list(&meta, "full_copy", &mut attrs.full_copy_params)
                 } else if meta.path.is_ident("phantom") {
                     parse_param_list(&meta, "phantom", &mut attrs.phantom_params)
+                } else if meta.path.is_ident("deser") {
+                    if !meta.input.peek(token::Paren) {
+                        return Err(meta.error(
+                            "\"deser\" requires a parenthesized list of kinds of \
+                             deserialization, e.g. #[epserde(deser(eps))]",
+                        ));
+                    }
+                    // The list is parsed by hand, as an empty list must
+                    // yield the same error as an unknown kind
+                    let content;
+                    syn::parenthesized!(content in meta.input);
+                    let kinds = content.parse_terminated(<syn::Ident as syn::parse::Parse>::parse, token::Comma)?;
+                    if kinds.is_empty() {
+                        return Err(meta.error("expected \"full\" or \"eps\""));
+                    }
+                    for kind in kinds {
+                        if kind == "full" {
+                            attrs.deser_full = true;
+                        } else if kind == "eps" {
+                            attrs.deser_eps = true;
+                        } else {
+                            return Err(syn::Error::new_spanned(
+                                kind,
+                                "expected \"full\" or \"eps\"",
+                            ));
+                        }
+                    }
+                    attrs.deser_attr = Some(meta.path.clone());
+                    Ok(())
                 } else {
                     Err(meta.error(
-                        "expected \"zero_copy\", \"deep_copy\", \"no_padding\", \"no_bit_scan\", \"no_utf8_scan\", \"bound\", \"full_copy\", or \"phantom\"",
+                        "expected \"zero_copy\", \"deep_copy\", \"no_padding\", \"no_bit_scan\", \"no_utf8_scan\", \"bound\", \"full_copy\", \"phantom\", or \"deser\"",
                     ))
                 }
             })?;
         }
+    }
+
+    // Without the attribute the derive implements both kinds
+    if attrs.deser_attr.is_none() {
+        attrs.deser_full = true;
+        attrs.deser_eps = true;
     }
 
     if attrs.is_zero_copy && !attrs.is_repr_c {
@@ -212,6 +255,12 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                 "Type {} is declared as both zero-copy and deep-copy",
                 input.ident
             ),
+        ));
+    }
+    if let (true, Some(path)) = (attrs.is_zero_copy, &attrs.deser_attr) {
+        return Err(syn::Error::new_spanned(
+            path,
+            "deser(...) cannot be used on a zero-copy type, which supports both kinds of deserialization",
         ));
     }
 

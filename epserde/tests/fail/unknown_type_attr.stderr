@@ -1,4 +1,4 @@
-error: expected "zero_copy", "deep_copy", "no_padding", "no_bit_scan", "no_utf8_scan", "bound", "full_copy", or "phantom"
+error: expected "zero_copy", "deep_copy", "no_padding", "no_bit_scan", "no_utf8_scan", "bound", "full_copy", "phantom", or "deser"
   --> tests/fail/unknown_type_attr.rs:11:11
    |
 11 | #[epserde(foo)]

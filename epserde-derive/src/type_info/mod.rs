@@ -303,6 +303,9 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
     if let Some(pred) = attrs.deser_bounds.first().or(attrs.ser_bounds.first()) {
         return Err(no_effect(pred, "bound", "impls"));
     }
+    if let Some(path) = &attrs.deser_attr {
+        return Err(no_effect(path, "deser", "impls"));
+    }
     for attr in &derive_input.attrs {
         if attr.path().is_ident("epserde") {
             // The attributes with arguments have been rejected above

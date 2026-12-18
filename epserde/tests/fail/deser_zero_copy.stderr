@@ -1,0 +1,5 @@
+error: deser(...) cannot be used on a zero-copy type, which supports both kinds of deserialization
+  --> tests/fail/deser_zero_copy.rs:12:22
+   |
+12 | #[epserde(zero_copy, deser(full))]
+   |                      ^^^^^
