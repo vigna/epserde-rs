@@ -1199,8 +1199,8 @@ macro_rules! assert_no_utf8_scan {
 ///         Ok(())
 ///     }
 /// }
-/// impl HasDeserType for HandWritten {
-///     type DeserType<'a> = Self;
+/// impl Deser for HandWritten {
+///     type Type<'a> = Self;
 ///     epserde::check_covariance!();
 /// }
 /// impl DeserEpsInner for HandWritten {
@@ -1237,8 +1237,8 @@ macro_rules! assert_no_utf8_scan {
 ///         Ok(())
 ///     }
 /// }
-/// impl HasDeserType for HandWritten {
-///     type DeserType<'a> = Self;
+/// impl Deser for HandWritten {
+///     type Type<'a> = Self;
 ///     epserde::check_covariance!();
 /// }
 /// impl DeserEpsInner for HandWritten {
@@ -1295,8 +1295,8 @@ macro_rules! assert_no_utf8_scan {
 ///         ser_zero(backend, self)
 ///     }
 /// }
-/// impl HasDeserType for HandWritten {
-///     type DeserType<'a> = &'a Self;
+/// impl Deser for HandWritten {
+///     type Type<'a> = &'a Self;
 ///     epserde::check_covariance!();
 /// }
 /// impl DeserFullInner for HandWritten {
@@ -1357,8 +1357,8 @@ macro_rules! assert_no_utf8_scan {
 ///         ser_zero(backend, self)
 ///     }
 /// }
-/// impl HasDeserType for HandWritten {
-///     type DeserType<'a> = &'a Self;
+/// impl Deser for HandWritten {
+///     type Type<'a> = &'a Self;
 ///     epserde::check_covariance!();
 /// }
 /// impl DeserFullInner for HandWritten {

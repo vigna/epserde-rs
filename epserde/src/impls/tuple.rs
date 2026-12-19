@@ -160,8 +160,8 @@ macro_rules! impl_tuples {
             }
         }
 
-        impl<T: ZeroCopy> HasDeserType for ($($t,)*) {
-            type DeserType<'a> = &'a ($($t,)*);
+        impl<T: ZeroCopy> Deser for ($($t,)*) {
+            type Type<'a> = &'a ($($t,)*);
             check_covariance!();
         }
 
@@ -177,7 +177,7 @@ macro_rules! impl_tuples {
 
             fn _deser_eps_inner<'a, const CHECKED: bool>(
                 backend: &mut SliceWithPos<'a, CHECKED>,
-                ) -> deser::Result<Self::DeserType<'a>> {
+                ) -> deser::Result<Self::Type<'a>> {
                 const { Self::ASSERT_LAYOUT };
                 deser_eps_zero(backend)
             }

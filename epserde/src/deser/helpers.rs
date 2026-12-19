@@ -232,7 +232,7 @@ pub fn deser_full_vec_deep<T: DeepCopy + DeserFullInner>(
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
 /// validated with [`ZeroCopy::is_valid_bits`].
-pub fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>, const CHECKED: bool>(
+pub fn deser_eps_zero<'a, T: for<'b> ZeroCopy<Type<'b> = &'b T>, const CHECKED: bool>(
     backend: &mut SliceWithPos<'a, CHECKED>,
 ) -> deser::Result<&'a T> {
     // Even for zero-sized types we must consume the alignment padding written by

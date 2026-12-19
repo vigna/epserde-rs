@@ -1,40 +1,40 @@
-error[E0271]: type mismatch resolving `<u64 as HasDeserType>::DeserType<'b> == &u64`
+error[E0271]: type mismatch resolving `<u64 as Deser>::Type<'b> == &u64`
   --> tests/fail/ref_to_value.rs:13:11
    |
 13 |     data: &'a u64,
    |           ^^^^^^^ expected `&u64`, found `u64`
    |
-   = note: required for `&'a u64` to implement `HasDeserType`
+   = note: required for `&'a u64` to implement `Deser`
 note: required by a bound in `EPS_ALIGN_OF`
   --> src/deser/mod.rs
    |
-   | pub trait DeserEpsInner: HasDeserType {
-   |                          ^^^^^^^^^^^^ required by this bound in `DeserEpsInner::EPS_ALIGN_OF`
+   | pub trait DeserEpsInner: Deser {
+   |                          ^^^^^ required by this bound in `DeserEpsInner::EPS_ALIGN_OF`
 ...
    |     const EPS_ALIGN_OF: usize;
    |
 
-error[E0271]: type mismatch resolving `<u64 as HasDeserType>::DeserType<'b> == &u64`
+error[E0271]: type mismatch resolving `<u64 as Deser>::Type<'b> == &u64`
   --> tests/fail/ref_to_value.rs:13:11
    |
 13 |     data: &'a u64,
    |           ^^^^^^^ expected `&u64`, found `u64`
    |
-   = note: required for `&'a u64` to implement `HasDeserType`
+   = note: required for `&'a u64` to implement `Deser`
 note: required by a bound in `_deser_eps_inner`
   --> src/deser/mod.rs
    |
-   | pub trait DeserEpsInner: HasDeserType {
-   |                          ^^^^^^^^^^^^ required by this bound in `DeserEpsInner::_deser_eps_inner`
+   | pub trait DeserEpsInner: Deser {
+   |                          ^^^^^ required by this bound in `DeserEpsInner::_deser_eps_inner`
 ...
    |     fn _deser_eps_inner<'a, const CHECKED: bool>(
    |
 
-error[E0271]: type mismatch resolving `<u64 as HasDeserType>::DeserType<'b> == &u64`
+error[E0271]: type mismatch resolving `<u64 as Deser>::Type<'b> == &u64`
   --> tests/fail/ref_to_value.rs:11:10
    |
 11 | #[derive(Epserde)]
    |          ^^^^^^^ expected `&u64`, found `u64`
    |
-   = note: required for `&'a u64` to implement `HasDeserType`
+   = note: required for `&'a u64` to implement `Deser`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)

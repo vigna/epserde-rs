@@ -195,7 +195,7 @@ fn ser(value: &impl Serialize) -> Result<Vec<u8>> {
 fn check<T>(values: &[T], layout: &[Option<u8>]) -> Result<()>
 where
     T: ZeroCopy + PartialEq + Debug,
-    Vec<T>: Serialize + Deserialize + for<'a> HasDeserType<DeserType<'a> = &'a [T]>,
+    Vec<T>: Serialize + Deserialize + for<'a> Deser<Type<'a> = &'a [T]>,
 {
     let name = core::any::type_name::<T>();
     let values = dirty(values, layout);
@@ -636,8 +636,8 @@ mod hand {
         }
     }
 
-    impl HasDeserType for Hand {
-        type DeserType<'a> = &'a Self;
+    impl Deser for Hand {
+        type Type<'a> = &'a Self;
         epserde::check_covariance!();
     }
 
@@ -652,7 +652,7 @@ mod hand {
 
         fn _deser_eps_inner<'a, const CHECKED: bool>(
             backend: &mut SliceWithPos<'a, CHECKED>,
-        ) -> deser::Result<Self::DeserType<'a>> {
+        ) -> deser::Result<Self::Type<'a>> {
             deser_eps_zero(backend)
         }
     }

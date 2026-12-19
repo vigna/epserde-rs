@@ -62,8 +62,8 @@ macro_rules! impl_ser_string {
 
 impl_ser_string!(String, Box<str>, &str);
 
-impl HasDeserType for String {
-    type DeserType<'a> = &'a str;
+impl Deser for String {
+    type Type<'a> = &'a str;
     check_covariance!();
 }
 
@@ -86,7 +86,7 @@ impl DeserEpsInner for String {
 
     fn _deser_eps_inner<'a, const CHECKED: bool>(
         backend: &mut SliceWithPos<'a, CHECKED>,
-    ) -> deser::Result<Self::DeserType<'a>> {
+    ) -> deser::Result<Self::Type<'a>> {
         let slice = deser_eps_slice_zero(backend)?;
         if backend.is_checked() {
             return core::str::from_utf8(slice).map_err(deser::Error::InvalidUtf8);
@@ -117,8 +117,8 @@ impl AlignHash for Box<str> {
     fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
 }
 
-impl HasDeserType for Box<str> {
-    type DeserType<'a> = &'a str;
+impl Deser for Box<str> {
+    type Type<'a> = &'a str;
     check_covariance!();
 }
 
@@ -136,7 +136,7 @@ impl DeserEpsInner for Box<str> {
     #[inline(always)]
     fn _deser_eps_inner<'a, const CHECKED: bool>(
         backend: &mut SliceWithPos<'a, CHECKED>,
-    ) -> deser::Result<Self::DeserType<'a>> {
+    ) -> deser::Result<Self::Type<'a>> {
         String::_deser_eps_inner(backend)
     }
 }
@@ -157,8 +157,8 @@ impl CopyType for &str {
     type Copy = Deep;
 }
 
-impl HasDeserType for &str {
-    type DeserType<'a> = &'a str;
+impl Deser for &str {
+    type Type<'a> = &'a str;
     check_covariance!();
 }
 
@@ -169,7 +169,7 @@ impl DeserEpsInner for &str {
     #[inline(always)]
     fn _deser_eps_inner<'a, const CHECKED: bool>(
         backend: &mut SliceWithPos<'a, CHECKED>,
-    ) -> deser::Result<Self::DeserType<'a>> {
+    ) -> deser::Result<Self::Type<'a>> {
         String::_deser_eps_inner(backend)
     }
 }

@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-// Box<T>'s DeserType<'a> is Box<T::DeserType<'a>> (structural substitution). As
-// T is a replaceable parameter in Box<T>, the derive automatically substitutes
+// Box<T>'s Deser::Type<'a> is Box<DeserType<'a, T>> (structural substitution).
+// As T is a replaceable parameter in Box<T>, the derive automatically substitutes
 // it.
 
 use epserde::prelude::*;

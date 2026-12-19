@@ -1,4 +1,4 @@
-error[E0271]: type mismatch resolving `<String as HasDeserType>::DeserType<'b> == &String`
+error[E0271]: type mismatch resolving `<String as Deser>::Type<'b> == &String`
   --> tests/fail/ref_to_deep_value.rs:13:11
    |
 13 |     data: &'a String,
@@ -6,12 +6,12 @@ error[E0271]: type mismatch resolving `<String as HasDeserType>::DeserType<'b> =
    |
    = note: expected reference `&String`
               found reference `&str`
-   = note: required for `&'a String` to implement `HasDeserType`
+   = note: required for `&'a String` to implement `Deser`
 note: required by a bound in `EPS_ALIGN_OF`
   --> src/deser/mod.rs
    |
-   | pub trait DeserEpsInner: HasDeserType {
-   |                          ^^^^^^^^^^^^ required by this bound in `DeserEpsInner::EPS_ALIGN_OF`
+   | pub trait DeserEpsInner: Deser {
+   |                          ^^^^^ required by this bound in `DeserEpsInner::EPS_ALIGN_OF`
 ...
    |     const EPS_ALIGN_OF: usize;
    |
@@ -23,12 +23,12 @@ error[E0277]: `&'a String` has no deserialization type
    |           ^^^^^^^^^^ the trait `ZeroCopy` is not implemented for `String`
    |
    = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
-   = note: required for `&'a String` to implement `HasDeserType`
+   = note: required for `&'a String` to implement `Deser`
 note: required by a bound in `EPS_ALIGN_OF`
   --> src/deser/mod.rs
    |
-   | pub trait DeserEpsInner: HasDeserType {
-   |                          ^^^^^^^^^^^^ required by this bound in `DeserEpsInner::EPS_ALIGN_OF`
+   | pub trait DeserEpsInner: Deser {
+   |                          ^^^^^ required by this bound in `DeserEpsInner::EPS_ALIGN_OF`
 ...
    |     const EPS_ALIGN_OF: usize;
    |
@@ -38,7 +38,7 @@ help: consider removing the leading `&`-reference
 13 +     data: String,
    |
 
-error[E0271]: type mismatch resolving `<String as HasDeserType>::DeserType<'b> == &String`
+error[E0271]: type mismatch resolving `<String as Deser>::Type<'b> == &String`
   --> tests/fail/ref_to_deep_value.rs:13:11
    |
 13 |     data: &'a String,
@@ -46,12 +46,12 @@ error[E0271]: type mismatch resolving `<String as HasDeserType>::DeserType<'b> =
    |
    = note: expected reference `&String`
               found reference `&str`
-   = note: required for `&'a String` to implement `HasDeserType`
+   = note: required for `&'a String` to implement `Deser`
 note: required by a bound in `_deser_eps_inner`
   --> src/deser/mod.rs
    |
-   | pub trait DeserEpsInner: HasDeserType {
-   |                          ^^^^^^^^^^^^ required by this bound in `DeserEpsInner::_deser_eps_inner`
+   | pub trait DeserEpsInner: Deser {
+   |                          ^^^^^ required by this bound in `DeserEpsInner::_deser_eps_inner`
 ...
    |     fn _deser_eps_inner<'a, const CHECKED: bool>(
    |
@@ -63,12 +63,12 @@ error[E0277]: `&'a String` has no deserialization type
    |           ^^^^^^^^^^ the trait `ZeroCopy` is not implemented for `String`
    |
    = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
-   = note: required for `&'a String` to implement `HasDeserType`
+   = note: required for `&'a String` to implement `Deser`
 note: required by a bound in `_deser_eps_inner`
   --> src/deser/mod.rs
    |
-   | pub trait DeserEpsInner: HasDeserType {
-   |                          ^^^^^^^^^^^^ required by this bound in `DeserEpsInner::_deser_eps_inner`
+   | pub trait DeserEpsInner: Deser {
+   |                          ^^^^^ required by this bound in `DeserEpsInner::_deser_eps_inner`
 ...
    |     fn _deser_eps_inner<'a, const CHECKED: bool>(
    |
@@ -78,7 +78,7 @@ help: consider removing the leading `&`-reference
 13 +     data: String,
    |
 
-error[E0271]: type mismatch resolving `<String as HasDeserType>::DeserType<'b> == &String`
+error[E0271]: type mismatch resolving `<String as Deser>::Type<'b> == &String`
   --> tests/fail/ref_to_deep_value.rs:11:10
    |
 11 | #[derive(Epserde)]
@@ -86,7 +86,7 @@ error[E0271]: type mismatch resolving `<String as HasDeserType>::DeserType<'b> =
    |
    = note: expected reference `&String`
               found reference `&str`
-   = note: required for `&'a String` to implement `HasDeserType`
+   = note: required for `&'a String` to implement `Deser`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 
 error[E0277]: `String` is not zero-copy, as it does not implement `ZeroCopy`
@@ -109,5 +109,5 @@ error[E0277]: `String` is not zero-copy, as it does not implement `ZeroCopy`
              (T, T, T, T, T, T)
              (T, T, T, T, T, T, T)
            and $N others
-   = note: required for `&'a String` to implement `HasDeserType`
+   = note: required for `&'a String` to implement `Deser`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)

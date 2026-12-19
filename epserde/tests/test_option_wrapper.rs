@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-// Option<T>'s DeserType<'a> is Option<T::DeserType<'a>> (structural
+// Option<T>'s Deser::Type<'a> is Option<DeserType<'a, T>> (structural
 // substitution). As T is a replaceable parameter in Option<T>, the derive
 // automatically substitutes it.
 

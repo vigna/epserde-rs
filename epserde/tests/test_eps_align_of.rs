@@ -446,8 +446,8 @@ mod too_small {
         }
     }
 
-    impl HasDeserType for TooSmall {
-        type DeserType<'a> = &'a Self;
+    impl Deser for TooSmall {
+        type Type<'a> = &'a Self;
         epserde::check_covariance!();
     }
 
@@ -463,7 +463,7 @@ mod too_small {
 
         fn _deser_eps_inner<'a, const CHECKED: bool>(
             backend: &mut SliceWithPos<'a, CHECKED>,
-        ) -> deser::Result<Self::DeserType<'a>> {
+        ) -> deser::Result<Self::Type<'a>> {
             deser_eps_zero(backend)
         }
     }

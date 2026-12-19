@@ -52,8 +52,8 @@ impl<T: SerInner> SerInner for Holder<T> {
     }
 }
 
-impl<T: HasDeserType> HasDeserType for Holder<T> {
-    type DeserType<'a> = Holder<DeserType<'a, T>>;
+impl<T: Deser> Deser for Holder<T> {
+    type Type<'a> = Holder<DeserType<'a, T>>;
     epserde::unsafe_assume_covariance!(T);
 }
 
@@ -67,7 +67,7 @@ impl<T: DeserEpsInner> DeserEpsInner for Holder<T> {
     const EPS_ALIGN_OF: usize = T::EPS_ALIGN_OF;
     fn _deser_eps_inner<'a, const CHECKED: bool>(
         backend: &mut SliceWithPos<'a, CHECKED>,
-    ) -> deser::Result<Self::DeserType<'a>> {
+    ) -> deser::Result<Self::Type<'a>> {
         Ok(Holder(T::_deser_eps_inner(backend)?))
     }
 }

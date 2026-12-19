@@ -36,8 +36,8 @@ impl SerInner for EpsOnly<'_> {
     }
 }
 
-impl HasDeserType for EpsOnly<'_> {
-    type DeserType<'b> = EpsOnly<'b>;
+impl Deser for EpsOnly<'_> {
+    type Type<'b> = EpsOnly<'b>;
     epserde::check_covariance!();
 }
 
@@ -45,7 +45,7 @@ impl DeserEpsInner for EpsOnly<'_> {
     const EPS_ALIGN_OF: usize = <Vec<u8>>::EPS_ALIGN_OF;
     fn _deser_eps_inner<'a, const CHECKED: bool>(
         backend: &mut SliceWithPos<'a, CHECKED>,
-    ) -> deser::Result<Self::DeserType<'a>> {
+    ) -> deser::Result<Self::Type<'a>> {
         Ok(EpsOnly(deser_eps_slice_zero(backend)?))
     }
 }

@@ -20,11 +20,11 @@ what 0.13 serialized, with the exception of types containing
 | `unsafe impl CopyType`, with the optional items `ANY_BITS`, `is_valid_bits`, `NO_PADDING`, `clear_padding` | `impl CopyType`; zero-copy types also `unsafe impl ZeroCopy`, with the required items `ANY_BITS`, `is_valid_bits`, `NO_PADDING_BYTES`, `clear_padding_bytes` |
 | `use epserde::prelude::*` brings the methods into scope | The same: the prelude exports the new traits |
 | `use epserde::deser::Deserialize` brings the methods into scope | The methods are in `DeserializeFull` and `DeserializeEps`; code with a bound `T: Deserialize` invokes them on `T` without imports |
-| `<T as DeserInner>::DeserType<'a>`, bounds `T: DeserInner<DeserType<'a> = ...>` | `HasDeserType` in place of `DeserInner`; the alias `DeserType<'a, T>` is unchanged |
+| `<T as DeserInner>::DeserType<'a>`, bounds `T: DeserInner<DeserType<'a> = ...>` | `<T as Deser>::Type<'a>`, bounds `T: Deser<Type<'a> = ...>`; the alias `DeserType<'a, T>` is unchanged |
 | `<T as DeserInner>::eps_align_of()` | The constant `<T as DeserEpsInner>::EPS_ALIGN_OF` |
 | `<T as PadTo>::pad_to()` | The constant `<T as PadTo>::PAD_TO` |
 | A bound `T: DeserInner` used to invoke `_deser_full_inner` or `_deser_eps_inner` | `T: DeserFullInner` or `T: DeserEpsInner` |
-| One hand-written `impl DeserInner` with both methods | Up to three implementations (`HasDeserType`, `DeserFullInner`, `DeserEpsInner`); `EPS_ALIGN_OF` is required |
+| One hand-written `impl DeserInner` with both methods | Up to three implementations (`Deser`, `DeserFullInner`, `DeserEpsInner`); `EPS_ALIGN_OF` is required |
 | A method that panics or returns `FullCopyUnsupported` | The trait is not implemented |
 | `SliceWithPos::new` and `ReaderWithPos::new` create a backend in unchecked mode, `new_checked` in checked mode | `new` creates a backend in checked mode, the unsafe `new_unchecked` in unchecked mode |
 | `ReadWithPos` can be implemented, and has the run-time method `is_checked` | It is sealed; the mode is the associated constant `CHECKED`, which `is_checked` returns |
@@ -115,16 +115,16 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   by path to call its methods must import the trait defining them. Standard
   types and derived types implement each trait when their type arguments and
   fields do. A hand-written type supporting ε-copy deserialization only
-  implements `HasDeserType` and `DeserEpsInner`; one supporting full-copy
+  implements `Deser` and `DeserEpsInner`; one supporting full-copy
   deserialization only implements `DeserFullInner`.
 
-- The deserialization type is in its own trait, `HasDeserType`, a supertrait
-  of `DeserEpsInner`: write `<T as HasDeserType>::DeserType<'a>` in place of
-  `<T as DeserInner>::DeserType<'a>`, and `HasDeserType<DeserType<'a> = ...>`
-  in place of `DeserInner<DeserType<'a> = ...>` (the alias `DeserType<'a, T>`
-  works as before). Hand-written implementations move `DeserType` and the
-  covariance check (`check_covariance!` or `unsafe_assume_covariance!`) to an
-  implementation of `HasDeserType`. `MemCase<S>` requires `S: HasDeserType`.
+- The deserialization type is in its own trait, `Deser`, a supertrait of
+  `DeserEpsInner`, with name `Type`: write `<T as Deser>::Type<'a>` in place of
+  `<T as DeserInner>::DeserType<'a>`, and `Deser<Type<'a> = ...>` in place of
+  `DeserInner<DeserType<'a> = ...>` (the alias `DeserType<'a, T>` works as
+  before). Hand-written implementations move the type and the covariance check
+  (`check_covariance!` or `unsafe_assume_covariance!`) to an implementation of
+  `Deser`. `MemCase<S>` requires `S: Deser`.
 
 - A derived deep-copy type supports each kind of deserialization that its
   fields support: the implementation of `DeserFullInner` requires that the
@@ -133,7 +133,7 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   the type of every full-copy field implements `DeserFullInner`. Thus, if
   `S` supports ε-copy deserialization only, so does a derived `Pair<S>`. The
   bounds of `#[epserde(bound(deser = "..."))]` apply to the implementations of
-  `HasDeserType` and `DeserEpsInner`. A parameter listed in
+  `Deser` and `DeserEpsInner`. A parameter listed in
   `#[epserde(full_copy(...))]` needs to support full-copy deserialization
   only.
 
@@ -241,7 +241,7 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   support full-copy deserialization does not implement `DeserFullInner`, and
   calling a full-copy method on it is a compile-time error.
 
-- `Owned<T>` implements `HasDeserType` only: it was never possible to serialize
+- `Owned<T>` implements `Deser` only: it was never possible to serialize
   or deserialize it (the methods panicked), and now it is a compile-time error.
 
 ### Improved
@@ -262,7 +262,7 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   a reference to bytes that had not been validated existed for a moment before
   `AlignmentError` was returned.
 
-- The implementation of `HasDeserType` generated by the derive macro checks that
+- The implementation of `Deser` generated by the derive macro checks that
   the types of the fields of the deserialization type are the expected ones. If a
   full-copy field contained an associated type of an ε-copy type parameter, its
   type in the deserialization type could be different and not covariant, and

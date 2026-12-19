@@ -51,8 +51,8 @@ pub type Result<T> = core::result::Result<T, Error>;
 
 /// A shorthand for the [deserialization associated type].
 ///
-/// [deserialization associated type]: HasDeserType::DeserType
-pub type DeserType<'a, T> = <T as HasDeserType>::DeserType<'a>;
+/// [deserialization associated type]: Deser::Type
+pub type DeserType<'a, T> = <T as Deser>::Type<'a>;
 
 /// Returns the maximum of two alignments. Used in the definitions of
 /// [`DeserEpsInner::EPS_ALIGN_OF`] and [`PadTo::PAD_TO`], as the methods of
@@ -225,11 +225,11 @@ architecture with incompatible alignment requirements."#
 }
 
 /// A zero-sized type covariant in `T`, used by
-/// [`HasDeserType::__check_covariance`] to prove that a deserialization type is
+/// [`Deser::__check_covariance`] to prove that a deserialization type is
 /// covariant in its lifetime parameter.
 ///
 /// Instances cannot be created outside this crate, so a safe implementation of
-/// [`HasDeserType::__check_covariance`] can return only its argument, which is
+/// [`Deser::__check_covariance`] can return only its argument, which is
 /// possible only if the deserialization type is covariant. Usually, the method
 /// is implemented with the macro [`check_covariance!`], so there is no need to
 /// mention this type.
@@ -244,7 +244,7 @@ impl<T> CovariantProof<T> {
     }
 }
 
-/// Calls [`HasDeserType::__check_covariance`] on `T`, detecting non-returning
+/// Calls [`Deser::__check_covariance`] on `T`, detecting non-returning
 /// implementations at runtime.
 ///
 /// This function can be used in custom implementations to verify field-level
@@ -252,8 +252,8 @@ impl<T> CovariantProof<T> {
 /// particular, it is used by the derive macro.
 #[doc(hidden)]
 #[inline(always)]
-pub fn __check_type_covariance<T: HasDeserType>() {
-    let _ = T::__check_covariance(CovariantProof::<T::DeserType<'static>>::new());
+pub fn __check_type_covariance<T: Deser>() {
+    let _ = T::__check_covariance(CovariantProof::<DeserType<'static, T>>::new());
 }
 
 /// Returns a witness of the type of a field of a deserialization type (a
@@ -282,29 +282,29 @@ pub fn __check_slot<Slot: SlotConsistent<Expected>, Expected>(
 #[inline(always)]
 pub fn __check_phantom_slot<T: ?Sized>(_: &mut core::marker::PhantomData<T>) {}
 
-/// Implements [`HasDeserType::__check_covariance`] for types whose [`DeserType`]
+/// Implements [`Deser::__check_covariance`] for types whose [`DeserType`]
 /// is directly covariant in its lifetime parameter (i.e., `{ proof }`
 /// compiles).
 ///
-/// Use this when [`DeserType<'a>`] does not involve any associated-type
+/// Use this when [`Deser::Type<'a>`] does not involve any associated-type
 /// projection, so the compiler can verify covariance directly. Typical cases
-/// include types where `DeserType<'a>` is `Self`, `&'a Self`, or any other
+/// include types where `Deser::Type<'a>` is `Self`, `&'a Self`, or any other
 /// concrete covariant type.
 ///
-/// [`DeserType<'a>`]: HasDeserType::DeserType
+/// [`Deser::Type<'a>`]: Deser::Type
 #[macro_export]
 macro_rules! check_covariance {
     () => {
         #[inline(always)]
         fn __check_covariance<'__long: '__short, '__short>(
-            proof: $crate::deser::CovariantProof<Self::DeserType<'__long>>,
-        ) -> $crate::deser::CovariantProof<Self::DeserType<'__short>> {
+            proof: $crate::deser::CovariantProof<Self::Type<'__long>>,
+        ) -> $crate::deser::CovariantProof<Self::Type<'__short>> {
             proof
         }
     };
 }
 
-/// Implements [`HasDeserType::__check_covariance`] with an `unsafe` transmute for
+/// Implements [`Deser::__check_covariance`] with an `unsafe` transmute for
 /// types in which the compiler cannot see through associated-type projections.
 ///
 /// The macro accepts a list of types whose covariance is verified by calling
@@ -323,16 +323,16 @@ macro_rules! check_covariance {
 /// `unsafe_code` does not report blocks expanded by macros of other crates,
 /// so `#![forbid(unsafe_code)]` does not prevent the invocation.
 ///
-/// [`DeserType`]: HasDeserType::DeserType
-/// [`__check_covariance`]: crate::deser::HasDeserType::__check_covariance
+/// [`DeserType`]: Deser::Type
+/// [`__check_covariance`]: crate::deser::Deser::__check_covariance
 #[macro_export]
 macro_rules! unsafe_assume_covariance {
     ($($type:ty),* $(,)?) => {
         #[allow(clippy::useless_transmute)]
         #[inline(always)]
         fn __check_covariance<'__long: '__short, '__short>(
-            proof: $crate::deser::CovariantProof<Self::DeserType<'__long>>,
-        ) -> $crate::deser::CovariantProof<Self::DeserType<'__short>> {
+            proof: $crate::deser::CovariantProof<Self::Type<'__long>>,
+        ) -> $crate::deser::CovariantProof<Self::Type<'__short>> {
             $(
                 $crate::deser::__check_type_covariance::<$type>();
             )*
@@ -939,7 +939,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [linear time]: crate::checked#linear-time-validation
     /// [`checked`]: crate::checked
     /// [unchecked version]: Self::deserialize_eps_unchecked
-    fn deserialize_eps(backend: &'_ [u8]) -> Result<Self::DeserType<'_>> {
+    fn deserialize_eps(backend: &'_ [u8]) -> Result<DeserType<'_, Self>> {
         const { <Self as SerInner>::ASSERTIONS };
         let mut backend = SliceWithPos::new(backend);
         check_header::<Self>(&mut backend)?;
@@ -1117,7 +1117,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// [`deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
     /// [trait documentation]: Deserialize#safety
-    unsafe fn deserialize_eps_unchecked(backend: &'_ [u8]) -> Result<Self::DeserType<'_>> {
+    unsafe fn deserialize_eps_unchecked(backend: &'_ [u8]) -> Result<DeserType<'_, Self>> {
         // SAFETY: the caller makes the promise of unchecked mode (see the
         // safety section of the documentation of Deserialize)
         let mut backend = unsafe { SliceWithPos::new_unchecked(backend) };
@@ -1339,6 +1339,11 @@ fn open_content(path: impl AsRef<Path>) -> anyhow::Result<(Box<dyn std::io::Read
 /// retrieved conveniently with the alias [`DeserType`], and it is the type of
 /// the instances stored in a [`MemCase`].
 ///
+/// This trait provides the deserialization type only: the bounds for code that
+/// deserializes are [`DeserializeFull`], [`DeserializeEps`], and
+/// [`Deserialize`]. For example, types supporting full-copy deserialization
+/// only do not implement it.
+///
 /// The [`__check_covariance`] method guarantees that the deserialization type
 /// is covariant in its lifetime parameter, which is necessary for the safety
 /// of the inner workings of [`MemCase`].
@@ -1350,10 +1355,10 @@ fn open_content(path: impl AsRef<Path>) -> anyhow::Result<(Box<dyn std::io::Read
     message = "`{Self}` has no deserialization type",
     note = "the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none"
 )]
-pub trait HasDeserType: Sized {
+pub trait Deser: Sized {
     /// The deserialization type associated with this type. It can be retrieved
     /// conveniently with the alias [`DeserType`].
-    type DeserType<'a>;
+    type Type<'a>;
 
     /// Internal method for checking the covariance of [`DeserType`].
     ///
@@ -1364,9 +1369,9 @@ pub trait HasDeserType: Sized {
     /// This method enforces that invariant: the only safe, returning
     /// implementation is `{ proof }`, which compiles only when [`DeserType`] is
     /// covariant. This happens because [`CovariantProof<T>`] is covariant in
-    /// `T`, so an implicit coercion from `CovariantProof<DeserType<'long>>` to
-    /// `CovariantProof<DeserType<'short>>` is only possible when
-    /// `DeserType<'long>` is a subtype of `DeserType<'short>`, which is the
+    /// `T`, so an implicit coercion from `CovariantProof<Deser::Type<'long>>` to
+    /// `CovariantProof<Deser::Type<'short>>` is only possible when
+    /// `Deser::Type<'long>` is a subtype of `Deser::Type<'short>`, which is the
     /// definition of covariance.
     ///
     /// Note that [`PhantomData`] evades this check even if its parameters are
@@ -1397,8 +1402,8 @@ pub trait HasDeserType: Sized {
     /// [`CovariantProof<T>`]: crate::deser::CovariantProof
     /// [`PhantomData`]: core::marker::PhantomData
     fn __check_covariance<'__long: '__short, '__short>(
-        proof: CovariantProof<Self::DeserType<'__long>>,
-    ) -> CovariantProof<Self::DeserType<'__short>>;
+        proof: CovariantProof<Self::Type<'__long>>,
+    ) -> CovariantProof<Self::Type<'__short>>;
 }
 
 /// Inner trait to implement full-copy deserialization of a type.
@@ -1433,9 +1438,9 @@ pub trait DeserFullInner: Sized {
 /// The user should not implement this trait directly, but rather derive it.
 ///
 /// [`_deser_eps_inner`]: DeserEpsInner::_deser_eps_inner
-/// [deserialization type]: HasDeserType::DeserType
+/// [deserialization type]: Deser::Type
 #[diagnostic::on_unimplemented(message = "`{Self}` does not support ε-copy deserialization")]
-pub trait DeserEpsInner: HasDeserType {
+pub trait DeserEpsInner: Deser {
     /// An alignment (in bytes) sufficient for the ε-copy deserialization of
     /// this type.
     ///
@@ -1502,7 +1507,7 @@ pub trait DeserEpsInner: HasDeserType {
     /// [mode]: ReadWithPos::CHECKED
     fn _deser_eps_inner<'a, const CHECKED: bool>(
         backend: &mut SliceWithPos<'a, CHECKED>,
-    ) -> Result<Self::DeserType<'a>>;
+    ) -> Result<Self::Type<'a>>;
 }
 
 /// Marker trait identifying types that are a fixed point of deserialization
@@ -1515,18 +1520,18 @@ pub trait DeserEpsInner: HasDeserType {
 /// `#[diagnostic::on_unimplemented]` attribute below surfaces an actionable
 /// hint when the user has not supplied the required bound.
 ///
-/// The derive emits a bound of the form `<T as HasDeserType>::DeserType<'_>:
+/// The derive emits a bound of the form `<T as Deser>::Type<'_>:
 /// EitherFullOrEpsCopy<T>` for each conflicting parameter, so that when the
 /// equality fails the blanket impl `impl<T> EitherFullOrEpsCopy<T> for T` does
 /// not apply and rustc reports `EitherFullOrEpsCopy<T>` as unimplemented. The
 /// `#[diagnostic::on_unimplemented]` attribute below then suggests the bound
 /// that fixes the issue.
 ///
-/// [`DeserType`]: HasDeserType::DeserType
+/// [`DeserType`]: Deser::Type
 #[diagnostic::on_unimplemented(
     message = "type parameter `{T}` is both full-copy and ε-copy (it appears both in a field marked `#[epserde(force_full_copy)]` and in an unmarked field)",
     label = "this occurrence of `{T}` in an ε-copy field conflicts with its use in a full-copy field",
-    note = "consider restricting type parameter `{T}` with `{T}: for<'a> HasDeserType<DeserType<'a> = {T}>`",
+    note = "consider restricting type parameter `{T}` with `{T}: for<'a> Deser<Type<'a> = {T}>`",
     note = "alternatively, mark the ε-copy field with `#[epserde(force_full_copy)]`",
     note = "alternatively, pin the parameter to full-copy with `#[epserde(full_copy({T}))]` on the type"
 )]
@@ -1580,7 +1585,7 @@ impl<T: crate::traits::DeepCopy> DeepCopyInSeq for T {}
 /// real deserialization type, producing a raw slot mismatch.
 ///
 /// For every ε-copy field that contains a `full_copy(...)`-pinned parameter the
-/// derive emits an assertion `<Field as HasDeserType>::DeserType<'_>:
+/// derive emits an assertion `<Field as Deser>::Type<'_>:
 /// FullCopyConsistent<Slot>`, where `Slot` is the field's slot in
 /// [`DeserType`]. The blanket impl `impl<T> FullCopyConsistent<T> for T` makes
 /// the bound hold exactly when the two coincide (so a legitimately full-copy
@@ -1588,7 +1593,7 @@ impl<T: crate::traits::DeepCopy> DeepCopyInSeq for T {}
 /// `#[diagnostic::on_unimplemented]` message below points at the fix instead of
 /// leaving the user with rustc's raw slot mismatch.
 ///
-/// [`DeserType`]: HasDeserType::DeserType
+/// [`DeserType`]: Deser::Type
 #[diagnostic::on_unimplemented(
     message = "a field deserialization type is inconsistent with `#[epserde(full_copy(...))]`",
     label = "a parameter pinned by `#[epserde(full_copy(...))]` is ε-copy deserialized by this field",
@@ -1610,7 +1615,7 @@ impl<T: ?Sized> FullCopyConsistent<T> for T {}
 /// `impl<T> SlotConsistent<T> for T`, the bound holds exactly when the two types
 /// coincide.
 ///
-/// [`DeserType`]: HasDeserType::DeserType
+/// [`DeserType`]: Deser::Type
 #[doc(hidden)]
 #[diagnostic::on_unimplemented(
     message = "the type of a field in the deserialization type is `{Self}`, but it should be `{Expected}`",

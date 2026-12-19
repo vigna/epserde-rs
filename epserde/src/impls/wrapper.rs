@@ -150,18 +150,18 @@ impl_ser!(&mut T);
 // types deserialized by value, such as primitive types, whose serialized data
 // might not be aligned. Deep-copy values are not part of the serialized data.
 
-impl<T: for<'b> ZeroCopy<DeserType<'b> = &'b T>> HasDeserType for &T {
-    type DeserType<'a> = &'a T;
+impl<T: for<'b> ZeroCopy<Type<'b> = &'b T>> Deser for &T {
+    type Type<'a> = &'a T;
     check_covariance!();
 }
 
-impl<T: for<'b> ZeroCopy<DeserType<'b> = &'b T>> DeserEpsInner for &T {
+impl<T: for<'b> ZeroCopy<Type<'b> = &'b T>> DeserEpsInner for &T {
     const EPS_ALIGN_OF: usize = T::EPS_ALIGN_OF;
 
     #[inline(always)]
     fn _deser_eps_inner<'a, const CHECKED: bool>(
         backend: &mut SliceWithPos<'a, CHECKED>,
-    ) -> deser::Result<Self::DeserType<'a>> {
+    ) -> deser::Result<Self::Type<'a>> {
         T::_deser_eps_inner(backend)
     }
 }
@@ -184,9 +184,9 @@ macro_rules! impl_all {
     ($type:ident) => {
         impl_ser!($type<T>);
 
-        impl<T: HasDeserType> HasDeserType for $type<T> {
-            type DeserType<'a> = $type<DeserType<'a, T>>;
-            // SAFETY: Box/Rc/Arc are covariant in T, and T::DeserType is
+        impl<T: Deser> Deser for $type<T> {
+            type Type<'a> = $type<DeserType<'a, T>>;
+            // SAFETY: Box/Rc/Arc are covariant in T, and T::Type is
             // covariant (enforced by T's own __check_covariance).
             crate::unsafe_assume_covariance!(T);
         }
@@ -204,7 +204,7 @@ macro_rules! impl_all {
             #[inline(always)]
             fn _deser_eps_inner<'a, const CHECKED: bool>(
                 backend: &mut SliceWithPos<'a, CHECKED>,
-            ) -> deser::Result<Self::DeserType<'a>> {
+            ) -> deser::Result<Self::Type<'a>> {
                 <T as DeserEpsInner>::_deser_eps_inner(backend).map($type::new)
             }
         }

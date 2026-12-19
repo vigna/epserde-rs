@@ -54,15 +54,15 @@ macro_rules! impl_seq {
 
         // These implementations delegate to helper traits which we
         // can specialize on in stable Rust
-        impl<T: CopyType + HasDeserType> HasDeserType for $ty
+        impl<T: CopyType + Deser> Deser for $ty
         where
             $ty: DeserHelper<<T as CopyType>::Copy>,
         {
-            type DeserType<'a> = <$ty as DeserHelper<<T as CopyType>::Copy>>::DeserType<'a>;
-            // SAFETY: In the Zero case, DeserType<'a> = &'a [T], which is
-            // covariant. In the Deep case, DeserType<'a> is a vector or a boxed
-            // slice of T::DeserType<'a>; both are covariant in the type of the
-            // elements, and T::DeserType is covariant (enforced by T's own
+            type Type<'a> = <$ty as DeserHelper<<T as CopyType>::Copy>>::DeserType<'a>;
+            // SAFETY: In the Zero case, Deser::Type<'a> = &'a [T], which is
+            // covariant. In the Deep case, Deser::Type<'a> is a vector or a
+            // boxed slice of DeserType<'a, T>; both are covariant in the type of the
+            // elements, and T::Type is covariant (enforced by T's own
             // __check_covariance).
             crate::unsafe_assume_covariance!(T);
         }
@@ -77,7 +77,7 @@ macro_rules! impl_seq {
             }
         }
 
-        impl<T: CopyType + HasDeserType> DeserEpsInner for $ty
+        impl<T: CopyType + Deser> DeserEpsInner for $ty
         where
             $ty: DeserEpsHelper<<T as CopyType>::Copy>,
         {
@@ -87,7 +87,7 @@ macro_rules! impl_seq {
             #[inline(always)]
             fn _deser_eps_inner<'a, const CHECKED: bool>(
                 backend: &mut SliceWithPos<'a, CHECKED>,
-            ) -> deser::Result<Self::DeserType<'a>> {
+            ) -> deser::Result<Self::Type<'a>> {
                 <$ty as DeserEpsHelper<<T as CopyType>::Copy>>::_deser_eps_inner_impl(backend)
             }
         }
@@ -113,7 +113,7 @@ macro_rules! impl_seq {
             }
         }
 
-        impl<T: DeepCopy + HasDeserType> DeserHelper<Deep> for $ty {
+        impl<T: DeepCopy + Deser> DeserHelper<Deep> for $ty {
             type DeserType<'a> = $eps_deep;
         }
 

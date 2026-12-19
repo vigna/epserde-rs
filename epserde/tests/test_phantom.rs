@@ -181,7 +181,7 @@ fn test_phantom_data_substitution() -> anyhow::Result<()> {
 
     let eps =
         unsafe { <DataWithPhantomData<Vec<i32>>>::deserialize_eps_unchecked(cursor.as_bytes())? };
-    // The data field comes back as &[i32] (Vec<i32>::DeserType<'_>).
+    // The data field comes back as &[i32] (DeserType<'_, Vec<i32>>).
     assert_eq!(eps.data, obj.data.as_slice());
     // The phantom field has type PhantomData<&[i32]>. The annotation
     // forces the type-check; if PhantomData were not substituting its

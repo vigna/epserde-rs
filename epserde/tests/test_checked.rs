@@ -1640,9 +1640,7 @@ struct Framed(Vec<bool>);
 mod framed {
     use super::Framed;
     use core::hash::Hash;
-    use epserde::deser::{
-        self, DeserEpsInner, DeserFullInner, HasDeserType, ReadWithPos, SliceWithPos,
-    };
+    use epserde::deser::{self, Deser, DeserEpsInner, DeserFullInner, ReadWithPos, SliceWithPos};
     use epserde::ser::{self, SerInner, WriteWithNames, WriterWithPos};
     use epserde::traits::{AlignHash, CopyType, Deep, PadTo, TypeHash};
 
@@ -1675,8 +1673,8 @@ mod framed {
         }
     }
 
-    impl HasDeserType for Framed {
-        type DeserType<'a> = Self;
+    impl Deser for Framed {
+        type Type<'a> = Self;
         epserde::check_covariance!();
     }
 
@@ -1694,7 +1692,7 @@ mod framed {
 
         fn _deser_eps_inner<'a, const CHECKED: bool>(
             backend: &mut SliceWithPos<'a, CHECKED>,
-        ) -> deser::Result<Self::DeserType<'a>> {
+        ) -> deser::Result<Self::Type<'a>> {
             let blob = <Vec<u8>>::_deser_eps_inner(backend)?;
             let mut inner = backend.slice_in_mode(blob);
             Ok(Framed(<Vec<bool>>::_deser_full_inner(&mut inner)?))

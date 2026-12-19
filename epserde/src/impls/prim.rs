@@ -81,8 +81,8 @@ macro_rules! impl_prim_ser_des {
             }
         }
 
-        impl HasDeserType for $ty {
-            type DeserType<'a> = Self;
+        impl Deser for $ty {
+            type Type<'a> = Self;
             check_covariance!();
         }
 
@@ -102,7 +102,7 @@ macro_rules! impl_prim_ser_des {
             #[inline(always)]
             fn _deser_eps_inner<'a, const CHECKED: bool>(
                 backend: &mut SliceWithPos<'a, CHECKED>,
-            ) -> deser::Result<Self::DeserType<'a>> {
+            ) -> deser::Result<Self::Type<'a>> {
                 // Primitive types are copied. Reading the slice directly and
                 // then skipping the bytes is much slower.
                 Self::_deser_full_inner(backend)
@@ -139,11 +139,11 @@ macro_rules! impl_prim_ser_des_via {
             }
         }
 
-        impl HasDeserType for $ty {
+        impl Deser for $ty {
             // Note that primitive types are declared zero-copy to be able to
             // be part of zero-copy types, but we actually deserialize
             // them in isolation as values.
-            type DeserType<'a> = Self;
+            type Type<'a> = Self;
             check_covariance!();
         }
 
@@ -172,7 +172,7 @@ macro_rules! impl_prim_ser_des_via {
             #[inline(always)]
             fn _deser_eps_inner<'a, const CHECKED: bool>(
                 backend: &mut SliceWithPos<'a, CHECKED>,
-            ) -> deser::Result<Self::DeserType<'a>> {
+            ) -> deser::Result<Self::Type<'a>> {
                 Self::_deser_full_inner(backend)
             }
         }
@@ -266,10 +266,10 @@ macro_rules! impl_unit_ser_des {
             }
         }
 
-        impl<$($g)*> HasDeserType for $ty {
+        impl<$($g)*> Deser for $ty {
             // Zero-sized types from the standard library are ε-copy deserialized
             // by value
-            type DeserType<'a> = Self;
+            type Type<'a> = Self;
             crate::check_covariance!();
         }
 
@@ -287,7 +287,7 @@ macro_rules! impl_unit_ser_des {
             #[inline(always)]
             fn _deser_eps_inner<'a, const CHECKED: bool>(
                 _backend: &mut SliceWithPos<'a, CHECKED>,
-            ) -> deser::Result<Self::DeserType<'a>> {
+            ) -> deser::Result<Self::Type<'a>> {
                 Ok($value)
             }
         }
@@ -411,8 +411,8 @@ macro_rules! impl_enum {
             }
         }
 
-        impl<$($p: HasDeserType),+> HasDeserType for $ty<$($p),+> {
-            type DeserType<'a> = $ty<$(DeserType<'a, $p>),+>;
+        impl<$($p: Deser),+> Deser for $ty<$($p),+> {
+            type Type<'a> = $ty<$(DeserType<'a, $p>),+>;
             // SAFETY: the enum is covariant in its parameters, and their
             // DeserType is covariant (enforced by their own
             // __check_covariance).
@@ -439,7 +439,7 @@ macro_rules! impl_enum {
             #[inline(always)]
             fn _deser_eps_inner<'a, const CHECKED: bool>(
                 backend: &mut SliceWithPos<'a, CHECKED>,
-            ) -> deser::Result<Self::DeserType<'a>> {
+            ) -> deser::Result<Self::Type<'a>> {
                 match u8::_deser_full_inner(backend)? {
                     $($tag => Ok($ty::$variant $(($q::_deser_eps_inner(backend)?))?),)+
                     tag => Err(deser::Error::InvalidTag(tag as usize)),

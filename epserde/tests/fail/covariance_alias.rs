@@ -29,7 +29,7 @@ type Alias<T> = <T as HasAssoc>::Assoc;
 #[derive(Epserde)]
 #[epserde(bound(
     ser = "T: HasAssoc<Assoc = Box<u64>>, <T as epserde::ser::SerInner>::SerType: HasAssoc<Assoc = u64>",
-    deser = "T: HasAssoc<Assoc = Box<u64>>, for<'b> <T as HasDeserType>::DeserType<'b>: HasBar<'b>"
+    deser = "T: HasAssoc<Assoc = Box<u64>>, for<'b> <T as Deser>::Type<'b>: HasBar<'b>"
 ))]
 struct S<T: HasAssoc> {
     t: T,

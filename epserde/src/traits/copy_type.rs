@@ -109,7 +109,7 @@ pub trait CopyType: Sized {
 /// panic if it is false for a zero-copy type.
 ///
 /// Note that we require `SerInner<SerType = Self>` but just `DeserEpsInner` and
-/// not, say, `HasDeserType<DeserType<'_> = &Self>`, which would be natural for
+/// not, say, `Deser<Type<'_> = &Self>`, which would be natural for
 /// user-defined zero-copy types, because primitive types and standard zero-copy
 /// zero-sized types such as `()` and `PhantomData` have deserialization type
 /// `Self`.

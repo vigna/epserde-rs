@@ -101,7 +101,7 @@ struct WithHeader<'a> {
 // A reference to a type parameter; the bound excludes the zero-copy types that
 // are deserialized by value, such as primitive types
 #[derive(Epserde, Debug, PartialEq, Clone)]
-struct RefOf<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>> {
+struct RefOf<'a, T: for<'b> ZeroCopy<Type<'b> = &'b T>> {
     value: &'a T,
 }
 

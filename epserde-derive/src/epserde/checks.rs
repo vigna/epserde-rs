@@ -42,9 +42,9 @@ pub(crate) fn gen_zero_copy_exprs(
 /// [replaceable] parameters of a field marked `#[epserde(force_full_copy)]`.
 ///
 /// For each conflicting parameter the assertion requires the bound `<T as
-/// HasDeserType>::DeserType<'_>: EitherFullOrEpsCopy<T>`. The blanket impl
+/// Deser>::Type<'_>: EitherFullOrEpsCopy<T>`. The blanket impl
 /// `impl<T> EitherFullOrEpsCopy<T> for T` makes the bound trivially hold when
-/// `DeserType<'a> = T` (the fixed-point condition the user can supply through
+/// `Deser::Type<'a> = T` (the fixed-point condition the user can supply through
 /// `bound(deser = ...)`); otherwise the impl does not apply and the
 /// `#[diagnostic::on_unimplemented]` message on `EitherFullOrEpsCopy` shows a
 /// hint alongside rustc's slot-mismatch error.
@@ -73,7 +73,7 @@ pub(crate) fn gen_fixed_point_check(conflict_params: &[syn::Ident]) -> proc_macr
         quote::quote_spanned! {param.span()=>
             __epserde__fixed__point__check::<
                 #param,
-                <#param as ::epserde::deser::HasDeserType>::DeserType<'_>,
+                <#param as ::epserde::deser::Deser>::Type<'_>,
             >();
         }
     });
@@ -89,7 +89,7 @@ pub(crate) fn gen_fixed_point_check(conflict_params: &[syn::Ident]) -> proc_macr
 /// Substitutes each ε-copy type parameter `P` of `eps_params` in a cloned type
 /// with its deserialization type `::epserde::deser::DeserType<'lifetime, P>`,
 /// and each ε-copy lifetime parameter with `'lifetime`, reproducing the slot
-/// the derive forms for a field in `Self::DeserType<'lifetime>`.
+/// the derive forms for a field in `Self::Type<'lifetime>`.
 ///
 /// The fold is total: it descends through every type constructor (via the
 /// default [`syn::fold`] recursion), so the result matches exactly what the
@@ -155,8 +155,8 @@ impl syn::fold::Fold for EpsParamSubst<'_> {
 /// (collected in `check_fields`).
 ///
 /// For each such field the assertion requires `<Field as
-/// HasDeserType>::DeserType<'_>: FullCopyConsistent<Slot>`, where `Slot` is the
-/// field's slot in `Self::DeserType` (the field type with the ε-copy parameters
+/// Deser>::Type<'_>: FullCopyConsistent<Slot>`, where `Slot` is the
+/// field's slot in `Self::Type` (the field type with the ε-copy parameters
 /// in `eps_params` and the ε-copy lifetime parameters in `eps_lifetimes`
 /// substituted, and the pinned ones left verbatim, built by
 /// [`EpsParamSubst`]). The blanket impl `impl<T> FullCopyConsistent<T> for T`
@@ -169,7 +169,7 @@ impl syn::fold::Fold for EpsParamSubst<'_> {
 /// The assertion is a free generic function inside a `const _` block, with the
 /// generics of the type (`generics`) and the where clause of the
 /// `DeserEpsInner` implementation (`deser_eps_where_clause`), to which it adds
-/// the bound `P: HasDeserType` for each pinned parameter `P` of an ε-copy field
+/// the bound `P: Deser` for each pinned parameter `P` of an ε-copy field
 /// (`pinned_params`). The derived implementations require a pinned parameter to
 /// support full-copy deserialization only, so in their bodies the
 /// deserialization type of a field that ε-copy deserializes the parameter
@@ -204,7 +204,7 @@ pub(crate) fn gen_full_copy_consistency_check(
         let slot_ty = syn::fold::Fold::fold_type(&mut subst, (*field_ty).clone());
         quote::quote_spanned! {type_diag_span(field_ty)=>
             __epserde__full__copy__consistency::<
-                <#field_ty as ::epserde::deser::HasDeserType>::DeserType<#lifetime>,
+                <#field_ty as ::epserde::deser::Deser>::Type<#lifetime>,
                 #slot_ty,
             >();
         }
@@ -218,7 +218,7 @@ pub(crate) fn gen_full_copy_consistency_check(
     let mut where_clause = deser_eps_where_clause.clone();
     for ident in pinned_params {
         where_clause.predicates.push(syn::parse_quote!(
-            #ident: ::epserde::deser::HasDeserType
+            #ident: ::epserde::deser::Deser
         ));
     }
     quote! {

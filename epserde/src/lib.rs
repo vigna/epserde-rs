@@ -29,6 +29,7 @@ pub mod utils;
 /// traits and helpers into scope.
 pub mod prelude {
     pub use crate::deser;
+    pub use crate::deser::Deser;
     pub use crate::deser::DeserEpsHelper;
     pub use crate::deser::DeserEpsInner;
     pub use crate::deser::DeserFullHelper;
@@ -39,7 +40,6 @@ pub mod prelude {
     pub use crate::deser::DeserializeEps;
     pub use crate::deser::DeserializeFull;
     pub use crate::deser::Flags;
-    pub use crate::deser::HasDeserType;
     pub use crate::deser::MemCase;
     pub use crate::deser::ReadWithPos;
     pub use crate::deser::SliceWithPos;

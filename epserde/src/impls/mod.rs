@@ -6,11 +6,11 @@
  */
 
 //! Implementations of [`SerInner`] and of the deserialization traits
-//! ([`HasDeserType`], [`DeserFullInner`], and [`DeserEpsInner`]) for standard
+//! ([`Deser`], [`DeserFullInner`], and [`DeserEpsInner`]) for standard
 //! Rust types.
 //!
 //! [`SerInner`]: crate::ser::SerInner
-//! [`HasDeserType`]: crate::deser::HasDeserType
+//! [`Deser`]: crate::deser::Deser
 //! [`DeserFullInner`]: crate::deser::DeserFullInner
 //! [`DeserEpsInner`]: crate::deser::DeserEpsInner
 

@@ -97,8 +97,8 @@ macro_rules! impl_slice_ref {
 
 impl_slice_ref!(&[T], &mut [T]);
 
-impl<T: ZeroCopy> HasDeserType for &[T] {
-    type DeserType<'a> = &'a [T];
+impl<T: ZeroCopy> Deser for &[T] {
+    type Type<'a> = &'a [T];
     check_covariance!();
 }
 
@@ -109,7 +109,7 @@ impl<T: ZeroCopy> DeserEpsInner for &[T] {
     #[inline(always)]
     fn _deser_eps_inner<'a, const CHECKED: bool>(
         backend: &mut SliceWithPos<'a, CHECKED>,
-    ) -> deser::Result<Self::DeserType<'a>> {
+    ) -> deser::Result<Self::Type<'a>> {
         deser_eps_slice_zero(backend)
     }
 }

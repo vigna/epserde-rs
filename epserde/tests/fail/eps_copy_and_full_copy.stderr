@@ -4,8 +4,8 @@ error[E0277]: type parameter `T` is both full-copy and ε-copy (it appears both 
 14 |     a: T,
    |        ^ this occurrence of `T` in an ε-copy field conflicts with its use in a full-copy field
    |
-   = help: the trait `epserde::deser::EitherFullOrEpsCopy<T>` is not implemented for `<T as HasDeserType>::DeserType<'_>`
-   = note: consider restricting type parameter `T` with `T: for<'a> HasDeserType<DeserType<'a> = T>`
+   = help: the trait `epserde::deser::EitherFullOrEpsCopy<T>` is not implemented for `<T as Deser>::Type<'_>`
+   = note: consider restricting type parameter `T` with `T: for<'a> Deser<Type<'a> = T>`
    = note: alternatively, mark the ε-copy field with `#[epserde(force_full_copy)]`
    = note: alternatively, pin the parameter to full-copy with `#[epserde(full_copy(T))]` on the type
 note: required by a bound in `__epserde__fixed__point__check`
@@ -19,26 +19,26 @@ error[E0308]: `?` operator has incompatible types
   --> tests/fail/eps_copy_and_full_copy.rs:12:10
    |
 12 | #[derive(Epserde)]
-   |          ^^^^^^^ expected `Inner<_>`, found `Inner<T>`
+   |          ^^^^^^^ expected `Inner<<T as Deser>::Type<'_>>`, found `Inner<T>`
 13 | struct Outer<T: DeepCopy> {
    |              - found this type parameter
    |
-   = note: `?` operator cannot convert from `Inner<T>` to `Inner<<T as HasDeserType>::DeserType<'__epserde__deser__eps>>`
-   = note: expected struct `Inner<<T as HasDeserType>::DeserType<'__epserde__deser__eps>>`
+   = note: `?` operator cannot convert from `Inner<T>` to `Inner<<T as Deser>::Type<'__epserde__deser__eps>>`
+   = note: expected struct `Inner<<T as Deser>::Type<'__epserde__deser__eps>>`
               found struct `Inner<T>`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 help: consider further restricting this bound
    |
-13 | struct Outer<T: DeepCopy<DeserType<'__epserde__deser__eps> = T>> {
-   |                         +++++++++++++++++++++++++++++++++++++++
+13 | struct Outer<T: DeepCopy<Type<'__epserde__deser__eps> = T>> {
+   |                         ++++++++++++++++++++++++++++++++++
 
-error[E0277]: the type of a field in the deserialization type is `Inner<<T as HasDeserType>::DeserType<'__epserde__long>>`, but it should be `Inner<T>`
+error[E0277]: the type of a field in the deserialization type is `Inner<<T as Deser>::Type<'__epserde__long>>`, but it should be `Inner<T>`
   --> tests/fail/eps_copy_and_full_copy.rs:16:8
    |
 16 |     b: Inner<T>,
-   |        ^^^^^ this field has type `Inner<<T as HasDeserType>::DeserType<'__epserde__long>>` in the deserialization type
+   |        ^^^^^ this field has type `Inner<<T as Deser>::Type<'__epserde__long>>` in the deserialization type
    |
-help: the trait `epserde::deser::SlotConsistent<Inner<T>>` is not implemented for `Inner<<T as HasDeserType>::DeserType<'__epserde__long>>`
+help: the trait `epserde::deser::SlotConsistent<Inner<T>>` is not implemented for `Inner<<T as Deser>::Type<'__epserde__long>>`
   --> tests/fail/eps_copy_and_full_copy.rs:10:1
    |
 10 | struct Inner<T: DeepCopy>(#[epserde(force_full_copy)] Vec<T>);

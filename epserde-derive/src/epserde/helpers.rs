@@ -52,8 +52,8 @@ pub(crate) struct EpserdeParts {
     pub(crate) could_be_zero_copy: proc_macro2::TokenStream,
     /// The where clause of the `SerInner` implementation.
     pub(crate) ser_where_clause: WhereClause,
-    /// The where clause of the `HasDeserType` implementation.
-    pub(crate) has_deser_type_where_clause: WhereClause,
+    /// The where clause of the `Deser` implementation.
+    pub(crate) deser_where_clause: WhereClause,
     /// The where clause of the `DeserFullInner` implementation.
     pub(crate) deser_full_where_clause: WhereClause,
     /// The where clause of the `DeserEpsInner` implementation.
@@ -90,8 +90,8 @@ pub(crate) fn gen_epserde_parts(
     let generics_for_ser_type = gen_generics_for_ser_type(ctx, &params);
     // A type parameter that is both ε-copy and full-copy produces
     // a slot mismatch in the generated _deser_eps_inner: one occurrence
-    // becomes <T as HasDeserType>::DeserType<'_>, the other stays as T. The
-    // user can resolve the conflict with a bound that forces DeserType<'_>
+    // becomes <T as Deser>::Type<'_>, the other stays as T. The
+    // user can resolve the conflict with a bound that forces Deser::Type<'_>
     // = T (which holds for primitive types). The assertion below requests
     // EitherFullOrEpsCopy for each conflicting parameter so that, when the
     // bound is missing, the on_unimplemented message points at the fix
@@ -126,7 +126,7 @@ pub(crate) fn gen_epserde_parts(
     };
     let WhereClauses {
         mut ser,
-        mut has_deser_type,
+        mut deser,
         mut deser_full,
         mut deser_eps,
     } = gen_ser_deser_where_clauses(field_types, ctx.attrs.is_zero_copy, full_deser_fields);
@@ -136,7 +136,7 @@ pub(crate) fn gen_epserde_parts(
     // two implementations in which the replacement happens: full-copy
     // deserialization returns Self.
     ser.predicates.extend(ctx.attrs.ser_bounds.iter().cloned());
-    for where_clause in [&mut has_deser_type, &mut deser_eps] {
+    for where_clause in [&mut deser, &mut deser_eps] {
         where_clause
             .predicates
             .extend(ctx.attrs.deser_bounds.iter().cloned());
@@ -151,7 +151,7 @@ pub(crate) fn gen_epserde_parts(
 
     // The field-type bounds of ε-copy fields have been skipped (see
     // gen_ser_deser_where_clauses), so we bound the parameters instead: T:
-    // SerInner for every parameter substituted in SerType; T: HasDeserType
+    // SerInner for every parameter substituted in SerType; T: Deser
     // and T: DeserEpsInner, in the respective implementations, for every
     // ε-copy parameter; and T: DeserFullInner, in the DeserEpsInner
     // implementation, for every parameter listed in full_copy(...) that occurs
@@ -164,8 +164,8 @@ pub(crate) fn gen_epserde_parts(
         }
         for ident in &cls.deser_inner_params {
             if cls.eps_params.contains(ident) {
-                has_deser_type.predicates.push(syn::parse_quote!(
-                    #ident: ::epserde::deser::HasDeserType
+                deser.predicates.push(syn::parse_quote!(
+                    #ident: ::epserde::deser::Deser
                 ));
                 deser_eps.predicates.push(syn::parse_quote!(
                     #ident: ::epserde::deser::DeserEpsInner
@@ -185,7 +185,7 @@ pub(crate) fn gen_epserde_parts(
             &cls.eps_params,
             &cls.eps_lifetimes,
             &mut ser,
-            &mut [&mut has_deser_type, &mut deser_eps],
+            &mut [&mut deser, &mut deser_eps],
         );
     }
 
@@ -219,7 +219,7 @@ pub(crate) fn gen_epserde_parts(
         is_zero_copy_expr,
         could_be_zero_copy,
         ser_where_clause: ser,
-        has_deser_type_where_clause: has_deser_type,
+        deser_where_clause: deser,
         deser_full_where_clause: deser_full,
         deser_eps_where_clause: deser_eps,
         eps_field_types: field_types
@@ -246,7 +246,7 @@ pub(crate) fn gen_zero_copy_impl(
     let EpserdeParts {
         is_zero_copy_expr,
         ser_where_clause,
-        has_deser_type_where_clause,
+        deser_where_clause,
         deser_full_where_clause,
         deser_eps_where_clause,
         ..
@@ -312,14 +312,14 @@ pub(crate) fn gen_zero_copy_impl(
         }
 
         #[automatically_derived]
-        impl #generics_for_impl ::epserde::deser::HasDeserType for #name #generics_for_type #has_deser_type_where_clause
+        impl #generics_for_impl ::epserde::deser::Deser for #name #generics_for_type #deser_where_clause
         {
-            type DeserType<'__epserde__desertype> = &'__epserde__desertype Self;
+            type Type<'__epserde__desertype> = &'__epserde__desertype Self;
 
             #[inline(always)]
             fn __check_covariance<'__epserde__long: '__epserde__short, '__epserde__short>(
-                proof: ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__long>>,
-            ) -> ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__short>> {
+                proof: ::epserde::deser::CovariantProof<Self::Type<'__epserde__long>>,
+            ) -> ::epserde::deser::CovariantProof<Self::Type<'__epserde__short>> {
                 proof
             }
         }
@@ -344,7 +344,7 @@ pub(crate) fn gen_zero_copy_impl(
 
             fn _deser_eps_inner<'__epserde__deser__eps, const __EPSERDE__CHECKED: bool>(
                 backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps, __EPSERDE__CHECKED>,
-            ) -> ::core::result::Result<Self::DeserType<'__epserde__deser__eps>, ::epserde::deser::Error>
+            ) -> ::core::result::Result<Self::Type<'__epserde__deser__eps>, ::epserde::deser::Error>
             {
                 ::epserde::deser::helpers::deser_eps_zero::<Self, __EPSERDE__CHECKED>(backend)
             }
@@ -385,7 +385,7 @@ pub(crate) fn gen_eps_deser_method_call(
     if is_phantom_data(field_type) {
         // PhantomData<...> is handled natively: emit a literal PhantomData
         // whose generic parameter is inferred from the surrounding
-        // Self::DeserType<'a> struct literal.
+        // Self::Type<'a> struct literal.
         return syn::parse_quote!(#field_name: ::core::marker::PhantomData);
     }
 
@@ -430,7 +430,7 @@ fn gen_slot_check(ctx: &EpserdeContext, full_deser_fields: &[bool]) -> proc_macr
                 let expected = if *deser_full {
                     quote!(#ty)
                 } else {
-                    quote!(<#ty as ::epserde::deser::HasDeserType>::DeserType<'__epserde__long>)
+                    quote!(<#ty as ::epserde::deser::Deser>::Type<'__epserde__long>)
                 };
                 // The type of the slot must be inferred by a separate
                 // statement, or the reference might be coerced
@@ -458,7 +458,7 @@ fn gen_slot_check(ctx: &EpserdeContext, full_deser_fields: &[bool]) -> proc_macr
         Data::Union(_) => unreachable!("union types are not supported"),
     };
     quote! {
-        let _ = |value: &mut Self::DeserType<'__epserde__long>| match value {
+        let _ = |value: &mut Self::Type<'__epserde__long>| match value {
             #(#arms)*
         };
     }
@@ -495,7 +495,7 @@ pub(crate) fn gen_deep_copy_impl(
         is_zero_copy_expr,
         could_be_zero_copy,
         ser_where_clause,
-        has_deser_type_where_clause,
+        deser_where_clause,
         deser_full_where_clause,
         deser_eps_where_clause,
         eps_field_types,
@@ -509,8 +509,8 @@ pub(crate) fn gen_deep_copy_impl(
             #[allow(clippy::useless_transmute)]
             #[inline(always)]
             fn __check_covariance<'__epserde__long: '__epserde__short, '__epserde__short>(
-                proof: ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__long>>,
-            ) -> ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__short>> {
+                proof: ::epserde::deser::CovariantProof<Self::Type<'__epserde__long>>,
+            ) -> ::epserde::deser::CovariantProof<Self::Type<'__epserde__short>> {
                 #slot_check
                 #(
                     ::epserde::deser::__check_type_covariance::<#eps_field_types>();
@@ -533,8 +533,8 @@ pub(crate) fn gen_deep_copy_impl(
         quote! {
             #[inline(always)]
             fn __check_covariance<'__epserde__long: '__epserde__short, '__epserde__short>(
-                proof: ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__long>>,
-            ) -> ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__short>> {
+                proof: ::epserde::deser::CovariantProof<Self::Type<'__epserde__long>>,
+            ) -> ::epserde::deser::CovariantProof<Self::Type<'__epserde__short>> {
                 proof
             }
         }
@@ -543,11 +543,11 @@ pub(crate) fn gen_deep_copy_impl(
     // The implementations of the kinds of deserialization selected by the
     // attribute deser(...): both kinds, without the attribute. The
     // deserialization type exists only with ε-copy deserialization
-    let has_deser_type_impl = ctx.attrs.deser_eps.then(|| {
+    let deser_impl = ctx.attrs.deser_eps.then(|| {
         quote! {
             #[automatically_derived]
-            impl #generics_for_impl ::epserde::deser::HasDeserType for #name #generics_for_type #has_deser_type_where_clause {
-                type DeserType<'__epserde__desertype> = #name<#(#generics_for_deser_type,)*>;
+            impl #generics_for_impl ::epserde::deser::Deser for #name #generics_for_type #deser_where_clause {
+                type Type<'__epserde__desertype> = #name<#(#generics_for_deser_type,)*>;
 
                 #check_covariance
             }
@@ -585,7 +585,7 @@ pub(crate) fn gen_deep_copy_impl(
 
                 fn _deser_eps_inner<'__epserde__deser__eps, const __EPSERDE__CHECKED: bool>(
                     backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps, __EPSERDE__CHECKED>,
-                ) -> ::core::result::Result<Self::DeserType<'__epserde__deser__eps>, ::epserde::deser::Error>
+                ) -> ::core::result::Result<Self::Type<'__epserde__deser__eps>, ::epserde::deser::Error>
                 {
                     #[allow(unused_imports)]
                     use ::epserde::deser::{DeserEpsInner, DeserFullInner};
@@ -634,6 +634,6 @@ pub(crate) fn gen_deep_copy_impl(
         #deser_eps_impl
 
         // Last, so that its errors follow the more specific ones
-        #has_deser_type_impl
+        #deser_impl
     }
 }

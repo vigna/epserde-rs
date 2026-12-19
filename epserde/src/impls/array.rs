@@ -110,14 +110,14 @@ impl<T: DeepCopy, const N: usize> SerHelper<Deep> for [T; N] {
     }
 }
 
-impl<T: CopyType + HasDeserType, const N: usize> HasDeserType for [T; N]
+impl<T: CopyType + Deser, const N: usize> Deser for [T; N]
 where
     [T; N]: DeserHelper<<T as CopyType>::Copy>,
 {
-    type DeserType<'a> = <[T; N] as DeserHelper<<T as CopyType>::Copy>>::DeserType<'a>;
-    // SAFETY: In the Zero case, DeserType<'a> = &'a [T; N], which is covariant.
-    // In the Deep case, DeserType<'a> = [T::DeserType<'a>; N]; arrays are
-    // covariant in their element type, and T::DeserType is covariant
+    type Type<'a> = <[T; N] as DeserHelper<<T as CopyType>::Copy>>::DeserType<'a>;
+    // SAFETY: In the Zero case, Deser::Type<'a> = &'a [T; N], which is
+    // covariant. In the Deep case, Deser::Type<'a> = [DeserType<'a, T>; N];
+    // arrays are covariant in their element type, and T::Type is covariant
     // (enforced by T's own __check_covariance).
     crate::unsafe_assume_covariance!(T);
 }
@@ -132,7 +132,7 @@ where
     }
 }
 
-impl<T: CopyType + HasDeserType, const N: usize> DeserEpsInner for [T; N]
+impl<T: CopyType + Deser, const N: usize> DeserEpsInner for [T; N]
 where
     [T; N]: DeserEpsHelper<<T as CopyType>::Copy>,
 {
@@ -142,7 +142,7 @@ where
     #[inline(always)]
     fn _deser_eps_inner<'a, const CHECKED: bool>(
         backend: &mut SliceWithPos<'a, CHECKED>,
-    ) -> deser::Result<Self::DeserType<'a>> {
+    ) -> deser::Result<Self::Type<'a>> {
         <[T; N] as DeserEpsHelper<<T as CopyType>::Copy>>::_deser_eps_inner_impl(backend)
     }
 }
@@ -204,7 +204,7 @@ fn try_init_array<T, const N: usize>(
     Ok(unsafe { res.assume_init() })
 }
 
-impl<T: DeepCopy + HasDeserType, const N: usize> DeserHelper<Deep> for [T; N] {
+impl<T: DeepCopy + Deser, const N: usize> DeserHelper<Deep> for [T; N] {
     type DeserType<'a> = [DeserType<'a, T>; N];
 }
 

@@ -99,9 +99,9 @@ macro_rules! impl_range {
             }
         }
 
-        impl<Idx: HasDeserType> HasDeserType for $ty<Idx> {
-            type DeserType<'a> = $ty<DeserType<'a, Idx>>;
-            // SAFETY: ranges are covariant in Idx, and Idx::DeserType is
+        impl<Idx: Deser> Deser for $ty<Idx> {
+            type Type<'a> = $ty<DeserType<'a, Idx>>;
+            // SAFETY: ranges are covariant in Idx, and Idx::Type is
             // covariant (enforced by Idx's own __check_covariance).
             crate::unsafe_assume_covariance!(Idx);
         }
@@ -120,7 +120,7 @@ macro_rules! impl_range {
             #[inline(always)]
             fn _deser_eps_inner<'a, const CHECKED: bool>(
                 backend: &mut SliceWithPos<'a, CHECKED>,
-            ) -> deser::Result<Self::DeserType<'a>> {
+            ) -> deser::Result<Self::Type<'a>> {
                 $(let $field = Idx::_deser_eps_inner(backend)?;)+
                 Ok($new)
             }

@@ -27,7 +27,7 @@ trait HasBar<'b>: HasAssoc<Assoc = Box<dyn Bar<'b> + 'b>> {}
 
 #[derive(Epserde)]
 #[epserde(bound(
-    deser = "T: HasAssoc<Assoc = Box<u64>>, for<'b> <T as HasDeserType>::DeserType<'b>: HasBar<'b>"
+    deser = "T: HasAssoc<Assoc = Box<u64>>, for<'b> <T as Deser>::Type<'b>: HasBar<'b>"
 ))]
 struct S<T: HasAssoc> {
     t: T,

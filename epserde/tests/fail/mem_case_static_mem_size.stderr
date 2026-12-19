@@ -9,8 +9,8 @@ error[E0599]: the method `mem_size` exists for struct `MemCase<Leak<Vec<u64>>>`,
    |
   ::: src/deser/mem_case.rs
    |
-   | pub struct MemCase<S: HasDeserType>(
-   | ----------------------------------- doesn't satisfy `MemCase<Leak<Vec<u64>>>: MemSize`
+   | pub struct MemCase<S: Deser>(
+   | ---------------------------- doesn't satisfy `MemCase<Leak<Vec<u64>>>: MemSize`
    |
    = note: the following trait bounds were not satisfied:
            `Leak<&'a [u64]>: MemSize`

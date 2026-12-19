@@ -100,7 +100,7 @@ These are the main limitations you should be aware of before choosing to use
 - While we provide procedural macros that implement serialization and
   deserialization, they require that your type is written and used in a specific
   way for ε-copy deserialization to work properly; in particular, the fields you
-  want to ε-copy must contain type parameters implementing [`HasDeserType`], to
+  want to ε-copy must contain type parameters implementing [`Deser`], to
   which a [deserialization type] is associated, and that will be replaced by
   such a type. For example, we provide implementations for `Vec<T>`/`Box<[T]>`,
   where `T` is zero-copy, or `String`/`Box<str>`, which have deserialization
@@ -909,7 +909,7 @@ trait HasMask {
 # impl HasMask for &[usize] { type Mask = usize; }
 #[derive(Epserde, Debug, Clone)]
 #[epserde(bound(
-    deser = "for<'a> <B as HasDeserType>::DeserType<'a>: HasMask<Mask = B::Mask>"
+    deser = "for<'a> <B as Deser>::Type<'a>: HasMask<Mask = B::Mask>"
 ))]
 struct Data<B: HasMask> {
     bits: B,
@@ -918,8 +918,8 @@ struct Data<B: HasMask> {
 ```
 
 Without the `bound` attribute, this would fail to compile because the
-deserialization type `Data<B::DeserType<'a>>` expects a field of type
-`<B::DeserType<'a> as HasMask>::Mask`, but the generated code produces a value
+deserialization type `Data<DeserType<'a, B>>` expects a field of type
+`<DeserType<'a, B> as HasMask>::Mask`, but the generated code produces a value
 of type `<B as HasMask>::Mask`. The bound tells the compiler these are the same
 type. This works because we expect `Mask` to be a primitive type, whose
 deserialization type is itself, but in general more complex bounds might be
@@ -1378,8 +1378,8 @@ deserialize it in each of the two ways; a type can implement just one of the
 latter two. [`SerInner`] has an associated [`SerType`], which is
 (approximately) the type that will be actually serialized; this approach makes
 it possible, for example, to serialize iterators as boxed slices.
-[`DeserEpsInner`] has, through its supertrait [`HasDeserType`], an associated
-_deserialization type_ [`DeserType<'_>`], which has a lifetime and will be used
+[`DeserEpsInner`] has, through its supertrait [`Deser`], an associated
+_deserialization type_ [`Deser::Type<'_>`], which has a lifetime and will be used
 to deserialize instances from in-memory data, mostly referencing to such data
 instead of copying it: we call this process _ε-copy deserialization_.
 
@@ -1474,7 +1474,7 @@ bound `A: AsRef<[Z]>`.
 
 The derive code substitutes every type parameter `T` with `<T as
 SerInner>::SerType` in the [`SerType`], and every ε-copy type parameter `T` with
-`<T as HasDeserType>::DeserType<'_>` in the [`DeserType`] (full-copy parameters
+`<T as Deser>::Type<'_>` in the [`DeserType`] (full-copy parameters
 are kept unchanged); moreover, it substitutes every ε-copy lifetime parameter
 with the lifetime of the [`DeserType`]. Note that the projection on [`SerType`]
 normalizes all sequence types (vectors and slices) to boxed slices and erases
@@ -1544,7 +1544,7 @@ An ε-serde deserialization process involves instead three types:
 
 - The _serialization type_, which is approximately [`D::SerType`].
 
-- The associated _deserialization type_ [`D::DeserType<'_>`].
+- The associated _deserialization type_ [`DeserType<'_, D>`].
 
 In general `D` is the same as `S`, but the only relevant condition for using a
 deserializing type `D` on a stored value serialized with serializing type `S` is
@@ -1562,29 +1562,29 @@ boxed slices, and arrays of deep-copy types it is obtained by replacing their
 type parameter with its deserialization type. For more complex types, it is
 obtained by replacing ε-copy parameters with their deserialization type.
 
-Note that the deserialization type is an _actual associated type_ [`DeserType`],
+Note that the deserialization type is an _actual associated type_, [`Deser::Type`],
 contrary to the serialization type, of which [`SerType`] is only an
 approximation.
 
 For example:
 
-- `T::DeserType<'_>` is `&T` if `T` is zero-copy, unless `T` is a primitive type,
+- `DeserType<'_, T>` is `&T` if `T` is zero-copy, unless `T` is a primitive type,
   in which case it is `T`;
 
-- `<Vec<T>>::DeserType<'_>` is `&[T]` if `T` is zero-copy, but
-  `Vec<T::DeserType<'_>>` if `T` is deep-copy: for example,
-  `<Vec<u64>>::DeserType<'_>` is `&[u64]`, and `<Vec<String>>::DeserType<'_>` is
+- `DeserType<'_, Vec<T>>` is `&[T]` if `T` is zero-copy, but
+  `Vec<DeserType<'_, T>>` if `T` is deep-copy: for example,
+  `DeserType<'_, Vec<u64>>` is `&[u64]`, and `DeserType<'_, Vec<String>>` is
   `Vec<&str>`;
 
-- `<Good<T>>::DeserType<'_>` is `Good<T::DeserType<'_>>`: for example,
-  `<Good<u64>>::DeserType<'_>` is `Good<u64>`, and `<Good<String>>::DeserType<'_>`
+- `DeserType<'_, Good<T>>` is `Good<DeserType<'_, T>>`: for example,
+  `DeserType<'_, Good<u64>>` is `Good<u64>`, and `DeserType<'_, Good<String>>`
   is `Good<&str>`;
 
-- `<Good<Vec<T>>>::DeserType<'_>` is `Good<&[T]>` if `T` is zero-copy, but
-  `Good<Vec<T::DeserType<'_>>>` if `T` is deep-copy;
+- `DeserType<'_, Good<Vec<T>>>` is `Good<&[T]>` if `T` is zero-copy, but
+  `Good<Vec<DeserType<'_, T>>>` if `T` is deep-copy;
 
-- `<Good<Vec<Vec<T>>>>::DeserType<'_>` is `Good<Vec<&[T]>>` if `T` is zero-copy,
-  but `Good<Vec<Vec<T::DeserType<'_>>>>` if `T` is deep-copy.
+- `DeserType<'_, Good<Vec<Vec<T>>>>` is `Good<Vec<&[T]>>` if `T` is zero-copy,
+  but `Good<Vec<Vec<DeserType<'_, T>>>>` if `T` is deep-copy.
 
 There are now two types of deserialization, to which two different _deserialized
 types_ correspond:
@@ -1598,7 +1598,7 @@ types_ correspond:
 
 - _ε-copy deserialization_, performed by [`deserialize_eps`], accesses
   the serialized data as a byte slice, and builds an instance of
-  `D::DeserType<'_>` that refers to the data inside the byte slice. In this
+  `DeserType<'_, D>` that refers to the data inside the byte slice. In this
   case, if the deserializing type is zero-copy, the result is just a reference
   to the data; if it is a sequence of zero-copy types (e.g., a vector), the
   result is a reference to a slice; if it is a deep-copy type, the ε-copy fields
@@ -1606,7 +1606,7 @@ types_ correspond:
   deserialized.
 
 For the standard types and for types deriving [`Epserde`], deserialization never
-changes the serialization type: the serialization type of `D::DeserType<'_>` is the same as
+changes the serialization type: the serialization type of `DeserType<'_, D>` is the same as
 that of `D`, as the references, slices, and string slices introduced by ε-copy
 deserialization have the same serialization type as the types they replace.
 Thus, a value deserialized from the output of a serialization, full-copy or
@@ -1657,8 +1657,8 @@ struct Eps<X>(Full<X>);
 ```
 
 In this case, `X` is ε-copy, so the deserialization type of `Eps(Full(X))` is
-`Eps(Full(X::DeserType<'_>))`, and the compiler complains that it expected
-`Full<<X as HasDeserType>::DeserType<'_>>` (the type of the ε-copy deserialized
+`Eps(Full(DeserType<'_, X>))`, and the compiler complains that it expected
+`Full<<X as Deser>::Type<'_>>` (the type of the ε-copy deserialized
 field), but found `Full<X>` (the type of the only field of `Eps`).
 
 ### Serialization and deserialization types
@@ -1685,7 +1685,7 @@ For standard types, we have:
   zero-copy and their (de)serialization type is themselves; note however that
   when `T` is an ε-copy type parameter, the `Epserde` derive substitutes `T`
   inside `PhantomData<T>`, so the ε-copy deserialized form carries
-  `PhantomData<T::DeserType<'_>>`;
+  `PhantomData<DeserType<'_, T>>`;
 
 - `Option<T>` is deep-copy and its (de)serialization type is itself, with `T`
   replaced by its (de)serialization type;
@@ -1693,13 +1693,13 @@ For standard types, we have:
 - `Vec<T>`, `Box<[T]>`, and `&[T]` are deep-copy, whereas `SerIter<T>` has no
   copy type; their serialization type is `Box<[T::SerType]>`; the deserialization type of
   `Vec<T>`/`Box<[T]>` is `&[T]` if `T` is zero-copy, and
-  `Vec<T::DeserType<'_>>`/`Box<[T::DeserType<'_>]>` if `T` is deep-copy; `&[T]`
+  `Vec<DeserType<'_, T>>`/`Box<[DeserType<'_, T>]>` if `T` is deep-copy; `&[T]`
   supports ε-copy deserialization only, and only if `T` is zero-copy, with
   deserialization type `&[T]`; `SerIter<T>` is not deserializable;
 
 - arrays `[T; N]` are zero-copy if and only if `T` is zero-copy: their
   serialization type is `[T::SerType; N]`, and their deserialization type is
-  `&[T; N]` if `T` is zero-copy, but `[T::DeserType<'_>; N]` if `T` is
+  `&[T; N]` if `T` is zero-copy, but `[DeserType<'_, T>; N]` if `T` is
   deep-copy;
 
 - tuples up to size 12 made of the same zero-copy type `T` are zero-copy, their
@@ -1717,8 +1717,8 @@ For standard types, we have:
 
 - `Box<T>`, `Rc<T>`, and `Arc<T>`, for sized `T`, have no copy type; their
   serialization type is that of `T` (they are erased), whereas their
-  deserialization type is `Box<T::DeserType<'_>>`, `Rc<T::DeserType<'_>>`, and
-  `Arc<T::DeserType<'_>>`, respectively: for example, the deserialization type of
+  deserialization type is `Box<DeserType<'_, T>>`, `Rc<DeserType<'_, T>>`, and
+  `Arc<DeserType<'_, T>>`, respectively: for example, the deserialization type of
   `Arc<Vec<u64>>` is `Arc<&[u64]>`;
 
 - `&T` and `&mut T`, for sized `T`, have no copy type, and their serialization
@@ -1793,7 +1793,7 @@ zero-copy); with `deser(eps)` it supports ε-copy deserialization only, so a
 type meant to be mapped into memory cannot be loaded by copy by mistake.
 
 You can also implement manually the traits [`CopyType`], [`PadTo`],
-[`TypeHash`], [`AlignHash`], [`SerInner`], [`HasDeserType`], [`DeserFullInner`],
+[`TypeHash`], [`AlignHash`], [`SerInner`], [`Deser`], [`DeserFullInner`],
 and [`DeserEpsInner`] (plus the unsafe trait [`ZeroCopy`] for zero-copy types),
 but the process is error-prone, and you must be fully aware of ε-serde's
 conventions. The procedural macro [`TypeInfo`] can be used to generate
@@ -1832,7 +1832,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`DeserEpsInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserEpsInner.html
 [`DeserializeFull`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html
 [`DeserializeEps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html
-[`HasDeserType`]: https://docs.rs/epserde/latest/epserde/deser/trait.HasDeserType.html
+[`Deser`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deser.html
 [`Deserialize`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html
 [`SerInner`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html
 [`Serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html
@@ -1846,8 +1846,9 @@ European Union nor the Italian MUR can be held responsible for them.
 [`DeserializeEps::read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
 [a few prerequisites]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html
 [kinds of deserialization]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-deser-type-level-attribute
-[deserialization type]: https://docs.rs/epserde/latest/epserde/deser/trait.HasDeserType.html#associatedtype.DeserType
-[`DeserType<'_>`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html
+[deserialization type]: https://docs.rs/epserde/latest/epserde/deser/trait.Deser.html#associatedtype.Type
+[`Deser::Type<'_>`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deser.html#associatedtype.Type
+[`Deser::Type`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deser.html#associatedtype.Type
 [`DeserType<'_,T>`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html
 [`DeserType<'_, B>`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html
 [`sux`]: https://crates.io/crates/sux
@@ -1873,7 +1874,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`S::SerType`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedtype.SerType
 [`D::SerType`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedtype.SerType
 [`SerType`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedtype.SerType
-[`D::DeserType<'_>`]: https://docs.rs/epserde/latest/epserde/deser/trait.HasDeserType.html#associatedtype.DeserType
+[`DeserType<'_, D>`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deser.html#associatedtype.Type
 [`Read`]: https://doc.rust-lang.org/std/io/trait.Read.html
 [`read_exact`]: https://doc.rust-lang.org/std/io/trait.Read.html#method.read_exact
 [_deep-copy_]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.DeepCopy.html

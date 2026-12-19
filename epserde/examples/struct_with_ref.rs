@@ -58,8 +58,8 @@ impl<'a> SerInner for S<'a> {
     }
 }
 
-impl HasDeserType for S<'_> {
-    type DeserType<'b> = S<'b>;
+impl Deser for S<'_> {
+    type Type<'b> = S<'b>;
     // Checks that the deserialization type is covariant in its lifetime
     epserde::check_covariance!();
 }
@@ -69,7 +69,7 @@ impl DeserEpsInner for S<'_> {
 
     fn _deser_eps_inner<'c, const CHECKED: bool>(
         backend: &mut SliceWithPos<'c, CHECKED>,
-    ) -> deser::Result<Self::DeserType<'c>> {
+    ) -> deser::Result<Self::Type<'c>> {
         Ok(S(deser_eps_slice_zero(backend)?))
     }
 }

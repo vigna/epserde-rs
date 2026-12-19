@@ -35,7 +35,7 @@ test_tuple!(
 #[test]
 fn test_tuple_is_zero_copy_forwarded() {
     use core::hash::Hash;
-    use epserde::deser::{DeserEpsInner, DeserFullInner, HasDeserType, ReadWithPos, SliceWithPos};
+    use epserde::deser::{Deser, DeserEpsInner, DeserFullInner, ReadWithPos, SliceWithPos};
     use epserde::ser::{SerInner, WriteWithNames};
     use epserde::traits::{AlignHash, CopyType, PadTo, TypeHash, Zero, ZeroCopy};
 
@@ -73,8 +73,8 @@ fn test_tuple_is_zero_copy_forwarded() {
             Ok(())
         }
     }
-    impl HasDeserType for Fake {
-        type DeserType<'a> = Self;
+    impl Deser for Fake {
+        type Type<'a> = Self;
         epserde::check_covariance!();
     }
 
@@ -89,7 +89,7 @@ fn test_tuple_is_zero_copy_forwarded() {
 
         fn _deser_eps_inner<'a, const CHECKED: bool>(
             _backend: &mut SliceWithPos<'a, CHECKED>,
-        ) -> epserde::deser::Result<Self::DeserType<'a>> {
+        ) -> epserde::deser::Result<Self::Type<'a>> {
             Ok(Fake(0))
         }
     }

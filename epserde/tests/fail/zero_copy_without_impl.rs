@@ -43,8 +43,8 @@ impl SerInner for Claimed {
     }
 }
 
-impl HasDeserType for Claimed {
-    type DeserType<'a> = &'a Self;
+impl Deser for Claimed {
+    type Type<'a> = &'a Self;
     epserde::check_covariance!();
 }
 
@@ -59,7 +59,7 @@ impl DeserEpsInner for Claimed {
 
     fn _deser_eps_inner<'a, const CHECKED: bool>(
         _backend: &mut SliceWithPos<'a, CHECKED>,
-    ) -> deser::Result<Self::DeserType<'a>> {
+    ) -> deser::Result<Self::Type<'a>> {
         Ok(&Claimed(0))
     }
 }

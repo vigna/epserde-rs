@@ -12,7 +12,7 @@ help: the following other types implement trait `DeserEpsInner`
    |
   ::: src/impls/array.rs
    |
-   | / impl<T: CopyType + HasDeserType, const N: usize> DeserEpsInner for [T; N]
+   | / impl<T: CopyType + Deser, const N: usize> DeserEpsInner for [T; N]
    | | where
    | |     [T; N]: DeserEpsHelper<<T as CopyType>::Copy>,
    | |__________________________________________________^ `[T; N]`
@@ -21,18 +21,18 @@ error[E0277]: `&'a [String]` has no deserialization type
   --> tests/fail/ref_deep_slice.rs:10:10
    |
 10 | #[derive(Epserde)]
-   |          ^^^^^^^ the trait `HasDeserType` is not implemented for `&'a [String]`
+   |          ^^^^^^^ the trait `Deser` is not implemented for `&'a [String]`
    |
    = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
-help: the following other types implement trait `HasDeserType`
+help: the following other types implement trait `Deser`
   --> src/impls/slice.rs
    |
-   |   impl<T: ZeroCopy> HasDeserType for &[T] {
-   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&[T]`
+   |   impl<T: ZeroCopy> Deser for &[T] {
+   |   ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `&[T]`
    |
   ::: src/impls/array.rs
    |
-   | / impl<T: CopyType + HasDeserType, const N: usize> HasDeserType for [T; N]
+   | / impl<T: CopyType + Deser, const N: usize> Deser for [T; N]
    | | where
    | |     [T; N]: DeserHelper<<T as CopyType>::Copy>,
    | |_______________________________________________^ `[T; N]`
