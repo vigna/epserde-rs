@@ -151,6 +151,13 @@
 //! the input, when the length is available; otherwise, the memory of the
 //! vector grows as its elements are read.
 //!
+//! A corrupted length usually causes an error when the end of the input is
+//! reached. This does not happen for vectors and boxed slices of deep-copy
+//! values occupying no bytes in the serialized data (e.g., instances of a
+//! structure without fields): deserialization returns as many values as the
+//! length specifies, and takes time proportional to it, however short the input
+//! is. Avoid such types if the input is not trusted.
+//!
 //! The length of the input is available to ε-copy deserialization (and thus
 //! to the methods returning a [`MemCase`]) and to
 //! [`DeserializeFull::load_full`] (as the length of the file). In these
