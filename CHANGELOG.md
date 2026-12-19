@@ -226,8 +226,13 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 
 ### Improved
 
-- ε-copy deserialization of vectors of deep-copy values containing zero-copy
-  data (e.g., vectors of vectors of integers) is up to three times as fast.
+- Deserialization of vectors of deep-copy values is faster: ε-copy
+  deserialization is up to several times as fast, in particular if the values are
+  small or contain zero-copy data (e.g., vectors of vectors of integers), and
+  full-copy deserialization is moderately faster.
+
+- Serialization of small zero-copy values, and in particular of those with
+  padding, is up to twice as fast.
 
 ### Fixed
 

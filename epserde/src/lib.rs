@@ -115,6 +115,9 @@ impl Default for Aligned64 {
 /// Panics if `pad_to` is neither zero nor a power of two.
 ///
 /// [`PadTo`]: crate::traits::PadTo
+// This function is invoked for each value, and without the attribute it is not
+// inlined in the code of other crates
+#[inline]
 pub const fn pad_align_to(value: usize, pad_to: usize) -> usize {
     assert!(pad_to == 0 || pad_to.is_power_of_two());
     value.wrapping_neg() & pad_to.saturating_sub(1)

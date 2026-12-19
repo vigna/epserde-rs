@@ -44,7 +44,15 @@ pub trait WriteWithNames: WriteWithPos + Sized {
     ///
     /// Other implementations must write the same number of zeros.
     fn align<V: PadTo>(&mut self) -> Result<()> {
-        write_zeros(self, pad_align_to(self.pos(), V::PAD_TO))
+        let padding = pad_align_to(self.pos(), V::PAD_TO);
+        // Usually there is little padding, and then no function is invoked
+        if padding == 0 {
+            Ok(())
+        } else if padding <= ZEROS.len() {
+            self.write_all(&ZEROS[..padding])
+        } else {
+            write_zeros(self, padding)
+        }
     }
 
     /// Writes a value with an associated name.
@@ -102,9 +110,13 @@ pub trait WriteWithNames: WriteWithPos + Sized {
     }
 }
 
+/// The zeros written as padding.
+const ZEROS: [u8; 64] = [0; 64];
+
 /// Writes the given number of zeros.
+#[cold]
+#[inline(never)]
 fn write_zeros(backend: &mut impl WriteNoStd, mut len: usize) -> Result<()> {
-    const ZEROS: [u8; 64] = [0; 64];
     while len > 0 {
         let chunk = len.min(ZEROS.len());
         backend.write_all(&ZEROS[..chunk])?;

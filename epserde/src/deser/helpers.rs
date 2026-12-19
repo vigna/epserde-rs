@@ -16,9 +16,12 @@ use core::ptr::NonNull;
 use crate::deser::DeserType;
 
 #[cfg(not(feature = "std"))]
-use alloc::{alloc::alloc_zeroed, vec::Vec};
+use alloc::{
+    alloc::{alloc, alloc_zeroed},
+    vec::Vec,
+};
 #[cfg(feature = "std")]
-use std::alloc::alloc_zeroed;
+use std::alloc::{alloc, alloc_zeroed};
 
 /// The maximum number of bytes preallocated in checked mode on the basis of
 /// a length read from the input, if there is no hint on the length of the
@@ -112,88 +115,109 @@ pub fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Re
 /// Note that this method uses a single [`ReadNoStd::read_exact`] call to read
 /// the entire vector, unless it reads in checked mode a vector longer than the
 /// input might be.
+// The attribute makes it possible to keep the resulting vector in registers when
+// it is an element of another vector: otherwise, it is written in memory and
+// immediately read with registers of a different size, which is slow
+#[inline(always)]
 pub fn deser_full_vec_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<Vec<T>> {
     let len = usize::_deser_full_inner(backend)?;
     // The data is copied, so its address is irrelevant
     backend.skip_padding::<T>()?;
-    // Compute the byte count explicitly so we never rely on a panicking
-    // allocator to reject an implausible length. For zero-sized types the
-    // product is zero.
-    let Some(num_bytes) = len.checked_mul(core::mem::size_of::<T>()) else {
+    // Compute the layout explicitly so we never rely on a panicking allocator to
+    // reject an implausible length. For zero-sized types the size is zero.
+    let Ok(layout) = core::alloc::Layout::array::<T>(len) else {
         return Err(deser::Error::CapacityOverflow);
     };
+    let num_bytes = layout.size();
     let mut res: Vec<T> = Vec::new();
-    if backend.is_checked() && num_bytes != 0 {
-        // In checked mode read_exact must not see uninitialized memory, so
-        // we have to zero the memory before reading. If the vector fits in
-        // the hint on the length of the input, or it is short, we allocate it
-        // at once; otherwise, we read in chunks, so memory usage is
-        // proportional to the length of the input, and a corrupted length
-        // cannot cause a large allocation.
-        let chunk_len = checked_prealloc_len::<T>(len, backend.__remaining_hint());
-        if chunk_len == len {
-            let layout =
-                core::alloc::Layout::array::<T>(len).map_err(|_| deser::Error::CapacityOverflow)?;
-            // SAFETY: the layout has nonzero size, as num_bytes is not zero
-            let ptr = unsafe { alloc_zeroed(layout) } as *mut T;
-            if ptr.is_null() {
-                return Err(deser::Error::CapacityOverflow);
+    if num_bytes != 0 {
+        if backend.is_checked() {
+            // If the vector fits in the hint on the length of the input, or it
+            // is short, we allocate it at once; otherwise, we read in chunks,
+            // so memory usage is proportional to the length of the input, and a
+            // corrupted length cannot cause a large allocation.
+            let chunk_len = checked_prealloc_len::<T>(len, backend.__remaining_hint());
+            if chunk_len != len {
+                // A separate vector, so res is never in memory
+                let mut chunked = Vec::new();
+                read_in_chunks(backend, &mut chunked, len, chunk_len)?;
+                return Ok(chunked);
             }
-            // SAFETY: the memory has been allocated by the global allocator
-            // with the layout of an array of len elements of type T
-            let mut res = unsafe { Vec::from_raw_parts(ptr, 0, len) };
-            // SAFETY: the memory contains num_bytes zeroed bytes
-            let bytes = unsafe { core::slice::from_raw_parts_mut(ptr as *mut u8, num_bytes) };
-            backend.read_exact(bytes)?;
-            check_zero_bits::<T>(bytes)?;
-            // SAFETY: the bytes of all len elements, which were initialized
-            // before the read, have just been validated as values of T
-            unsafe { res.set_len(len) };
-            return Ok(res);
         }
-        let mut remaining = len;
-        while remaining != 0 {
-            let n = remaining.min(chunk_len);
-            res.try_reserve(n)
-                .map_err(|_| deser::Error::CapacityOverflow)?;
-            let spare = res.spare_capacity_mut();
-            let chunk_bytes = n * core::mem::size_of::<T>();
-            // SAFETY: the spare capacity contains at least n elements, that
-            // is, chunk_bytes bytes, and MaybeUninit<T> has the same layout
-            // as T. The bytes are zeroed before the slice is created.
-            let bytes = unsafe {
-                core::ptr::write_bytes(spare.as_mut_ptr() as *mut u8, 0, chunk_bytes);
-                core::slice::from_raw_parts_mut(spare.as_mut_ptr() as *mut u8, chunk_bytes)
-            };
-            backend.read_exact(bytes)?;
-            check_zero_bits::<T>(bytes)?;
-            // SAFETY: the bytes of n more elements, which were initialized
-            // before the read, have just been validated as values of T
-            unsafe { res.set_len(res.len() + n) };
-            remaining -= n;
+        // The memory is allocated here, and not by the vector, as the code is
+        // smaller, and when the resulting vector is an element of another
+        // vector it remains in registers. In checked mode read_exact must not
+        // see uninitialized memory, so we have to zero the memory.
+        //
+        // SAFETY: the layout has nonzero size, as num_bytes is not zero
+        let ptr = unsafe {
+            if backend.is_checked() {
+                alloc_zeroed(layout)
+            } else {
+                alloc(layout)
+            }
+        } as *mut T;
+        if ptr.is_null() {
+            return Err(deser::Error::CapacityOverflow);
         }
-        return Ok(res);
+        // SAFETY: the memory has been allocated by the global allocator with
+        // the layout of an array of len elements of type T. The length is set
+        // only after reading, so no reference to uninitialized values of type
+        // T is ever created.
+        res = unsafe { Vec::from_raw_parts(ptr, 0, len) };
+        // SAFETY: the memory contains num_bytes bytes. In checked mode they
+        // have just been zeroed; in unchecked mode they are uninitialized, and
+        // the promise of the unchecked backend is that read_exact does not read
+        // the buffer it receives.
+        let bytes = unsafe { core::slice::from_raw_parts_mut(ptr as *mut u8, num_bytes) };
+        backend.read_exact(bytes)?;
+        if backend.is_checked() {
+            check_zero_bits::<T>(bytes)?;
+        }
     }
-    res.try_reserve_exact(len)
-        .map_err(|_| deser::Error::CapacityOverflow)?;
-    // Read into the spare capacity, so no reference to uninitialized values
-    // of type T is ever created, and set the length only afterwards.
-    let spare = res.spare_capacity_mut();
-    // SAFETY: the spare capacity contains at least len elements, and
-    // MaybeUninit<T> has the same layout as T. The byte buffer is
-    // uninitialized: here the backend is in unchecked mode, or the buffer is
-    // empty, and the promise of the unchecked backend is that read_exact does
-    // not read the buffer it receives.
-    let bytes =
-        unsafe { core::slice::from_raw_parts_mut(spare.as_mut_ptr() as *mut u8, num_bytes) };
-    backend.read_exact(bytes)?;
-    // SAFETY: the backend is in unchecked mode, or the vector contains no
-    // bytes (it is empty, or its elements are zero-sized, and their only
-    // value is valid). The promise of the unchecked backend is that
-    // read_exact filled the buffer with len valid values of T.
+    // SAFETY: if the vector contains no bytes, it is empty, or its elements are
+    // zero-sized: then their only value is valid, and the capacity is the
+    // maximum one. Otherwise, the capacity is len, and in checked mode the bytes
+    // of all elements, which were initialized before the read, have just been
+    // validated as values of T; in unchecked mode the promise of the unchecked
+    // backend is that read_exact filled the buffer with len valid values of T.
     unsafe { res.set_len(len) };
-
     Ok(res)
+}
+
+/// Reads in checked mode `len` elements of nonzero size, at most `chunk_len` at
+/// a time, and appends them to a vector.
+#[cold]
+#[inline(never)]
+fn read_in_chunks<T: ZeroCopy>(
+    backend: &mut impl ReadWithPos,
+    res: &mut Vec<T>,
+    len: usize,
+    chunk_len: usize,
+) -> deser::Result<()> {
+    let mut remaining = len;
+    while remaining != 0 {
+        let n = remaining.min(chunk_len);
+        res.try_reserve(n)
+            .map_err(|_| deser::Error::CapacityOverflow)?;
+        let spare = res.spare_capacity_mut();
+        let chunk_bytes = n * core::mem::size_of::<T>();
+        // SAFETY: the spare capacity contains at least n elements, that is,
+        // chunk_bytes bytes, and MaybeUninit<T> has the same layout as T. The
+        // bytes are zeroed before the slice is created, as read_exact must not
+        // see uninitialized memory.
+        let bytes = unsafe {
+            core::ptr::write_bytes(spare.as_mut_ptr() as *mut u8, 0, chunk_bytes);
+            core::slice::from_raw_parts_mut(spare.as_mut_ptr() as *mut u8, chunk_bytes)
+        };
+        backend.read_exact(bytes)?;
+        check_zero_bits::<T>(bytes)?;
+        // SAFETY: the bytes of n more elements, which were initialized before
+        // the read, have just been validated as values of T
+        unsafe { res.set_len(res.len() + n) };
+        remaining -= n;
+    }
+    Ok(())
 }
 
 /// Full-copy deserializes a vector of deep-copy structures.
@@ -304,8 +328,32 @@ fn read_vec<B: ReadWithPos, U>(
     };
     res.try_reserve_exact(prealloc)
         .map_err(|_| deser::Error::CapacityOverflow)?;
-    for _ in 0..len {
-        res.push(read(backend)?);
+    // With the question mark operator the element would be copied more times
+    #[allow(clippy::question_mark)]
+    loop {
+        // The elements are written directly in the spare capacity: the inner
+        // loop contains neither a test of the capacity nor the code growing
+        // the vector, and it is several times faster than invoking push
+        let start = res.len();
+        let n = Ord::min(len - start, res.capacity() - start);
+        let ptr: *mut U = res.as_mut_ptr();
+        for i in start..start + n {
+            match read(backend) {
+                // SAFETY: i is smaller than the capacity, so the element is
+                // written in the memory of the vector, which is not
+                // reallocated in this loop, and the first i + 1 elements are
+                // initialized
+                Ok(value) => unsafe {
+                    ptr.add(i).write(value);
+                    res.set_len(i + 1);
+                },
+                Err(error) => return Err(error),
+            }
+        }
+        if res.len() == len {
+            return Ok(res);
+        }
+        // Returning an error here, as above, would make the loop slower
+        res.reserve(1);
     }
-    Ok(res)
 }

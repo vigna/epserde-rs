@@ -76,6 +76,18 @@ impl<'a, F: ReadNoStd, const CHECKED: bool> ReaderWithPos<'a, F, CHECKED> {
             len,
         }
     }
+
+    /// Reads and discards the given number of bytes.
+    #[inline(never)]
+    fn discard(&mut self, mut len: usize) -> deser::Result<()> {
+        let mut buf = [0u8; 64];
+        while len > 0 {
+            let n = len.min(buf.len());
+            self.read_exact(&mut buf[..n])?;
+            len -= n;
+        }
+        Ok(())
+    }
 }
 
 impl<F: ReadNoStd, const CHECKED: bool> ReadNoStd for ReaderWithPos<'_, F, CHECKED> {
@@ -128,14 +140,11 @@ impl<F: ReadNoStd, const CHECKED: bool> ReadWithPos for ReaderWithPos<'_, F, CHE
     }
 
     fn skip_padding<T: PadTo>(&mut self) -> deser::Result<()> {
-        // Skip bytes as needed
-        let mut padding = crate::pad_align_to(self.pos, T::PAD_TO);
-        let mut buf = [0u8; 64];
-        while padding > 0 {
-            let n = padding.min(buf.len());
-            self.read_exact(&mut buf[..n])?;
-            padding -= n;
+        let padding = crate::pad_align_to(self.pos, T::PAD_TO);
+        // Usually there is no padding, and then no function is invoked
+        if padding == 0 {
+            return Ok(());
         }
-        Ok(())
+        self.discard(padding)
     }
 }

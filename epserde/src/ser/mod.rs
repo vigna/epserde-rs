@@ -326,6 +326,9 @@ impl<T: SerInner<SerType: TypeHash + AlignHash>> Serialize for T {}
 /// delegates to [`WriteWithNames::write`].
 ///
 /// [writes a header]: write_header
+// Without the attribute the code serializing the value might not be inlined in
+// that of the caller, which makes the serialization of small values slower
+#[inline(always)]
 fn ser_on_field_write<T: SerInner<SerType: TypeHash + AlignHash>>(
     value: &T,
     backend: &mut impl WriteWithNames,

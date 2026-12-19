@@ -118,6 +118,38 @@ fn uninit_bytes_of<V: ZeroCopy>(values: &[V]) -> &[MaybeUninit<u8>] {
 /// representation of a slice of values of a zero-copy type with padding,
 /// replacing padding bytes with zeros.
 ///
+/// A single value that is not large is copied to a buffer on the stack; see
+/// [`write_many_clearing_padding`] for the other cases.
+#[inline]
+pub(crate) fn write_clearing_padding<V: ZeroCopy>(
+    values: &[V],
+    pos: usize,
+    mut write: impl FnMut(&[u8]) -> ser::Result<()>,
+) -> ser::Result<()> {
+    /// The maximum size of the values copied to a buffer on the stack.
+    const MAX_SIZE: usize = 1 << 10;
+
+    if size_of::<V>() > MAX_SIZE || values.len() != 1 {
+        return write_many_clearing_padding(values, pos, write);
+    }
+    let mut buffer = MaybeUninit::<V>::uninit();
+    // SAFETY: the bytes are those of the buffer, and MaybeUninit<u8> makes no
+    // assumption on them, and has no alignment requirements
+    let bytes = unsafe {
+        core::slice::from_raw_parts_mut(buffer.as_mut_ptr() as *mut MaybeUninit<u8>, size_of::<V>())
+    };
+    bytes.copy_from_slice(uninit_bytes_of(values));
+    values[0].clear_padding_bytes(bytes);
+    // SAFETY: the bytes that are not padding have been copied from a value, and
+    // padding bytes have been written by clear_padding_bytes (which is correct
+    // by the contract of ZeroCopy), so all bytes are initialized
+    write(unsafe { core::slice::from_raw_parts(bytes.as_ptr() as *const u8, bytes.len()) })
+}
+
+/// Passes to the given function, in order and in one or more pieces, the memory
+/// representation of a slice of values of a zero-copy type with padding,
+/// replacing padding bytes with zeros.
+///
 /// The values are copied to a buffer using masks whose zeros correspond to
 /// padding bytes (see [`PaddingMasks`]), and then the content of the buffer is
 /// passed to the function. A type has a mask for each of its *padding kinds*:
@@ -132,7 +164,7 @@ fn uninit_bytes_of<V: ZeroCopy>(values: &[V]) -> &[MaybeUninit<u8>] {
 ///
 /// If there is not enough memory for the buffer, the size of a block is halved
 /// until the allocation succeeds, or the buffer can be on the stack.
-pub(crate) fn write_clearing_padding<V: ZeroCopy>(
+fn write_many_clearing_padding<V: ZeroCopy>(
     values: &[V],
     pos: usize,
     mut write: impl FnMut(&[u8]) -> ser::Result<()>,
