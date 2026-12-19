@@ -14,7 +14,7 @@ use epserde::{deser::DeserType, prelude::*, ser::SerType};
 
 #[derive(Epserde, Debug, Clone, Copy)]
 enum Data<T = Vec<i32>> {
-    A,                        // Unit type
+    A,                        // Unit variant
     B { a: usize, b: usize }, // Struct variant with two fields
     C(T),                     // Tuple variant with one parametric field
 }

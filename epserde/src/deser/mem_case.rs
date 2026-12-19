@@ -136,6 +136,9 @@ impl MemBackend {
             MemBackend::Memory(mem) => {
                 // Deref-coerce the AliasableBox to the underlying slice.
                 let mem: &[MemoryAlignment] = mem;
+                // SAFETY: MemoryAlignment wraps an array of bytes whose
+                // length is its alignment, so it has no padding, and the
+                // memory of the slice is size_of_val(mem) initialized bytes
                 Some(unsafe {
                     core::slice::from_raw_parts(
                         mem.as_ptr() as *const MemoryAlignment as *const u8,

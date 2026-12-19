@@ -511,10 +511,10 @@ replacement are discussed in the [specification](#specification).
 
 ## Example: User-defined deep-copy structures without parameters
 
-When a deep-copy structure has no type parameters, its fields have no variable
-position to substitute. The derive deserializes every field via the full-copy
-path automatically, and the deserialization type is the original type itself.
-For example,
+When a deep-copy structure has no type or lifetime parameters, its fields have
+no variable position to substitute. The derive deserializes every field via the
+full-copy path automatically, and the deserialization type is the original type
+itself. For example,
 
 ```rust
 # use epserde::prelude::*;
@@ -538,15 +538,15 @@ let t: MyStruct = <MyStruct>::deserialize_eps(b.as_ref())?;
 Note how the field of type `Vec<isize>` remains of the same type. To keep an
 internal parameter untouched in the deserialization type of a _generic_
 structure (e.g., a `Vec<A>` field where you do not want `A` to be substituted
-across the structure), use [`#[epserde(force_full_copy)]`
+across the structure), use the [`#[epserde(force_full_copy)]`
 attribute](#example-pinning-a-field-with-force_full_copy) on the field.
 
 ## Example: User-defined zero-copy structures with parameters
 
 For zero-copy types, things are slightly different because type parameters are
 not substituted, even if they are the type of a field. So all type parameters
-must be zero-copy. This must hold even for types inside a [`PhantomData`]. For
-example,
+must be zero-copy, except for those appearing only inside a [`PhantomData`]: the
+structure must in any case be `Copy` and `'static`. For example,
 
 ```rust
 # use epserde::prelude::*;
@@ -864,8 +864,9 @@ assert_eq!(s.0.0, t.0.0);
 
 `force_full_copy` takes no arguments and affects only deserialization. It is
 rejected if it appears anywhere inside a type marked `#[epserde(zero_copy)]`, as
-the marker has no meaning there. On a field whose type contains no type
-parameter the marker has no effect, and a warning is printed during compilation.
+the marker has no meaning there. On a field whose type contains no type or
+lifetime parameter the marker has no effect, and a warning is printed during
+compilation.
 
 Marking a field whose type contains a parameter that also appears in another
 unmarked field is inconsistent: we use a helper trait and the `#[diagnostic]`
@@ -993,7 +994,7 @@ SerIter::<i32, _>::from(i).store(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
-// We must deserialize as a vector, even if we are getting back a reference
+// We deserialize as a vector, even if we are getting back a reference
 let t: &[i32] = <Vec<i32>>::deserialize_eps(b.as_ref())?;
 let t: Vec<i32> = <Vec<i32>>::deserialize_full(
         &mut std::fs::File::open(&file)?
@@ -1015,7 +1016,7 @@ d.store(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
-// We must deserialize the field as a vector, even if we are getting back a reference
+// We deserialize the field as a vector, even if we are getting back a reference
 let t: Data<&[i32]> = <Data<Vec<i32>>>::deserialize_eps(b.as_ref())?;
 let t: Data<Vec<i32>> = <Data<Vec<i32>>>::deserialize_full(
         &mut std::fs::File::open(&file)?
@@ -1169,7 +1170,7 @@ are the concrete type of a type parameter).
 [`PhantomData`] undergoes a special treatment: its type parameter `T` does not
 have to be (de)serializable or sized—it is sufficient that it implements
 [`TypeHash`]. For this reason, we provide [`TypeHash`] implementations for
-`*const T`, function pointers, `str`, and `[T]`. In particular,
+`*const T`, `&T`, `&mut T`, function pointers, `str`, and `[T]`. In particular,
 `PhantomData<fn() -> T>` is the idiomatic marker for a type that does not own a
 `T`: it is `Send` and `Sync` whatever `T` is, and `T` can be unsized.
 
@@ -1285,7 +1286,8 @@ orthogonal, but that in practice often condition one another:
 - the type has a _serialization type_, which is the type we write when
   serializing;
 - the type has a _deserialization associated type_, which is the type you
-  obtain after an ε-copy deserialization invoked on the type;
+  obtain after an ε-copy deserialization invoked on the type (a type supporting
+  full-copy deserialization only has none);
 - the type can be either deep-copy, or zero-copy, or without a copy type.
 
 There is no constraint on the associated (de)serialization type: it can be
@@ -1410,7 +1412,8 @@ the type, and where its padding bytes are.
 
 Zero-copy types cannot contain any reference, but this condition cannot be
 checked by the compiler (`'static` does not prevent, say, references to string
-constants), which is why [`ZeroCopy`] is unsafe.
+constants), which is one of the reasons why [`ZeroCopy`] is unsafe (the other is
+that unsafe code relies on the correctness of its items).
 
 Deep-copy types are types that must be serialized and deserialized field by
 field.
@@ -1544,7 +1547,7 @@ In general `D` is the same as `S`, but the only relevant condition for using a
 deserializing type `D` on a stored value serialized with serializing type `S` is
 that they have the same serialization type, that is, the [type hash] of
 [`D::SerType`] is equal to that of [`S::SerType`]. This gives some latitude in
-the choice of the deserializing type—for example, a boxed array instead of a
+the choice of the deserializing type—for example, a boxed slice instead of a
 vector for an ε-copy parameter, or creating wrapper types such as [`Rc`] on the
 fly.
 
@@ -1688,7 +1691,8 @@ For standard types, we have:
   copy type; their serialization type is `Box<[T::SerType]>`; the deserialization type of
   `Vec<T>`/`Box<[T]>` is `&[T]` if `T` is zero-copy, and
   `Vec<T::DeserType<'_>>`/`Box<[T::DeserType<'_>]>` if `T` is deep-copy; `&[T]`
-  and `SerIter<T>` are not deserializable.
+  supports ε-copy deserialization only, and only if `T` is zero-copy, with
+  deserialization type `&[T]`; `SerIter<T>` is not deserializable;
 
 - arrays `[T; N]` are zero-copy if and only if `T` is zero-copy: their
   serialization type is `[T::SerType; N]`, and their deserialization type is
@@ -1700,8 +1704,8 @@ For standard types, we have:
   reference to themselves (the other cases must be covered using [newtypes]);
 
 - [`String`], `Box<str>` and `&str` are deep-copy, and their serialization type
-  is `Box<str>`; the deserialization type of [`String`] and `Box<str>` is `&str`,
-  whereas `&str` is not deserializable;
+  is `Box<str>`; their deserialization type is `&str`, and `&str` supports
+  ε-copy deserialization only;
 
 - `Bound<T>`, `ControlFlow<B, C>`, `Result<T, E>`, and ranges other than
   `RangeFull` behave like user-defined deep-copy types;
@@ -1738,7 +1742,7 @@ bit pattern (this is the property expressed by [`AnyBitPattern`] in
 - the tag of a user-defined zero-copy enum is validated, and then the fields of
   the corresponding variant.
 
-Thus, the elements of `Vec<T>`, `Box<[T]>`, `&[T]`, and `&mut [T]`, if `T` is a
+Thus, the elements of `Vec<T>`, `Box<[T]>`, and `&[T]`, if `T` is a
 zero-copy type with invalid bit patterns, are validated in time linear in their
 length, both by full-copy and ε-copy deserialization. Strings ([`String`],
 `Box<str>`, and `&str`) are checked to be valid UTF-8, also in linear time.
@@ -1771,6 +1775,14 @@ must satisfy [a few prerequisites].
 The macro provides also an `#[epserde(bound(ser = ..., deser = ...))]` attribute,
 which can be used to add trait bounds to the generated code (see the example
 above on pinning associated types).
+
+The type-level attributes `#[epserde(deser(full))]` and `#[epserde(deser(eps))]`
+select the [kinds of deserialization] that the macro implements (by default,
+both). With `deser(full)` the type supports full-copy deserialization only, and
+it has no deserialization type, so the rules of ε-copy deserialization do not
+apply to it (e.g., the type parameter of a field of type `Vec<A>` can be
+zero-copy); with `deser(eps)` it supports ε-copy deserialization only, so a
+type meant to be mapped into memory cannot be loaded by copy by mistake.
 
 You can also implement manually the traits [`CopyType`], [`PadTo`],
 [`TypeHash`], [`AlignHash`], [`SerInner`], [`HasDeserType`], [`DeserFullInner`],
@@ -1824,7 +1836,8 @@ European Union nor the Italian MUR can be held responsible for them.
 [`DeserializeEps::load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
 [`DeserializeEps::read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem
 [`DeserializeEps::read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
-[a few prerequisites]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html
+[a few prerequisites]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html
+[kinds of deserialization]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-deser-type-level-attribute
 [deserialization type]: https://docs.rs/epserde/latest/epserde/deser/trait.HasDeserType.html#associatedtype.DeserType
 [`DeserType<'_>`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html
 [`DeserType<'_,T>`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html

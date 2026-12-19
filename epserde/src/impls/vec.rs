@@ -52,7 +52,7 @@ macro_rules! impl_seq {
             }
         }
 
-        // These implementations delegate to private helper traits which we
+        // These implementations delegate to helper traits which we
         // can specialize on in stable Rust
         impl<T: CopyType + HasDeserType> HasDeserType for $ty
         where

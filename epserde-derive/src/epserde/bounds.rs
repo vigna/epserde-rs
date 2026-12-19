@@ -229,9 +229,7 @@ pub(crate) struct WhereClauses {
 ///
 /// For a zero-copy type every field type is bound by `ZeroCopy` in the
 /// `SerInner` implementation (all fields of a zero-copy type must be
-/// zero-copy), and by `DeserFullInner + DeserEpsInner` in the three
-/// deserialization implementations (we cannot impose `DeserType<'_> = &Self`
-/// because of primitive types).
+/// zero-copy) and in the three deserialization implementations.
 ///
 /// For a deep-copy type:
 ///
@@ -253,7 +251,7 @@ pub(crate) struct WhereClauses {
 /// `_deser_eps_inner` body fail to type-check. The per-parameter bounds emitted
 /// by the caller are sufficient for Rust to resolve impls of wrappers whose
 /// `DeserType<'_>` does not depend on whether `T` is zero-copy or deep-copy
-/// (`Box<T>`, `Rc<T>`, `Arc<T>`, `Option<T>`, `Range<T>`, tuples).
+/// (`Box<T>`, `Rc<T>`, `Arc<T>`, `Option<T>`, `Range<T>`).
 ///
 /// For types whose `DeserType<'_>` does depend on it (`Vec<T>`, `Box<[T]>`,
 /// `[T; N]`), the user must additionally bound `T: ZeroCopy` or `T: DeepCopy`;

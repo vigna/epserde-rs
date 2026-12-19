@@ -77,11 +77,10 @@ pub const MAGIC_REV: u64 = MAGIC.swap_bytes();
 
 /// A 16-byte (128-bit) aligned type.
 ///
-/// This is useful for creating [`AlignedCursor`] and [`MemBackend::Memory`]
-/// instances with 128-bit alignment.
+/// This is useful for creating [`AlignedCursor`] instances with 128-bit
+/// alignment.
 ///
 /// [`AlignedCursor`]: crate::utils::AlignedCursor
-/// [`MemBackend::Memory`]: crate::deser::MemBackend::Memory
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 #[cfg_attr(feature = "mem_dbg", derive(mem_dbg::MemDbg, mem_dbg::MemSize))]
 #[cfg_attr(feature = "mem_dbg", mem_size(flat))]

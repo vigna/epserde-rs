@@ -68,7 +68,7 @@
 //! shape.serialize(&mut cursor)?;
 //!
 //! // No unsafe code: points is ε-copy deserialized as a &[Point], and
-//! // flags as a &[bool], whose elements are validated
+//! // flags is fully deserialized as a Vec<bool>, whose elements are validated
 //! let eps = <Shape<Vec<Point>>>::deserialize_eps(cursor.as_bytes())?;
 //! assert_eq!(eps.points, shape.points.as_slice());
 //! assert_eq!(eps.name, "segment");
@@ -917,6 +917,19 @@ macro_rules! assert_no_utf8_scan {
 /// #[derive(Epserde)]
 /// #[epserde(no_bit_scan)]
 /// struct Outer { inner: Option<Inner> }
+/// ```
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde, Clone, Copy)]
+/// #[repr(C)]
+/// #[epserde(zero_copy)]
+/// enum Kind { A, B }
+///
+/// #[derive(Epserde)]
+/// #[epserde(no_bit_scan)]
+/// struct Outer { kind: Kind }
 /// ```
 ///
 /// ```compile_fail

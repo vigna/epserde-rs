@@ -89,7 +89,7 @@ pub fn ser_slice_zero<V: ZeroCopy>(
 ///
 /// # Panics
 ///
-/// Panics if the type has padding, or if it is not zero-copy.
+/// Panics if the type has padding.
 #[inline(always)]
 pub(crate) fn bytes_of<V: ZeroCopy>(values: &[V]) -> &[u8] {
     assert!(V::NO_PADDING_BYTES);

@@ -41,8 +41,8 @@ pub(crate) fn gen_zero_copy_exprs(
 /// `_deser_eps_inner` when one or more type parameters are ε-copy yet are also
 /// [replaceable] parameters of a field marked `#[epserde(force_full_copy)]`.
 ///
-/// For each conflicting parameter the assertion requires the bound `for<'a> <T
-/// as HasDeserType>::DeserType<'a>: EitherFullOrEpsCopy<T>`. The blanket impl
+/// For each conflicting parameter the assertion requires the bound `<T as
+/// HasDeserType>::DeserType<'_>: EitherFullOrEpsCopy<T>`. The blanket impl
 /// `impl<T> EitherFullOrEpsCopy<T> for T` makes the bound trivially hold when
 /// `DeserType<'a> = T` (the fixed-point condition the user can supply through
 /// `bound(deser = ...)`); otherwise the impl does not apply and the
@@ -86,7 +86,7 @@ pub(crate) fn gen_fixed_point_check(conflict_params: &[syn::Ident]) -> proc_macr
     }
 }
 
-/// Substitutes each ε-copy type parameter `P` of `type_params` in a cloned type
+/// Substitutes each ε-copy type parameter `P` of `eps_params` in a cloned type
 /// with its deserialization type `::epserde::deser::DeserType<'lifetime, P>`,
 /// and each ε-copy lifetime parameter with `'lifetime`, reproducing the slot
 /// the derive forms for a field in `Self::DeserType<'lifetime>`.

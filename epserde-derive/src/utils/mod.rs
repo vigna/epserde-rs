@@ -19,8 +19,8 @@ pub(crate) fn empty_where_clause() -> WhereClause {
     }
 }
 
-/// Makes sure that the type has an empty where clause, returning an error if it
-/// has one that is not empty, as it is not supported.
+/// Makes sure that the type has no where clause, returning an error if it has
+/// one, as it is not supported.
 pub(crate) fn prepare_where_clause(input: &mut DeriveInput) -> syn::Result<()> {
     if let Some(where_clause) = &input.generics.where_clause {
         return Err(syn::Error::new_spanned(

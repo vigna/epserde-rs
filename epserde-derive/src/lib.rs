@@ -69,9 +69,10 @@ mod utils;
 /// [`ZeroCopy`] for more details.
 ///
 /// Without this attribute, the type is deep-copy. However, if the types of all
-/// fields are zero-copy, a compile-time error (a `const` assertion in the
-/// generated `_ser_inner`) will be raised when you serialize an instance of the
-/// type, unless you add the explicit attribute `#[epserde(deep_copy)]`.
+/// fields are zero-copy and the type has no lifetime parameters, a compile-time
+/// error (a `const` assertion in the generated `_ser_inner`) will be raised when
+/// you serialize an instance of the type, unless you add the explicit attribute
+/// `#[epserde(deep_copy)]`.
 ///
 /// # Kinds of deserialization
 ///
@@ -131,10 +132,10 @@ mod utils;
 ///
 /// With `#[epserde(deser(eps))]` the macro implements [`HasDeserType`] and
 /// [`DeserEpsInner`] only, so a type meant to be mapped into memory cannot be
-/// loaded by copy by mistake. Such a type can be the type of a field of
-/// another type deriving `Epserde` only if the field is ε-copy, that is, it is
-/// the type argument of a type parameter, or its type mentions a lifetime
-/// parameter.
+/// loaded by copy by mistake. Such a type can occur in a field of another type
+/// deriving `Epserde` only if the field is ε-copy (e.g., as the type argument
+/// of a type parameter), and then the latter type supports ε-copy
+/// deserialization only, too.
 ///
 /// The attribute is rejected on zero-copy types, which support both kinds of
 /// deserialization.
@@ -287,8 +288,9 @@ mod utils;
 /// full-copy (a nested type holds it that way), but the local syntactic walk
 /// could not see it, so no "force" is implied. It removes `T` from the
 /// `DeserType` substitution set: `T` is kept verbatim in `Self::DeserType<'a>`
-/// and any field whose type parameters are all listed is full-copy. It
-/// affects only deserialization (`DeserType`); `SerType` keeps normalizing `T`.
+/// and any field whose type parameters are all listed, and whose type mentions
+/// no lifetime parameter, is full-copy. It affects only deserialization
+/// (`DeserType`); `SerType` keeps normalizing `T`.
 ///
 /// It is rejected on a `#[epserde(zero_copy)]` type (whose `DeserType<'a>` is
 /// `&'a Self`, substituting nothing), on a const parameter, and on an

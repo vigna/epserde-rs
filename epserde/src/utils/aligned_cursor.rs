@@ -198,7 +198,7 @@ impl<T: AlignmentBlock> AlignedCursor<T> {
 }
 
 #[cfg(not(feature = "std"))]
-/// This impl and the [`ReadNoStd`] impls for [`AlignedCursor`] are gated
+/// This impl and the [`WriteNoStd`] impl for [`AlignedCursor`] are gated
 /// because we want [`AlignedCursor`] to implement `std::io::Read` and
 /// `std::io::Write` when `std` is available, and we have a blanket
 /// implementation that implements [`ReadNoStd`] and [`WriteNoStd`] for all

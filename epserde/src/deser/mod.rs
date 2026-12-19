@@ -293,6 +293,10 @@ macro_rules! check_covariance {
 /// covariance (e.g., `Vec`, `Box` being covariant) must be known from its
 /// definition.
 ///
+/// The `unsafe` block is in the expansion of this macro, and the lint
+/// `unsafe_code` does not report blocks expanded by macros of other crates,
+/// so `#![forbid(unsafe_code)]` does not prevent the invocation.
+///
 /// [`DeserType`]: HasDeserType::DeserType
 /// [`__check_covariance`]: crate::deser::HasDeserType::__check_covariance
 #[macro_export]
@@ -504,6 +508,8 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 ) -> anyhow::Result<MemCase<S>> {
     let (file, file_len) = open_with_len(path)?;
 
+    // SAFETY: the caller guarantees that the file is not modified while it is
+    // mapped
     let mmap = unsafe {
         mmap_rs::MmapOptions::new(file_len)?
             .with_flags(flags.mmap_flags())
@@ -607,7 +613,7 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 ///
 /// - if you pass a byte slice to [`deserialize_eps`], it is your
 ///   responsibility to make sure that the address of the slice is a multiple of
-///   the value returned by [`DeserEpsInner::EPS_ALIGN_OF`] on the type; the
+///   the constant [`DeserEpsInner::EPS_ALIGN_OF`] of the type; the
 ///   documentation of the method explains how to obtain such a slice;
 ///
 /// - the methods reading data into memory ([`read_mem`],
@@ -1406,8 +1412,8 @@ pub trait DeserEpsInner: HasDeserType {
     /// - other zero-copy types are referenced, so the value is the
     ///   maximum between [`align_of`] and [`PadTo::PAD_TO`];
     ///
-    /// - vectors, boxed slices, and arrays of zero-copy elements are
-    ///   referenced, too, so the value is the maximum between
+    /// - vectors, boxed slices, references to slices, and arrays of zero-copy
+    ///   elements are referenced, too, so the value is the maximum between
     ///   [`align_of`] and [`PadTo::PAD_TO`] on the type of the elements, also
     ///   when it is a primitive type;
     ///

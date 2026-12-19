@@ -125,6 +125,9 @@ pub enum Error {
 /// - `#[epserde(no_padding)]` [asserts][assertions] that a type has no padding,
 ///   so its values are serialized without copying them (see [below](#padding));
 ///
+/// - `#[epserde(phantom(T, ...))]` declares that the listed type parameters
+///   are [phantom], so they need not be serializable;
+///
 /// - `#[epserde(bound(ser = "..."))]` adds [trait bounds] to the implementation.
 ///
 /// # Padding
@@ -180,6 +183,7 @@ pub enum Error {
 /// [complete list]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#attributes
 /// [zero-copy]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#zero-copy-and-deep-copy-types
 /// [trait bounds]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-bound-type-level-attribute
+/// [phantom]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-phantom-type-level-attribute
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [`EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
 /// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
@@ -226,6 +230,13 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
     }
 }
 
+/// Inner trait to implement serialization of a type. This trait exists
+/// to separate the user-facing [`Serialize`] trait from the low-level
+/// serialization mechanism of [`SerInner::_ser_inner`]. Moreover,
+/// it makes it possible to behave slightly differently at the top
+/// of the recursion tree (e.g., to write the endianness marker).
+///
+/// The user should not implement this trait directly, but rather derive it.
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be serialized by ε-serde, as it does not implement `SerInner`",
     label = "`{Self}` does not implement `SerInner`",

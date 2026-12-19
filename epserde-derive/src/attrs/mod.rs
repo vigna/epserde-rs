@@ -48,8 +48,8 @@ pub(crate) struct EpserdeAttrs {
     /// Whether `#[epserde(no_utf8_scan)]` was specified, which asserts that
     /// checked deserialization of the type does not validate strings.
     pub(crate) no_utf8_scan: bool,
-    /// Additional where-clause predicates for `DeserFullInner`/`DeserEpsInner` impl from
-    /// `#[epserde(bound(deser = "..."))]`.
+    /// Additional where-clause predicates for the `HasDeserType`/`DeserEpsInner`
+    /// impls from `#[epserde(bound(deser = "..."))]`.
     pub(crate) deser_bounds: Vec<WherePredicate>,
     /// Additional where-clause predicates for `SerInner` impl from
     /// `#[epserde(bound(ser = "..."))]`.

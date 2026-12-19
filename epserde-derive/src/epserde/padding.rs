@@ -229,7 +229,12 @@ pub(crate) fn gen_padding_items(ctx: &EpserdeContext) -> proc_macro2::TokenStrea
                 let tys: Vec<_> = v.fields.iter().map(|f| &f.ty).collect();
                 let names = field_names(&v.fields);
                 let vars: Vec<_> = (0..names.len())
-                    .map(|j| format_ident!("field_{j}", span = proc_macro2::Span::mixed_site()))
+                    .map(|j| {
+                        format_ident!(
+                            "__epserde__field__{j}",
+                            span = proc_macro2::Span::mixed_site()
+                        )
+                    })
                     .collect();
                 let clears = vars.iter().map(
                     |var| quote!(::epserde::ser::helpers::__clear_field(#var, &mut bytes[offset..])),

@@ -2,6 +2,57 @@
 
 ## [1.0.0]
 
+### Migrating from 0.13
+
+The serialized data and the type hashes are unchanged: 1.0.0 deserializes
+what 0.13 serialized, with the exception of types containing
+`PhantomDeserData`.
+
+| In 0.13 | In 1.0.0 |
+|---|---|
+| The safe methods end with `_checked` and require `Self: Checkable` | The safe methods have no suffix and no such bound; the names ending with `_checked` do not exist |
+| The names without suffix are unsafe, unchecked, and deprecated | They are the safe methods: code invoking them deserializes in checked mode |
+| Serialization has checked and unchecked methods | It has the three safe methods `serialize`, `serialize_with_schema`, and `store` only |
+| The feature `checked` (default) enables the safe methods | No feature is involved: remove `checked` from the features you enable |
+| `unsafe impl Checkable`, `#[epserde(checkable)]`, `assert_checkable!`, bounds `T: Checkable` | They do not exist: remove them |
+| `checkable_constants!` inside `unsafe impl Checkable` | `chain_constants!`, with the same syntax, inside `impl SerInner` |
+| `unsafe fn _ser_inner`, `_deser_full_inner`, `_deser_eps_inner`; `unsafe` blocks to invoke them and the helpers | Safe functions; `_deser_eps_inner` has the type parameter `M: Mode` |
+| `unsafe impl CopyType`, with the optional items `ANY_BITS`, `is_valid_bits`, `NO_PADDING`, `clear_padding` | `impl CopyType`; zero-copy types also `unsafe impl ZeroCopy`, with the required items `ANY_BITS`, `is_valid_bits`, `NO_PADDING_BYTES`, `clear_padding_bytes` |
+| `use epserde::prelude::*` brings the methods into scope | The same: the prelude exports the new traits |
+| `use epserde::deser::Deserialize` brings the methods into scope | The methods are in `DeserializeFull` and `DeserializeEps`; code with a bound `T: Deserialize` invokes them on `T` without imports |
+| `<T as DeserInner>::DeserType<'a>`, bounds `T: DeserInner<DeserType<'a> = ...>` | `HasDeserType` in place of `DeserInner`; the alias `DeserType<'a, T>` is unchanged |
+| `<T as DeserInner>::eps_align_of()` | The constant `<T as DeserEpsInner>::EPS_ALIGN_OF` |
+| `<T as PadTo>::pad_to()` | The constant `<T as PadTo>::PAD_TO` |
+| A bound `T: DeserInner` used to invoke `_deser_full_inner` or `_deser_eps_inner` | `T: DeserFullInner` or `T: DeserEpsInner` |
+| One hand-written `impl DeserInner` with both methods | Up to three implementations (`HasDeserType`, `DeserFullInner`, `DeserEpsInner`); `EPS_ALIGN_OF` is required |
+| A method that panics or returns `FullCopyUnsupported` | The trait is not implemented |
+| `SliceWithPos::new` and `ReaderWithPos::new` create a backend in unchecked mode, `new_checked` in checked mode | `new` creates a backend in checked mode, the unsafe `new_unchecked` in unchecked mode |
+| `ReadWithPos` can be implemented, and has the run-time method `is_checked` | It is sealed; the mode is the associated type `Mode` |
+| `PhantomDeserData<T>` | `PhantomData<T>`; the type hash changes |
+
+The methods are renamed as follows:
+
+| 0.13 | 1.0.0 |
+|---|---|
+| `serialize_checked`, `serialize_with_schema_checked`, `store_checked` | `serialize`, `serialize_with_schema`, `store` |
+| `serialize_unchecked`, `serialize_with_schema_unchecked`, `store_unchecked` | `serialize`, `serialize_with_schema`, `store` (remove the `unsafe` block) |
+| `deserialize_full_checked`, `load_full_checked` | `deserialize_full`, `load_full` |
+| `deserialize_eps_checked`, `read_mem_checked`, `load_mem_checked`, `read_mmap_checked`, `load_mmap_checked` | `deserialize_eps`, `read_mem`, `load_mem`, `read_mmap`, `load_mmap` |
+| `mmap_checked` | `mmap` (unsafe: the file must not be modified while it is mapped) |
+| the eight deserialization methods ending with `_unchecked` | unchanged |
+
+The names ending with `_checked` do not exist. For such a name the compiler
+suggests the method with the most similar name, which is the unsafe one
+(e.g., `deserialize_eps_unchecked` for `deserialize_eps_checked`): remove
+the suffix instead.
+
+In 0.13 the names without suffix were deprecated aliases of the unsafe
+unchecked methods. Code invoking them compiles, with a warning for the
+unnecessary `unsafe` block, but it deserializes in checked mode, which takes
+linear time on strings and on sequences of zero-copy values whose type has
+invalid bit patterns (e.g., `Vec<bool>`). If the data comes from a correct
+serialization, the methods ending with `_unchecked` avoid that cost.
+
 ### New
 
 - References to slices of zero-copy values and to strings support ε-copy
@@ -36,21 +87,17 @@
 
 ### Changed
 
-- Alignments are associated constants: `DeserInner::EPS_ALIGN_OF` replaces
-  `DeserInner::eps_align_of()`, and `PadTo::PAD_TO` replaces `PadTo::pad_to()`.
-  `EPS_ALIGN_OF` is required: the default value, which might be insufficient,
-  does not exist. The methods loading data into memory check when the program
-  is built that the constant is a power of two.
+- The safe methods have no suffix, and serialization has safe methods only:
+  the table of the names is in the section above.
 
-- ε-copy deserialization tests only the addresses of the data it references:
-  full-copy fields (fields whose type has no replaceable parameter, or marked
-  with `#[epserde(force_full_copy)]`) are copied from any address, and
-  `EPS_ALIGN_OF` of a derived deep-copy type is the maximum over its ε-copy
-  fields. For example, the alignment of `struct S { v: Vec<u64> }` was 8 and
-  is 1. Every address accepted by 0.13 is accepted by 1.0.0.
+- The feature `checked` does not exist: the module `checked`, the safe
+  methods, and the attributes and macros asserting properties of types are
+  always available. Remove `checked` from the features you enable.
 
-- `ReadWithPos` has a new required method `skip_padding`, used by the code
-  of full-copy deserialization.
+- The trait `Checkable` does not exist: the safe methods are available for
+  all types. Remove the bounds `T: Checkable`, the attribute
+  `#[epserde(checkable)]` (the derive macros report it as an error), and the
+  invocations of `assert_checkable!`.
 
 - Full-copy and ε-copy deserialization have separate traits, so a type can
   support just one of them. `DeserInner` is replaced by `DeserFullInner`
@@ -65,6 +112,14 @@
   implements `HasDeserType` and `DeserEpsInner`; one supporting full-copy
   deserialization only implements `DeserFullInner`.
 
+- The deserialization type is in its own trait, `HasDeserType`, a supertrait
+  of `DeserEpsInner`: write `<T as HasDeserType>::DeserType<'a>` in place of
+  `<T as DeserInner>::DeserType<'a>`, and `HasDeserType<DeserType<'a> = ...>`
+  in place of `DeserInner<DeserType<'a> = ...>` (the alias `DeserType<'a, T>`
+  works as before). Hand-written implementations move `DeserType` and the
+  covariance check (`check_covariance!` or `unsafe_assume_covariance!`) to an
+  implementation of `HasDeserType`. `MemCase<S>` requires `S: HasDeserType`.
+
 - A derived deep-copy type supports each kind of deserialization that its
   fields support: the implementation of `DeserFullInner` requires that the
   type of every field implements `DeserFullInner`, and the implementation of
@@ -76,20 +131,18 @@
   `#[epserde(full_copy(...))]` needs to support full-copy deserialization
   only.
 
-- The helper trait `DeserHelper` is split into `DeserHelper` (the
-  deserialization type), `DeserFullHelper`, and `DeserEpsHelper`; its
-  associated type `FullType` does not exist.
-
-- The mode of a deserialization backend is part of its type: `SliceWithPos`
-  and `ReaderWithPos` have a new type parameter `M: Mode`, which is `Checked`
-  (the default) or `Unchecked`. `SliceWithPos::new` and `ReaderWithPos::new`
-  create a backend in checked mode (in 0.13, in unchecked mode), the unsafe
-  `new_unchecked` creates a backend in unchecked mode, and `new_checked` does
-  not exist. `ReadWithPos` has an associated type `Mode` and the new required
-  methods `slice_in_mode` and `reader_in_mode`, which return a backend in the
-  mode of their receiver, for code creating a backend while deserializing;
-  `is_checked` returns a constant of the type. `ReadWithPos` and `Mode` are
-  sealed: `SliceWithPos` and `ReaderWithPos` are the only backends.
+- `ZeroCopy` is an unsafe trait that must be implemented: it has no blanket
+  implementation, and `CopyType` is a safe trait containing the associated
+  type `Copy` only. The items specifying the valid bit patterns and the
+  padding of a zero-copy type are required items of `ZeroCopy`: `ANY_BITS`,
+  `is_valid_bits`, `NO_PADDING_BYTES` (it was `CopyType::NO_PADDING`), and
+  `clear_padding_bytes` (it was `CopyType::clear_padding`). The derive macro
+  implements `ZeroCopy` for the types marked with `#[epserde(zero_copy)]`. In
+  hand-written implementations, remove `unsafe` from the implementations of
+  `CopyType`, and for zero-copy types add an `unsafe impl ZeroCopy` defining
+  the four items. The constants `ZeroCopy::NO_PADDING_BYTES` and
+  `SerInner::NO_PADDING` of a zero-copy type must be equal, which is checked
+  at compile time where its values are serialized.
 
 - The inner methods are safe functions: `SerInner::_ser_inner`,
   `DeserFullInner::_deser_full_inner`, `DeserEpsInner::_deser_eps_inner`, the
@@ -105,13 +158,16 @@
   only way to deserialize without validation, and the documentation of
   `Deserialize` states what who invokes them promises.
 
-- `ser::helpers::ser_zero_unchecked` does not exist: use
-  `WriteWithNames::write_values` on a slice of one element.
-
-- The trait `Checkable` does not exist: the safe methods are available for
-  all types. Remove the bounds `T: Checkable`, the attribute
-  `#[epserde(checkable)]` (the derive macros report it as an error), and the
-  invocations of `assert_checkable!`.
+- The mode of a deserialization backend is part of its type: `SliceWithPos`
+  and `ReaderWithPos` have a new type parameter `M: Mode`, which is `Checked`
+  (the default) or `Unchecked`. `SliceWithPos::new` and `ReaderWithPos::new`
+  create a backend in checked mode (in 0.13, in unchecked mode), the unsafe
+  `new_unchecked` creates a backend in unchecked mode, and `new_checked` does
+  not exist. `ReadWithPos` has an associated type `Mode` and the new
+  methods `slice_in_mode` and `reader_in_mode`, which return a backend in the
+  mode of their receiver, for code creating a backend while deserializing;
+  `is_checked` returns a constant of the type. `ReadWithPos` and `Mode` are
+  sealed: `SliceWithPos` and `ReaderWithPos` are the only backends.
 
 - The constants `NO_PADDING`, `NO_BIT_SCAN`, `NO_UTF8_SCAN`, and `ASSERTIONS`,
   on which the attributes and the macros asserting properties of types are
@@ -121,54 +177,40 @@
   `checkable_constants!` and has the same syntax: move the invocation from the
   implementation of `Checkable` to that of `SerInner`.
 
-- `SerInner` is a supertrait of `Serialize`.
+- All methods of `Serialize` are provided, and its only implementation is the
+  blanket one: the required method `ser_on_field_write` does not exist. The
+  methods evaluate the assertions made by the attributes of the types involved
+  (in 0.13, the checked methods only), so serializing an instantiation of a
+  generic type that violates an attribute is a compile-time error. `SerInner`
+  is a supertrait of `Serialize`.
+
+- Alignments are associated constants: `DeserEpsInner::EPS_ALIGN_OF` replaces
+  `DeserInner::eps_align_of()`, and `PadTo::PAD_TO` replaces `PadTo::pad_to()`.
+  `EPS_ALIGN_OF` is required: the default value, which might be insufficient,
+  does not exist. The methods loading data into memory check when the program
+  is built that the constant is a power of two.
+
+- ε-copy deserialization tests only the addresses of the data it references:
+  full-copy fields (fields whose type has no replaceable parameter, or marked
+  with `#[epserde(force_full_copy)]`) are copied from any address, and
+  `EPS_ALIGN_OF` of a derived deep-copy type is the maximum over its ε-copy
+  fields. For example, the alignment of `struct S { v: Vec<u64> }` was 8 and
+  is 1. Every address accepted by 0.13 is accepted by 1.0.0.
+
+- `ReadWithPos` has a new method `skip_padding`, used by the code of full-copy
+  deserialization.
+
+- The helper trait `DeserHelper` is split into `DeserHelper` (the
+  deserialization type), `DeserFullHelper`, and `DeserEpsHelper`; its
+  associated type `FullType` does not exist.
 
 - `SerHelper` is no longer implemented for `Vec<T>` and `Box<[T]>`, whose
   implementations of `SerInner` are bounded by
   `[T]: SerHelper<<T as CopyType>::Copy>`, as those of `&[T]` and `&mut [T]`:
   generic code serializing sequences of `T` needs that bound only.
 
-- `ZeroCopy` is an unsafe trait that must be implemented: it has no blanket
-  implementation, and `CopyType` is a safe trait containing the associated
-  type `Copy` only. The items specifying the valid bit patterns and the
-  padding of a zero-copy type are required items of `ZeroCopy`: `ANY_BITS`,
-  `is_valid_bits`, `NO_PADDING_BYTES` (it was `CopyType::NO_PADDING`), and
-  `clear_padding_bytes` (it was `CopyType::clear_padding`). The derive macro
-  implements `ZeroCopy` for the types marked with `#[epserde(zero_copy)]`. In
-  hand-written implementations, remove `unsafe` from the implementations of
-  `CopyType`, and for zero-copy types add an `unsafe impl ZeroCopy` defining
-  the four items. The constants `ZeroCopy::NO_PADDING_BYTES` and
-  `SerInner::NO_PADDING` of a zero-copy type must be equal, which is checked
-  at compile time where its values are serialized.
-
-- The safe methods have no suffix, and serialization has safe methods only:
-
-  | 0.13 | 1.0.0 |
-  |---|---|
-  | `serialize_checked`, `serialize_with_schema_checked`, `store_checked` | `serialize`, `serialize_with_schema`, `store` |
-  | `serialize_unchecked`, `serialize_with_schema_unchecked`, `store_unchecked` | `serialize`, `serialize_with_schema`, `store` (remove the `unsafe` block) |
-  | `deserialize_full_checked`, `load_full_checked` | `deserialize_full`, `load_full` |
-  | `deserialize_eps_checked`, `read_mem_checked`, `load_mem_checked`, `read_mmap_checked`, `load_mmap_checked` | `deserialize_eps`, `read_mem`, `load_mem`, `read_mmap`, `load_mmap` |
-  | `mmap_checked` | `mmap` (unsafe: the file must not be modified while it is mapped) |
-  | the eight deserialization methods ending with `_unchecked` | unchanged |
-
-  The names ending with `_checked` do not exist. For such a name the compiler
-  suggests the method with the most similar name, which is the unsafe one
-  (e.g., `deserialize_eps_unchecked` for `deserialize_eps_checked`): remove
-  the suffix instead.
-
-  In 0.13 the names without suffix were deprecated aliases of the unsafe
-  unchecked methods. Code invoking them compiles, with a warning for the
-  unnecessary `unsafe` block, but it deserializes in checked mode, which takes
-  linear time on strings and on sequences of zero-copy values whose type has
-  invalid bit patterns (e.g., `Vec<bool>`). If the data comes from a correct
-  serialization, the methods ending with `_unchecked` avoid that cost.
-
-- All methods of `Serialize` are provided, and its only implementation is the
-  blanket one: the required method `ser_on_field_write` does not exist. The
-  methods evaluate the assertions made by the attributes of the types involved
-  (in 0.13, the checked methods only), so serializing an instantiation of a
-  generic type that violates an attribute is a compile-time error.
+- `ser::helpers::ser_zero_unchecked` does not exist: use
+  `WriteWithNames::write_values` on a slice of one element.
 
 - `PhantomDeserData`, deprecated since 0.13.0, does not exist: use
   `PhantomData`. The type hash of a type changes with the replacement, so data
@@ -178,20 +220,16 @@
   support full-copy deserialization does not implement `DeserFullInner`, and
   calling a full-copy method on it is a compile-time error.
 
-- The deserialization type is in its own trait, `HasDeserType`, a supertrait
-  of `DeserEpsInner`: write `<T as HasDeserType>::DeserType<'a>` in place of
-  `<T as DeserInner>::DeserType<'a>`, and `HasDeserType<DeserType<'a> = ...>`
-  in place of `DeserInner<DeserType<'a> = ...>` (the alias `DeserType<'a, T>`
-  works as before). Hand-written implementations move `DeserType` and the
-  covariance check (`check_covariance!` or `unsafe_assume_covariance!`) to an
-  implementation of `HasDeserType`. `MemCase<S>` requires `S: HasDeserType`.
-
 - `Owned<T>` implements `HasDeserType` only: it was never possible to serialize
   or deserialize it (the methods panicked), and now it is a compile-time error.
 
-- The feature `checked` does not exist: the module `checked`, the safe
-  methods, and the attributes and macros asserting properties of types are
-  always available. Remove `checked` from the features you enable.
+### Fixed
+
+- ε-copy deserialization of zero-copy data tests the alignment of the address
+  before creating a reference to the data. With a hand-written zero-copy type
+  whose `PadTo::PAD_TO` is smaller than its alignment, at a misaligned address
+  a reference to bytes that had not been validated existed for a moment before
+  `AlignmentError` was returned.
 
 ## [0.13.4] - 2026-12-17
 

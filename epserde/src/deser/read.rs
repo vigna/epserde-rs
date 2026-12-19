@@ -107,8 +107,7 @@ pub trait ReadWithPos: ReadNoStd + Sized + sealed::SealedBackend {
     fn pos(&self) -> usize;
 
     /// Skips the padding to the next multiple of [`PadTo::PAD_TO`] of `T`,
-    /// and checks that the data at the resulting position can be referenced
-    /// as a `T`.
+    /// and checks the address of the data at the resulting position.
     ///
     /// This method is for code that is about to reference the data: if the
     /// backend is a slice, it returns an [alignment error] when the address

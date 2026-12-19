@@ -90,7 +90,7 @@ pub(crate) fn gen_epserde_parts(
     // a slot mismatch in the generated _deser_eps_inner: one occurrence
     // becomes <T as HasDeserType>::DeserType<'_>, the other stays as T. The
     // user can resolve the conflict with a bound that forces DeserType<'_>
-    // = T (automatic for ZeroCopy types). The assertion below requests
+    // = T (which holds for primitive types). The assertion below requests
     // EitherFullOrEpsCopy for each conflicting parameter so that, when the
     // bound is missing, the on_unimplemented message points at the fix
     // instead of leaving the user with rustc's raw slot mismatch. Each
@@ -440,9 +440,11 @@ pub(crate) fn gen_deep_copy_impl(
             ) -> ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__short>> {
                 // SAFETY: structs and enums are covariant in all their fields.
                 // The slot of a full-copy field is the type of the field,
-                // which does not depend on the lifetime, and the DeserType of
-                // each ε-copy field is covariant (enforced by its own
-                // __check_covariance, which is called below).
+                // which does not depend on the lifetime (but for PhantomData
+                // fields, which are zero-sized, so their variance is
+                // ignored), and the DeserType of each ε-copy field is
+                // covariant (enforced by its own __check_covariance, which is
+                // called below).
                 #(
                     ::epserde::deser::__check_type_covariance::<#eps_field_types>();
                 )*
@@ -534,7 +536,8 @@ pub(crate) fn gen_deep_copy_impl(
         #[automatically_derived]
         impl #generics_for_impl ::epserde::ser::SerInner for #name #generics_for_type #ser_where_clause {
             type SerType = #name<#(#generics_for_ser_type,)*>;
-            // Whether the type is repr(C) and all its fields are zero-copy
+            // Whether the type is repr(C), has no lifetime parameters, and
+            // all its fields are zero-copy
             const IS_ZERO_COPY: bool = #is_zero_copy_expr;
 
             #assertion_constants
