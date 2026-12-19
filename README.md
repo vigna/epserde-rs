@@ -65,9 +65,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 }
 ```
 
-You wrote the method `next` once, and you called it on the structure you built,
-on the one you loaded, and on the one you mapped: they are all instances of
-`Dna`.
+You write the method `next` once, and you call it on the structure you build, on
+the one you load, and on the one you map: they are all instances of `Dna`.
 
 The trick is in the type parameters. You store a `Dna<Vec<u8>, Box<[usize]>>`,
 and you get back a `Dna<&[u8], &[usize]>`: ε-serde has replaced the vector with a
