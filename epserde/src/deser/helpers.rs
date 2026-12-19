@@ -7,7 +7,7 @@
 
 //! Helpers for deserialization.
 
-use super::{DeserEpsInner, DeserFullInner, Mode, SliceWithPos, read::*};
+use super::{DeserEpsInner, DeserFullInner, SliceWithPos, read::*};
 use crate::deser;
 use crate::traits::*;
 use core::mem::MaybeUninit;
@@ -208,8 +208,8 @@ pub fn deser_full_vec_deep<T: DeepCopy + DeserFullInner>(
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
 /// validated with [`ZeroCopy::is_valid_bits`].
-pub fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
-    backend: &mut SliceWithPos<'a, impl Mode>,
+pub fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>, const CHECKED: bool>(
+    backend: &mut SliceWithPos<'a, CHECKED>,
 ) -> deser::Result<&'a T> {
     // Even for zero-sized types we must consume the alignment padding written by
     // serialization, or the stream desynchronizes.
@@ -222,8 +222,8 @@ pub fn deser_eps_zero<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>>(
 ///
 /// In checked mode (see [`ReadWithPos::is_checked`]), the values are
 /// validated with [`ZeroCopy::is_valid_bits`].
-pub fn deser_eps_slice_zero<'a, T: ZeroCopy>(
-    backend: &mut SliceWithPos<'a, impl Mode>,
+pub fn deser_eps_slice_zero<'a, T: ZeroCopy, const CHECKED: bool>(
+    backend: &mut SliceWithPos<'a, CHECKED>,
 ) -> deser::Result<&'a [T]> {
     let len = usize::_deser_full_inner(backend)?;
     backend.align::<T>()?;
@@ -231,8 +231,8 @@ pub fn deser_eps_slice_zero<'a, T: ZeroCopy>(
 }
 
 /// ε-copy deserializes a vector of deep-copy structures.
-pub fn deser_eps_vec_deep<'a, T: DeepCopy + DeserEpsInner>(
-    backend: &mut SliceWithPos<'a, impl Mode>,
+pub fn deser_eps_vec_deep<'a, T: DeepCopy + DeserEpsInner, const CHECKED: bool>(
+    backend: &mut SliceWithPos<'a, CHECKED>,
 ) -> deser::Result<Vec<DeserType<'a, T>>> {
     read_vec(backend, |backend| T::_deser_eps_inner(backend))
 }
@@ -247,8 +247,8 @@ pub fn deser_eps_vec_deep<'a, T: DeepCopy + DeserEpsInner>(
 /// sufficiently aligned for `T`.
 ///
 /// [`AlignmentError`]: deser::Error::AlignmentError
-fn eps_values<'a, T: ZeroCopy>(
-    backend: &mut SliceWithPos<'a, impl Mode>,
+fn eps_values<'a, T: ZeroCopy, const CHECKED: bool>(
+    backend: &mut SliceWithPos<'a, CHECKED>,
     len: usize,
 ) -> deser::Result<&'a [T]> {
     if core::mem::size_of::<T>() == 0 {

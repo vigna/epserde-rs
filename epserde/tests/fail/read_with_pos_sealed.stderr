@@ -1,30 +1,30 @@
-error[E0277]: the trait bound `Liar: mode::sealed::SealedBackend` is not satisfied
+error[E0277]: the trait bound `Liar: read::sealed::SealedBackend` is not satisfied
   --> tests/fail/read_with_pos_sealed.rs:21:22
    |
 21 | impl ReadWithPos for Liar {
    |                      ^^^^ unsatisfied trait bound
    |
-help: the trait `mode::sealed::SealedBackend` is not implemented for `Liar`
+help: the trait `read::sealed::SealedBackend` is not implemented for `Liar`
   --> tests/fail/read_with_pos_sealed.rs:13:1
    |
 13 | struct Liar;
    | ^^^^^^^^^^^
-help: the following other types implement trait `mode::sealed::SealedBackend`
+help: the following other types implement trait `read::sealed::SealedBackend`
   --> src/deser/reader_with_pos.rs
    |
-   | impl<F: ReadNoStd, M: Mode> sealed::SealedBackend for ReaderWithPos<'_, F, M> {}
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `ReaderWithPos<'_, F, M>`
+   | impl<F: ReadNoStd, const CHECKED: bool> sealed::SealedBackend for ReaderWithPos<'_, F, CHECKED> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `ReaderWithPos<'_, F, CHECKED>`
    |
   ::: src/deser/slice_with_pos.rs
    |
-   | impl<M: Mode> sealed::SealedBackend for SliceWithPos<'_, M> {}
-   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SliceWithPos<'_, M>`
+   | impl<const CHECKED: bool> sealed::SealedBackend for SliceWithPos<'_, CHECKED> {}
+   | ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^ `SliceWithPos<'_, CHECKED>`
 note: required by a bound in `ReadWithPos`
   --> src/deser/read.rs
    |
    | pub trait ReadWithPos: ReadNoStd + Sized + sealed::SealedBackend {
    |                                            ^^^^^^^^^^^^^^^^^^^^^ required by this bound in `ReadWithPos`
-   = note: `ReadWithPos` is a "sealed trait", because to implement it you also need to implement `epserde::deser::mode::sealed::SealedBackend`, which is not accessible; this is usually done to force you to use one of the provided types that already implement it
+   = note: `ReadWithPos` is a "sealed trait", because to implement it you also need to implement `epserde::deser::read::sealed::SealedBackend`, which is not accessible; this is usually done to force you to use one of the provided types that already implement it
    = help: the following types implement the trait:
-             epserde::deser::ReaderWithPos<'_, F, M>
-             epserde::deser::SliceWithPos<'_, M>
+             epserde::deser::ReaderWithPos<'_, F, CHECKED>
+             epserde::deser::SliceWithPos<'_, CHECKED>

@@ -87,8 +87,8 @@ fn test_tuple_is_zero_copy_forwarded() {
     impl DeserEpsInner for Fake {
         const EPS_ALIGN_OF: usize = align_of::<Self>();
 
-        fn _deser_eps_inner<'a, M: Mode>(
-            _backend: &mut SliceWithPos<'a, M>,
+        fn _deser_eps_inner<'a, const CHECKED: bool>(
+            _backend: &mut SliceWithPos<'a, CHECKED>,
         ) -> epserde::deser::Result<Self::DeserType<'a>> {
             Ok(Fake(0))
         }

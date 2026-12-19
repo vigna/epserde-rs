@@ -175,8 +175,8 @@ macro_rules! impl_all {
             const EPS_ALIGN_OF: usize = T::EPS_ALIGN_OF;
 
             #[inline(always)]
-            fn _deser_eps_inner<'a, M: Mode>(
-                backend: &mut SliceWithPos<'a, M>,
+            fn _deser_eps_inner<'a, const CHECKED: bool>(
+                backend: &mut SliceWithPos<'a, CHECKED>,
             ) -> deser::Result<Self::DeserType<'a>> {
                 <T as DeserEpsInner>::_deser_eps_inner(backend).map($type::new)
             }

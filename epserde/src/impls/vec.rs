@@ -85,8 +85,8 @@ macro_rules! impl_seq {
                 <$ty as DeserEpsHelper<<T as CopyType>::Copy>>::EPS_ALIGN_OF_IMPL;
 
             #[inline(always)]
-            fn _deser_eps_inner<'a, M: Mode>(
-                backend: &mut SliceWithPos<'a, M>,
+            fn _deser_eps_inner<'a, const CHECKED: bool>(
+                backend: &mut SliceWithPos<'a, CHECKED>,
             ) -> deser::Result<Self::DeserType<'a>> {
                 <$ty as DeserEpsHelper<<T as CopyType>::Copy>>::_deser_eps_inner_impl(backend)
             }
@@ -106,8 +106,8 @@ macro_rules! impl_seq {
         impl<T: ZeroCopy> DeserEpsHelper<Zero> for $ty {
             const EPS_ALIGN_OF_IMPL: usize = crate::deser::__max_align(align_of::<T>(), T::PAD_TO);
             #[inline(always)]
-            fn _deser_eps_inner_impl<'a, M: Mode>(
-                backend: &mut SliceWithPos<'a, M>,
+            fn _deser_eps_inner_impl<'a, const CHECKED: bool>(
+                backend: &mut SliceWithPos<'a, CHECKED>,
             ) -> deser::Result<<Self as DeserHelper<Zero>>::DeserType<'a>> {
                 deser_eps_slice_zero(backend)
             }
@@ -127,10 +127,10 @@ macro_rules! impl_seq {
         impl<T: DeepCopy + DeserEpsInner> DeserEpsHelper<Deep> for $ty {
             const EPS_ALIGN_OF_IMPL: usize = T::EPS_ALIGN_OF;
             #[inline(always)]
-            fn _deser_eps_inner_impl<'a, M: Mode>(
-                backend: &mut SliceWithPos<'a, M>,
+            fn _deser_eps_inner_impl<'a, const CHECKED: bool>(
+                backend: &mut SliceWithPos<'a, CHECKED>,
             ) -> deser::Result<<Self as DeserHelper<Deep>>::DeserType<'a>> {
-                Ok(deser_eps_vec_deep::<T>(backend)?.into())
+                Ok(deser_eps_vec_deep::<T, CHECKED>(backend)?.into())
             }
         }
     };

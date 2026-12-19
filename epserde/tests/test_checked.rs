@@ -1641,7 +1641,7 @@ mod framed {
     use super::Framed;
     use core::hash::Hash;
     use epserde::deser::{
-        self, DeserEpsInner, DeserFullInner, HasDeserType, Mode, ReadWithPos, SliceWithPos,
+        self, DeserEpsInner, DeserFullInner, HasDeserType, ReadWithPos, SliceWithPos,
     };
     use epserde::ser::{self, SerInner, WriteWithNames, WriterWithPos};
     use epserde::traits::{AlignHash, CopyType, Deep, PadTo, TypeHash};
@@ -1692,8 +1692,8 @@ mod framed {
     impl DeserEpsInner for Framed {
         const EPS_ALIGN_OF: usize = <Vec<u8>>::EPS_ALIGN_OF;
 
-        fn _deser_eps_inner<'a, M: Mode>(
-            backend: &mut SliceWithPos<'a, M>,
+        fn _deser_eps_inner<'a, const CHECKED: bool>(
+            backend: &mut SliceWithPos<'a, CHECKED>,
         ) -> deser::Result<Self::DeserType<'a>> {
             let blob = <Vec<u8>>::_deser_eps_inner(backend)?;
             let mut inner = backend.slice_in_mode(blob);

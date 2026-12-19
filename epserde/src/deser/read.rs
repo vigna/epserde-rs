@@ -7,9 +7,14 @@
 
 //! No-std support for reading while keeping track of the current position.
 
-use super::mode::sealed;
-use super::{Mode, ReaderWithPos};
 use crate::prelude::*;
+
+/// The trait sealing [`ReadWithPos`], which is implemented by the types of this
+/// crate only.
+pub(crate) mod sealed {
+    /// Seals [`ReadWithPos`](super::ReadWithPos).
+    pub trait SealedBackend {}
+}
 
 /// [`std::io::Read`]-like trait for deserialization that does not depend on
 /// [`std`].
@@ -75,32 +80,62 @@ impl ReadNoStd for &[u8] {
 /// This is needed because the [`Read`] trait doesn't have a `seek` method and
 /// [`std::io::Seek`] would be a requirement much stronger than needed.
 ///
+/// The mode, checked or unchecked, is the constant [`CHECKED`], and it is part of
+/// the type of the backend: thus, the code generated for a mode contains no test
+/// of the mode, and nothing of the other mode.
+///
 /// The trait is implemented by [`SliceWithPos`] and [`ReaderWithPos`] only:
 /// deserialization code trusts the mode of the backend it receives, and a
 /// backend in [unchecked mode] exists only because someone made the promise
 /// that mode relies upon.
 ///
-/// [mode]: Mode
-/// [unchecked mode]: super::Unchecked
+/// [mode]: ReadWithPos::CHECKED
+/// [unchecked mode]: ReadWithPos::CHECKED
+/// [`CHECKED`]: ReadWithPos::CHECKED
+/// [`ReaderWithPos`]: super::ReaderWithPos
 /// [`Read`]: https://doc.rust-lang.org/std/io/trait.Read.html
 /// [`std::io::Seek`]: https://doc.rust-lang.org/std/io/trait.Seek.html
 pub trait ReadWithPos: ReadNoStd + Sized + sealed::SealedBackend {
-    /// The mode of the backend.
-    type Mode: Mode;
-
-    /// Returns whether the backend is in checked mode.
+    /// The mode of the backend: `true` for checked mode, `false` for unchecked
+    /// mode.
     ///
-    /// The value is the constant [`Mode::CHECKED`] of the [mode] of the
-    /// backend. In checked mode, deserialization validates strings and values
-    /// whose type has invalid bit patterns (e.g., [`bool`] or [`char`]), also
-    /// when they are zero-copy data (see [`ZeroCopy::is_valid_bits`]), and
-    /// never passes uninitialized memory to [`ReadNoStd::read_exact`].
+    /// In checked mode, deserialization validates strings and values whose type
+    /// has invalid bit patterns (e.g., [`bool`] or [`char`]), also when they are
+    /// zero-copy data referenced in place (see [`ZeroCopy::is_valid_bits`]), and
+    /// never passes uninitialized memory to [`ReadNoStd::read_exact`]: the code
+    /// is sound on every input. This is the mode of the backends created by
+    /// [`SliceWithPos::new`] and [`ReaderWithPos::new`], and the default mode of
+    /// the types of the backends.
     ///
-    /// [mode]: ReadWithPos::Mode
+    /// In unchecked mode the same code performs no validation, and its soundness
+    /// depends on the [promise] made by whoever created the backend. A backend
+    /// in this mode exists only because someone invoked an unsafe function
+    /// ([`SliceWithPos::new_unchecked`], [`ReaderWithPos::new_unchecked`], or a
+    /// deserialization method whose name ends with `_unchecked`).
+    ///
     /// [`ZeroCopy::is_valid_bits`]: crate::traits::ZeroCopy::is_valid_bits
+    /// [`ReaderWithPos::new`]: super::ReaderWithPos::new
+    /// [`ReaderWithPos::new_unchecked`]: super::ReaderWithPos::new_unchecked
+    /// [promise]: super::Deserialize#safety
+    const CHECKED: bool;
+
+    /// The type of the backends returned by [`slice_in_mode`].
+    ///
+    /// [`slice_in_mode`]: ReadWithPos::slice_in_mode
+    type SliceInMode<'b>: ReadWithPos;
+
+    /// The type of the backends returned by [`reader_in_mode`].
+    ///
+    /// [`reader_in_mode`]: ReadWithPos::reader_in_mode
+    type ReaderInMode<'b, F: ReadNoStd + 'b>: ReadWithPos;
+
+    /// Returns whether the backend is in checked mode, that is, the constant
+    /// [`CHECKED`].
+    ///
+    /// [`CHECKED`]: ReadWithPos::CHECKED
     #[inline(always)]
     fn is_checked(&self) -> bool {
-        <Self::Mode as Mode>::CHECKED
+        Self::CHECKED
     }
 
     /// Returns the current position.
@@ -134,7 +169,7 @@ pub trait ReadWithPos: ReadNoStd + Sized + sealed::SealedBackend {
     /// read in the mode of the backend the code was given.
     ///
     /// [`reader_in_mode`]: ReadWithPos::reader_in_mode
-    fn slice_in_mode<'b>(&self, data: &'b [u8]) -> SliceWithPos<'b, Self::Mode>;
+    fn slice_in_mode<'b>(&self, data: &'b [u8]) -> Self::SliceInMode<'b>;
 
     /// Returns a backend reading from `reader` in the mode of this backend.
     ///
@@ -143,10 +178,7 @@ pub trait ReadWithPos: ReadNoStd + Sized + sealed::SealedBackend {
     /// read in the mode of the backend the code was given.
     ///
     /// [`slice_in_mode`]: ReadWithPos::slice_in_mode
-    fn reader_in_mode<'b, F: ReadNoStd>(
-        &self,
-        reader: &'b mut F,
-    ) -> ReaderWithPos<'b, F, Self::Mode>;
+    fn reader_in_mode<'b, F: ReadNoStd>(&self, reader: &'b mut F) -> Self::ReaderInMode<'b, F>;
 
     /// Returns a hint on the number of bytes left in the backend, if
     /// available.

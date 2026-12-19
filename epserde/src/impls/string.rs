@@ -84,8 +84,8 @@ impl DeserEpsInner for String {
     // Strings are serialized as sequences of bytes
     const EPS_ALIGN_OF: usize = align_of::<u8>();
 
-    fn _deser_eps_inner<'a, M: Mode>(
-        backend: &mut SliceWithPos<'a, M>,
+    fn _deser_eps_inner<'a, const CHECKED: bool>(
+        backend: &mut SliceWithPos<'a, CHECKED>,
     ) -> deser::Result<Self::DeserType<'a>> {
         let slice = deser_eps_slice_zero(backend)?;
         if backend.is_checked() {
@@ -134,8 +134,8 @@ impl DeserEpsInner for Box<str> {
     const EPS_ALIGN_OF: usize = align_of::<u8>();
 
     #[inline(always)]
-    fn _deser_eps_inner<'a, M: Mode>(
-        backend: &mut SliceWithPos<'a, M>,
+    fn _deser_eps_inner<'a, const CHECKED: bool>(
+        backend: &mut SliceWithPos<'a, CHECKED>,
     ) -> deser::Result<Self::DeserType<'a>> {
         String::_deser_eps_inner(backend)
     }
@@ -167,8 +167,8 @@ impl DeserEpsInner for &str {
     const EPS_ALIGN_OF: usize = align_of::<u8>();
 
     #[inline(always)]
-    fn _deser_eps_inner<'a, M: Mode>(
-        backend: &mut SliceWithPos<'a, M>,
+    fn _deser_eps_inner<'a, const CHECKED: bool>(
+        backend: &mut SliceWithPos<'a, CHECKED>,
     ) -> deser::Result<Self::DeserType<'a>> {
         String::_deser_eps_inner(backend)
     }

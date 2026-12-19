@@ -16,7 +16,7 @@ what 0.13 serialized, with the exception of types containing
 | The feature `checked` (default) enables the safe methods | No feature is involved: remove `checked` from the features you enable |
 | `unsafe impl Checkable`, `#[epserde(checkable)]`, `assert_checkable!`, bounds `T: Checkable` | They do not exist: remove them |
 | `checkable_constants!` inside `unsafe impl Checkable` | `chain_constants!`, with the same syntax, inside `impl SerInner` |
-| `unsafe fn _ser_inner`, `_deser_full_inner`, `_deser_eps_inner`; `unsafe` blocks to invoke them and the helpers | Safe functions; `_deser_eps_inner` has the type parameter `M: Mode` |
+| `unsafe fn _ser_inner`, `_deser_full_inner`, `_deser_eps_inner`; `unsafe` blocks to invoke them and the helpers | Safe functions; `_deser_eps_inner` has the parameter `const CHECKED: bool` |
 | `unsafe impl CopyType`, with the optional items `ANY_BITS`, `is_valid_bits`, `NO_PADDING`, `clear_padding` | `impl CopyType`; zero-copy types also `unsafe impl ZeroCopy`, with the required items `ANY_BITS`, `is_valid_bits`, `NO_PADDING_BYTES`, `clear_padding_bytes` |
 | `use epserde::prelude::*` brings the methods into scope | The same: the prelude exports the new traits |
 | `use epserde::deser::Deserialize` brings the methods into scope | The methods are in `DeserializeFull` and `DeserializeEps`; code with a bound `T: Deserialize` invokes them on `T` without imports |
@@ -27,7 +27,7 @@ what 0.13 serialized, with the exception of types containing
 | One hand-written `impl DeserInner` with both methods | Up to three implementations (`HasDeserType`, `DeserFullInner`, `DeserEpsInner`); `EPS_ALIGN_OF` is required |
 | A method that panics or returns `FullCopyUnsupported` | The trait is not implemented |
 | `SliceWithPos::new` and `ReaderWithPos::new` create a backend in unchecked mode, `new_checked` in checked mode | `new` creates a backend in checked mode, the unsafe `new_unchecked` in unchecked mode |
-| `ReadWithPos` can be implemented, and has the run-time method `is_checked` | It is sealed; the mode is the associated type `Mode` |
+| `ReadWithPos` can be implemented, and has the run-time method `is_checked` | It is sealed; the mode is the associated constant `CHECKED`, which `is_checked` returns |
 | `PhantomDeserData<T>` | `PhantomData<T>`; the type hash changes |
 
 The methods are renamed as follows:
@@ -150,24 +150,25 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   `ser_zero`, `ser_slice_zero`, `ser_slice_deep`, `deser_full_zero`,
   `deser_full_vec_zero`, `deser_full_vec_deep`, `deser_eps_zero`,
   `deser_eps_slice_zero`, and `deser_eps_vec_deep`. `_deser_eps_inner` has a
-  new type parameter for the mode of its backend:
-  `fn _deser_eps_inner<'a, M: Mode>(backend: &mut SliceWithPos<'a, M>)`.
-  In hand-written implementations, remove `unsafe` from the methods and from
-  the blocks around their invocations, and add the parameter. The unchecked
-  deserialization methods and the constructors of unchecked backends are the
-  only way to deserialize without validation, and the documentation of
-  `Deserialize` states what who invokes them promises.
+  new const parameter for the mode of its backend:
+  `fn _deser_eps_inner<'a, const CHECKED: bool>(backend: &mut SliceWithPos<'a,
+  CHECKED>)`, and so do the helpers for ε-copy deserialization. In hand-written
+  implementations, remove `unsafe` from the methods and from the blocks around
+  their invocations, and add the parameter. The unchecked deserialization
+  methods and the constructors of unchecked backends are the only way to
+  deserialize without validation, and the documentation of `Deserialize` states
+  what who invokes them promises.
 
 - The mode of a deserialization backend is part of its type: `SliceWithPos`
-  and `ReaderWithPos` have a new type parameter `M: Mode`, which is `Checked`
-  (the default) or `Unchecked`. `SliceWithPos::new` and `ReaderWithPos::new`
-  create a backend in checked mode (in 0.13, in unchecked mode), the unsafe
-  `new_unchecked` creates a backend in unchecked mode, and `new_checked` does
-  not exist. `ReadWithPos` has an associated type `Mode` and the new
+  and `ReaderWithPos` have a new parameter `const CHECKED: bool`, whose default
+  is `true`. `SliceWithPos::new` and `ReaderWithPos::new` create a backend in
+  checked mode (in 0.13, in unchecked mode), the unsafe `new_unchecked` creates
+  a backend in unchecked mode, and `new_checked` does not exist. `ReadWithPos`
+  has an associated constant `CHECKED`, which `is_checked` returns, and the new
   methods `slice_in_mode` and `reader_in_mode`, which return a backend in the
-  mode of their receiver, for code creating a backend while deserializing;
-  `is_checked` returns a constant of the type. `ReadWithPos` and `Mode` are
-  sealed: `SliceWithPos` and `ReaderWithPos` are the only backends.
+  mode of their receiver, for code creating a backend while deserializing.
+  `ReadWithPos` is sealed: `SliceWithPos` and `ReaderWithPos` are the only
+  backends.
 
 - The constants `NO_PADDING`, `NO_BIT_SCAN`, `NO_UTF8_SCAN`, and `ASSERTIONS`,
   on which the attributes and the macros asserting properties of types are

@@ -118,8 +118,8 @@ macro_rules! impl_range {
             const EPS_ALIGN_OF: usize = Idx::EPS_ALIGN_OF;
 
             #[inline(always)]
-            fn _deser_eps_inner<'a, M: Mode>(
-                backend: &mut SliceWithPos<'a, M>,
+            fn _deser_eps_inner<'a, const CHECKED: bool>(
+                backend: &mut SliceWithPos<'a, CHECKED>,
             ) -> deser::Result<Self::DeserType<'a>> {
                 $(let $field = Idx::_deser_eps_inner(backend)?;)+
                 Ok($new)

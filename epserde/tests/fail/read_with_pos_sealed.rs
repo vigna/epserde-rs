@@ -7,7 +7,7 @@
 // The backends of deserialization are those of ε-serde: an implementation
 // outside the crate could declare itself in unchecked mode without any promise
 
-use epserde::deser::{self, ReadNoStd, ReadWithPos, ReaderWithPos, SliceWithPos, Unchecked};
+use epserde::deser::{self, ReadNoStd, ReadWithPos, ReaderWithPos, SliceWithPos};
 use epserde::traits::PadTo;
 
 struct Liar;
@@ -19,7 +19,9 @@ impl ReadNoStd for Liar {
 }
 
 impl ReadWithPos for Liar {
-    type Mode = Unchecked;
+    const CHECKED: bool = false;
+    type SliceInMode<'b> = SliceWithPos<'b, false>;
+    type ReaderInMode<'b, F: ReadNoStd + 'b> = ReaderWithPos<'b, F, false>;
 
     fn pos(&self) -> usize {
         0
@@ -33,14 +35,14 @@ impl ReadWithPos for Liar {
         Ok(())
     }
 
-    fn slice_in_mode<'b>(&self, _data: &'b [u8]) -> SliceWithPos<'b, Unchecked> {
+    fn slice_in_mode<'b>(&self, _data: &'b [u8]) -> SliceWithPos<'b, false> {
         unimplemented!()
     }
 
     fn reader_in_mode<'b, F: ReadNoStd>(
         &self,
         _reader: &'b mut F,
-    ) -> ReaderWithPos<'b, F, Unchecked> {
+    ) -> ReaderWithPos<'b, F, false> {
         unimplemented!()
     }
 

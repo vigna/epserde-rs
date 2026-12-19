@@ -100,8 +100,8 @@ macro_rules! impl_prim_ser_des {
             const EPS_ALIGN_OF: usize = 1;
 
             #[inline(always)]
-            fn _deser_eps_inner<'a, M: Mode>(
-                backend: &mut SliceWithPos<'a, M>,
+            fn _deser_eps_inner<'a, const CHECKED: bool>(
+                backend: &mut SliceWithPos<'a, CHECKED>,
             ) -> deser::Result<Self::DeserType<'a>> {
                 // Primitive types are copied. Reading the slice directly and
                 // then skipping the bytes is much slower.
@@ -170,8 +170,8 @@ macro_rules! impl_prim_ser_des_via {
             const EPS_ALIGN_OF: usize = 1;
 
             #[inline(always)]
-            fn _deser_eps_inner<'a, M: Mode>(
-                backend: &mut SliceWithPos<'a, M>,
+            fn _deser_eps_inner<'a, const CHECKED: bool>(
+                backend: &mut SliceWithPos<'a, CHECKED>,
             ) -> deser::Result<Self::DeserType<'a>> {
                 Self::_deser_full_inner(backend)
             }
@@ -285,8 +285,8 @@ macro_rules! impl_unit_ser_des {
             const EPS_ALIGN_OF: usize = 1;
 
             #[inline(always)]
-            fn _deser_eps_inner<'a, M: Mode>(
-                _backend: &mut SliceWithPos<'a, M>,
+            fn _deser_eps_inner<'a, const CHECKED: bool>(
+                _backend: &mut SliceWithPos<'a, CHECKED>,
             ) -> deser::Result<Self::DeserType<'a>> {
                 Ok($value)
             }
@@ -437,8 +437,8 @@ macro_rules! impl_enum {
             };
 
             #[inline(always)]
-            fn _deser_eps_inner<'a, M: Mode>(
-                backend: &mut SliceWithPos<'a, M>,
+            fn _deser_eps_inner<'a, const CHECKED: bool>(
+                backend: &mut SliceWithPos<'a, CHECKED>,
             ) -> deser::Result<Self::DeserType<'a>> {
                 match u8::_deser_full_inner(backend)? {
                     $($tag => Ok($ty::$variant $(($q::_deser_eps_inner(backend)?))?),)+

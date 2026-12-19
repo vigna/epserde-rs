@@ -9,8 +9,7 @@
 
 use super::*;
 use crate::prelude::*;
-use core::marker::PhantomData;
-use mode::sealed;
+use read::sealed;
 
 /// `std::io::Cursor`-like structure for deserialization that does not
 /// depend on [`std`].
@@ -20,23 +19,24 @@ use mode::sealed;
 /// advance the cursor with `skip()`, to build ε-copy references into the
 /// backing slice.
 ///
+/// The parameter `CHECKED` is the [mode] of the backend.
+///
+/// [mode]: ReadWithPos::CHECKED
 /// [`DeserEpsInner`]: super::DeserEpsInner
 ///
 /// [`std`]: https://doc.rust-lang.org/std/
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "mem_dbg", derive(mem_dbg::MemDbg, mem_dbg::MemSize))]
-pub struct SliceWithPos<'a, M: Mode = Checked> {
+pub struct SliceWithPos<'a, const CHECKED: bool = true> {
     /// The still-unread suffix of the backing slice; its first byte is at
     /// position `pos`.
     pub(crate) data: &'a [u8],
     /// The number of bytes already consumed from the start of the backing
     /// slice.
     pub(crate) pos: usize,
-    /// The mode of the backend (see [`ReadWithPos::is_checked`]).
-    _mode: PhantomData<M>,
 }
 
-impl<'a> SliceWithPos<'a, Checked> {
+impl<'a> SliceWithPos<'a, true> {
     /// Returns a new [`SliceWithPos`] in checked mode reading from `backend`,
     /// positioned at its start.
     pub const fn new(backend: &'a [u8]) -> Self {
@@ -44,7 +44,7 @@ impl<'a> SliceWithPos<'a, Checked> {
     }
 }
 
-impl<'a> SliceWithPos<'a, Unchecked> {
+impl<'a> SliceWithPos<'a, false> {
     /// Returns a new [`SliceWithPos`] in unchecked mode reading from
     /// `backend`, positioned at its start.
     ///
@@ -62,8 +62,8 @@ impl<'a> SliceWithPos<'a, Unchecked> {
     }
 }
 
-impl<'a, M: Mode> SliceWithPos<'a, M> {
-    /// Returns a new [`SliceWithPos`] in the mode `M` reading from `backend`,
+impl<'a, const CHECKED: bool> SliceWithPos<'a, CHECKED> {
+    /// Returns a new [`SliceWithPos`] in the mode `CHECKED` reading from `backend`,
     /// positioned at its start.
     ///
     /// This function must remain private to the crate, as it creates backends
@@ -73,7 +73,6 @@ impl<'a, M: Mode> SliceWithPos<'a, M> {
         Self {
             data: backend,
             pos: 0,
-            _mode: PhantomData,
         }
     }
 
@@ -109,7 +108,7 @@ impl<'a, M: Mode> SliceWithPos<'a, M> {
     }
 }
 
-impl<M: Mode> ReadNoStd for SliceWithPos<'_, M> {
+impl<const CHECKED: bool> ReadNoStd for SliceWithPos<'_, CHECKED> {
     #[inline(always)]
     fn read_exact(&mut self, buf: &mut [u8]) -> deser::Result<()> {
         let len = buf.len();
@@ -123,22 +122,24 @@ impl<M: Mode> ReadNoStd for SliceWithPos<'_, M> {
     }
 }
 
-impl<M: Mode> sealed::SealedBackend for SliceWithPos<'_, M> {}
+impl<const CHECKED: bool> sealed::SealedBackend for SliceWithPos<'_, CHECKED> {}
 
-impl<M: Mode> ReadWithPos for SliceWithPos<'_, M> {
-    type Mode = M;
+impl<const CHECKED: bool> ReadWithPos for SliceWithPos<'_, CHECKED> {
+    const CHECKED: bool = CHECKED;
+    type SliceInMode<'b> = SliceWithPos<'b, CHECKED>;
+    type ReaderInMode<'b, F: ReadNoStd + 'b> = ReaderWithPos<'b, F, CHECKED>;
 
     fn pos(&self) -> usize {
         self.pos
     }
 
     #[inline(always)]
-    fn slice_in_mode<'b>(&self, data: &'b [u8]) -> SliceWithPos<'b, M> {
+    fn slice_in_mode<'b>(&self, data: &'b [u8]) -> SliceWithPos<'b, CHECKED> {
         SliceWithPos::in_mode(data)
     }
 
     #[inline(always)]
-    fn reader_in_mode<'b, F: ReadNoStd>(&self, reader: &'b mut F) -> ReaderWithPos<'b, F, M> {
+    fn reader_in_mode<'b, F: ReadNoStd>(&self, reader: &'b mut F) -> ReaderWithPos<'b, F, CHECKED> {
         ReaderWithPos::in_mode(reader, None)
     }
 

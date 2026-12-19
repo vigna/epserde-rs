@@ -230,7 +230,7 @@ note: required by a bound in `_deser_eps_inner`
    | pub trait DeserEpsInner: HasDeserType {
    |                          ^^^^^^^^^^^^ required by this bound in `DeserEpsInner::_deser_eps_inner`
 ...
-   |     fn _deser_eps_inner<'a, M: Mode>(
+   |     fn _deser_eps_inner<'a, const CHECKED: bool>(
    |
 
 error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice, slice, or array) or the type of a field of a zero-copy type (e.g., of a tuple), as it does not implement `CopyType`

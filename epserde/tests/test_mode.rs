@@ -41,25 +41,52 @@ fn test_backends_in_the_same_mode() -> Result<()> {
 
 /// The mode of a backend is a constant of its type.
 const fn mode_of<B: ReadWithPos>(_backend: &B) -> bool {
-    <B::Mode as Mode>::CHECKED
+    B::CHECKED
 }
 
 #[test]
 fn test_mode_is_a_constant() -> Result<()> {
-    const { assert!(<Checked as Mode>::CHECKED) };
-    const { assert!(!<Unchecked as Mode>::CHECKED) };
+    const { assert!(<SliceWithPos<'_, true> as ReadWithPos>::CHECKED) };
+    const { assert!(!<SliceWithPos<'_, false> as ReadWithPos>::CHECKED) };
+    const { assert!(<ReaderWithPos<'_, &[u8], true> as ReadWithPos>::CHECKED) };
+    const { assert!(!<ReaderWithPos<'_, &[u8], false> as ReadWithPos>::CHECKED) };
     let bytes = [0_u8; 4];
-    let checked: SliceWithPos<'_, Checked> = SliceWithPos::new(&bytes);
+    let checked: SliceWithPos<'_, true> = SliceWithPos::new(&bytes);
     assert!(mode_of(&checked));
     // The default mode of the types of the backends is the checked one
     let default: SliceWithPos<'_> = SliceWithPos::new(&bytes);
     assert!(mode_of(&default));
     // SAFETY: nothing is read from the backend
-    let unchecked: SliceWithPos<'_, Unchecked> = unsafe { SliceWithPos::new_unchecked(&bytes) };
+    let unchecked: SliceWithPos<'_, false> = unsafe { SliceWithPos::new_unchecked(&bytes) };
     assert!(!mode_of(&unchecked));
     let mut reader = &bytes[..];
     let reader: ReaderWithPos<'_, &[u8]> = ReaderWithPos::new(&mut reader);
     assert!(mode_of(&reader));
+    Ok(())
+}
+
+/// Generic code can use a backend and those it creates at the same time.
+fn interleave(backend: &mut impl ReadWithPos, data: &[u8]) -> Result<([u8; 2], [bool; 2])> {
+    let mut buf = [0_u8; 2];
+    let mut reader = data;
+    let mut slice = backend.slice_in_mode(data);
+    let mut inner = backend.reader_in_mode(&mut reader);
+    backend.read_exact(&mut buf[..1])?;
+    slice.read_exact(&mut buf[1..])?;
+    inner.read_exact(&mut buf[1..])?;
+    Ok((buf, [slice.is_checked(), inner.is_checked()]))
+}
+
+#[test]
+fn test_interleaved_backends() -> Result<()> {
+    let bytes = [1_u8];
+    let mut checked = SliceWithPos::new(&bytes);
+    assert_eq!(interleave(&mut checked, &[2])?, ([1, 2], [true; 2]));
+    let mut reader = &bytes[..];
+    // SAFETY: the bytes are read as bytes, and the reader is a slice, which
+    // does not read the buffer it fills
+    let mut unchecked = unsafe { ReaderWithPos::new_unchecked(&mut reader) };
+    assert_eq!(interleave(&mut unchecked, &[2])?, ([1, 2], [false; 2]));
     Ok(())
 }
 

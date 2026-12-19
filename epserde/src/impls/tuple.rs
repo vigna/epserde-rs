@@ -175,11 +175,11 @@ macro_rules! impl_tuples {
         impl<T: ZeroCopy> DeserEpsInner for ($($t,)*) {
             const EPS_ALIGN_OF: usize = crate::deser::__max_align(align_of::<Self>(), Self::PAD_TO);
 
-            fn _deser_eps_inner<'a, M: Mode>(
-                backend: &mut SliceWithPos<'a, M>,
+            fn _deser_eps_inner<'a, const CHECKED: bool>(
+                backend: &mut SliceWithPos<'a, CHECKED>,
                 ) -> deser::Result<Self::DeserType<'a>> {
                 const { Self::ASSERT_LAYOUT };
-                deser_eps_zero::<($($t,)*)>(backend)
+                deser_eps_zero(backend)
             }
         }
     };

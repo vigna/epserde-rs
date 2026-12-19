@@ -461,8 +461,8 @@ mod too_small {
         // The alignment of the type is 16
         const EPS_ALIGN_OF: usize = 1;
 
-        fn _deser_eps_inner<'a, M: Mode>(
-            backend: &mut SliceWithPos<'a, M>,
+        fn _deser_eps_inner<'a, const CHECKED: bool>(
+            backend: &mut SliceWithPos<'a, CHECKED>,
         ) -> deser::Result<Self::DeserType<'a>> {
             deser_eps_zero(backend)
         }

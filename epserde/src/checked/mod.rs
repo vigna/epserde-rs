@@ -1205,7 +1205,7 @@ macro_rules! assert_no_utf8_scan {
 /// }
 /// impl DeserEpsInner for HandWritten {
 ///     const EPS_ALIGN_OF: usize = 128;
-///     fn _deser_eps_inner<'a, M: Mode>(_backend: &mut SliceWithPos<'a, M>) -> deser::Result<Self> {
+///     fn _deser_eps_inner<'a, const CHECKED: bool>(_backend: &mut SliceWithPos<'a, CHECKED>) -> deser::Result<Self> {
 ///         Ok(Self)
 ///     }
 /// }
@@ -1243,7 +1243,7 @@ macro_rules! assert_no_utf8_scan {
 /// }
 /// impl DeserEpsInner for HandWritten {
 ///     const EPS_ALIGN_OF: usize = 100;
-///     fn _deser_eps_inner<'a, M: Mode>(_backend: &mut SliceWithPos<'a, M>) -> deser::Result<Self> {
+///     fn _deser_eps_inner<'a, const CHECKED: bool>(_backend: &mut SliceWithPos<'a, CHECKED>) -> deser::Result<Self> {
 ///         Ok(Self)
 ///     }
 /// }
@@ -1306,10 +1306,10 @@ macro_rules! assert_no_utf8_scan {
 /// }
 /// impl DeserEpsInner for HandWritten {
 ///     const EPS_ALIGN_OF: usize = 4;
-///     fn _deser_eps_inner<'a, M: Mode>(
-///         backend: &mut SliceWithPos<'a, M>,
+///     fn _deser_eps_inner<'a, const CHECKED: bool>(
+///         backend: &mut SliceWithPos<'a, CHECKED>,
 ///     ) -> deser::Result<&'a Self> {
-///         deser_eps_zero::<Self>(backend)
+///         deser_eps_zero(backend)
 ///     }
 /// }
 ///
@@ -1368,10 +1368,10 @@ macro_rules! assert_no_utf8_scan {
 /// }
 /// impl DeserEpsInner for HandWritten {
 ///     const EPS_ALIGN_OF: usize = 4;
-///     fn _deser_eps_inner<'a, M: Mode>(
-///         backend: &mut SliceWithPos<'a, M>,
+///     fn _deser_eps_inner<'a, const CHECKED: bool>(
+///         backend: &mut SliceWithPos<'a, CHECKED>,
 ///     ) -> deser::Result<&'a Self> {
-///         deser_eps_zero::<Self>(backend)
+///         deser_eps_zero(backend)
 ///     }
 /// }
 ///

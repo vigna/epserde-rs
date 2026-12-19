@@ -342,11 +342,11 @@ pub(crate) fn gen_zero_copy_impl(
                 <Self as ::epserde::traits::PadTo>::PAD_TO,
             );
 
-            fn _deser_eps_inner<'__epserde__deser__eps, __Epserde__Mode: ::epserde::deser::Mode>(
-                backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps, __Epserde__Mode>,
+            fn _deser_eps_inner<'__epserde__deser__eps, const __EPSERDE__CHECKED: bool>(
+                backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps, __EPSERDE__CHECKED>,
             ) -> ::core::result::Result<Self::DeserType<'__epserde__deser__eps>, ::epserde::deser::Error>
             {
-                ::epserde::deser::helpers::deser_eps_zero::<Self>(backend)
+                ::epserde::deser::helpers::deser_eps_zero::<Self, __EPSERDE__CHECKED>(backend)
             }
         }
     }
@@ -583,8 +583,8 @@ pub(crate) fn gen_deep_copy_impl(
                     eps_align_of
                 };
 
-                fn _deser_eps_inner<'__epserde__deser__eps, __Epserde__Mode: ::epserde::deser::Mode>(
-                    backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps, __Epserde__Mode>,
+                fn _deser_eps_inner<'__epserde__deser__eps, const __EPSERDE__CHECKED: bool>(
+                    backend: &mut ::epserde::deser::SliceWithPos<'__epserde__deser__eps, __EPSERDE__CHECKED>,
                 ) -> ::core::result::Result<Self::DeserType<'__epserde__deser__eps>, ::epserde::deser::Error>
                 {
                     #[allow(unused_imports)]

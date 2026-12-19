@@ -67,8 +67,8 @@ impl HasDeserType for S<'_> {
 impl DeserEpsInner for S<'_> {
     const EPS_ALIGN_OF: usize = <Box<[u8]>>::EPS_ALIGN_OF;
 
-    fn _deser_eps_inner<'c, M: Mode>(
-        backend: &mut SliceWithPos<'c, M>,
+    fn _deser_eps_inner<'c, const CHECKED: bool>(
+        backend: &mut SliceWithPos<'c, CHECKED>,
     ) -> deser::Result<Self::DeserType<'c>> {
         Ok(S(deser_eps_slice_zero(backend)?))
     }

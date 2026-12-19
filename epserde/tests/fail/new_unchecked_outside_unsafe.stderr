@@ -1,4 +1,4 @@
-error[E0133]: call to unsafe function `SliceWithPos::<'a, Unchecked>::new_unchecked` is unsafe and requires unsafe block
+error[E0133]: call to unsafe function `SliceWithPos::<'a, false>::new_unchecked` is unsafe and requires unsafe block
   --> tests/fail/new_unchecked_outside_unsafe.rs:11:13
    |
 11 |     let _ = epserde::deser::SliceWithPos::new_unchecked(&[]);
@@ -6,7 +6,7 @@ error[E0133]: call to unsafe function `SliceWithPos::<'a, Unchecked>::new_unchec
    |
    = note: consult the function's documentation for information on how to avoid undefined behavior
 
-error[E0133]: call to unsafe function `ReaderWithPos::<'a, F, Unchecked>::new_unchecked` is unsafe and requires unsafe block
+error[E0133]: call to unsafe function `ReaderWithPos::<'a, F, false>::new_unchecked` is unsafe and requires unsafe block
   --> tests/fail/new_unchecked_outside_unsafe.rs:13:13
    |
 13 |     let _ = epserde::deser::ReaderWithPos::new_unchecked(&mut reader);

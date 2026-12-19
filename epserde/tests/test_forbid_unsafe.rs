@@ -65,8 +65,8 @@ impl<T: DeserFullInner> DeserFullInner for Holder<T> {
 
 impl<T: DeserEpsInner> DeserEpsInner for Holder<T> {
     const EPS_ALIGN_OF: usize = T::EPS_ALIGN_OF;
-    fn _deser_eps_inner<'a, M: Mode>(
-        backend: &mut SliceWithPos<'a, M>,
+    fn _deser_eps_inner<'a, const CHECKED: bool>(
+        backend: &mut SliceWithPos<'a, CHECKED>,
     ) -> deser::Result<Self::DeserType<'a>> {
         Ok(Holder(T::_deser_eps_inner(backend)?))
     }

@@ -30,8 +30,6 @@ pub mod helpers;
 pub use helpers::*;
 pub mod mem_case;
 pub use mem_case::*;
-pub mod mode;
-pub use mode::*;
 pub mod read;
 pub use read::*;
 pub mod reader_with_pos;
@@ -728,7 +726,7 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 /// The last issue is more an issue of security than undefined behavior, but
 /// that is in the eye of the beholder.
 ///
-/// [unchecked mode]: Unchecked
+/// [unchecked mode]: ReadWithPos::CHECKED
 /// [`deserialize_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full
 /// [`deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
 /// [`load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
@@ -814,7 +812,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
             .ok()
             .and_then(|metadata| usize::try_from(metadata.len()).ok());
         let mut buf_reader = BufReader::new(file);
-        let mut backend = ReaderWithPos::<_, Checked>::in_mode(&mut buf_reader, hint);
+        let mut backend = ReaderWithPos::<_, true>::in_mode(&mut buf_reader, hint);
         check_header::<Self>(&mut backend)?;
         Ok(Self::_deser_full_inner(&mut backend)?)
     }
@@ -1417,7 +1415,7 @@ pub trait DeserFullInner: Sized {
     /// Full-copy deserializes an instance from `backend`, in the [mode] of
     /// the backend.
     ///
-    /// [mode]: ReadWithPos::Mode
+    /// [mode]: ReadWithPos::CHECKED
     fn _deser_full_inner(backend: &mut impl ReadWithPos) -> Result<Self>;
 }
 
@@ -1498,9 +1496,9 @@ pub trait DeserEpsInner: HasDeserType {
     /// ε-copy deserializes an instance from `backend`, in the [mode] of the
     /// backend.
     ///
-    /// [mode]: ReadWithPos::Mode
-    fn _deser_eps_inner<'a, M: Mode>(
-        backend: &mut SliceWithPos<'a, M>,
+    /// [mode]: ReadWithPos::CHECKED
+    fn _deser_eps_inner<'a, const CHECKED: bool>(
+        backend: &mut SliceWithPos<'a, CHECKED>,
     ) -> Result<Self::DeserType<'a>>;
 }
 
@@ -1763,8 +1761,8 @@ pub trait DeserEpsHelper<T: CopySelector>: DeserHelper<T> {
     const EPS_ALIGN_OF_IMPL: usize;
 
     /// The implementation of [`DeserEpsInner::_deser_eps_inner`].
-    fn _deser_eps_inner_impl<'a, M: Mode>(
-        backend: &mut SliceWithPos<'a, M>,
+    fn _deser_eps_inner_impl<'a, const CHECKED: bool>(
+        backend: &mut SliceWithPos<'a, CHECKED>,
     ) -> Result<<Self as DeserHelper<T>>::DeserType<'a>>;
 }
 
