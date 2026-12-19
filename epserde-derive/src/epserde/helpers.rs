@@ -9,7 +9,7 @@
 
 use quote::quote;
 use std::collections::HashSet;
-use syn::WhereClause;
+use syn::{Data, WhereClause};
 
 use super::EpserdeContext;
 use super::bounds::{
@@ -23,7 +23,7 @@ use super::checks::{
 use super::classify::{FieldClassification, push_conflict_idents};
 use super::padding::gen_padding_items;
 use super::valid_bits::gen_valid_bits_items;
-use crate::utils::unique_field_types;
+use crate::utils::{get_field_name, type_diag_span, unique_field_types};
 
 /// The parts of the derived `SerInner` and deserialization implementations that
 /// are computed identically for structs and enums from the classification of
@@ -62,6 +62,8 @@ pub(crate) struct EpserdeParts {
     /// their data is referenced by a deserialized instance, as full-copy
     /// fields are copied.
     pub(crate) eps_field_types: Vec<syn::Type>,
+    /// Whether each field (for enums, of all variants) is full-copy.
+    pub(crate) full_deser_fields: Vec<bool>,
     /// Whether the deserialization type contains the deserialization type of
     /// a parameter, that is, whether the type has ε-copy type parameters. If
     /// it does not, the compiler can check its covariance.
@@ -226,6 +228,7 @@ pub(crate) fn gen_epserde_parts(
             .filter(|&(_, &is_full)| !is_full)
             .map(|(&field_type, _)| field_type.clone())
             .collect(),
+        full_deser_fields: full_deser_fields.to_vec(),
         has_eps_params: !cls.eps_params.is_empty(),
     }
 }
@@ -284,10 +287,10 @@ pub(crate) fn gen_zero_copy_impl(
             type Copy = ::epserde::traits::Zero;
         }
 
-        // SAFETY: the type is repr(C) and the types of its fields are
-        // zero-copy, or the value of IS_ZERO_COPY is false, and then
-        // serialization panics; the items are computed from the layout of the
-        // type and from the items of the types of the fields
+        // SAFETY: the type is repr(C), or the derive would have returned an
+        // error, so its layout is fixed, and the types of its fields are
+        // zero-copy, by the where clause; the items are computed from the
+        // layout of the type and from the items of the types of the fields
         #[automatically_derived]
         unsafe impl #generics_for_impl ::epserde::traits::ZeroCopy for #name #generics_for_type #zero_copy_where_clause {
             #valid_bits_items
@@ -349,6 +352,20 @@ pub(crate) fn gen_zero_copy_impl(
     }
 }
 
+/// Returns whether a type is syntactically `PhantomData`.
+///
+/// This is a weak check, as a user could define its own `PhantomData`, but the
+/// generated code does not compile in that case. Note that we must accept a
+/// leading colon, as in `::core::marker::PhantomData`, mirroring the
+/// replaceable-parameter walk.
+fn is_phantom_data(ty: &syn::Type) -> bool {
+    matches!(
+        ty,
+        syn::Type::Path(syn::TypePath { qself: None, path })
+            if path.segments.last().is_some_and(|segment| segment.ident == "PhantomData")
+    )
+}
+
 /// Generates the per-field initializer used inside the derived
 /// `_deser_eps_inner` body's struct literal.
 ///
@@ -365,31 +382,85 @@ pub(crate) fn gen_eps_deser_method_call(
     field_type: &syn::Type,
     deser_full: bool,
 ) -> proc_macro2::TokenStream {
-    if let syn::Type::Path(syn::TypePath {
-        qself: None,
-        path: syn::Path { segments, .. },
-    }) = field_type
-    {
-        // This is a pretty weak check, as a user could define its own
-        // PhantomData, but it should be good enough in practice. Note that
-        // we must accept a leading colon, as in ::core::marker::PhantomData,
-        // mirroring the replaceable-parameter walk.
-        //
+    if is_phantom_data(field_type) {
         // PhantomData<...> is handled natively: emit a literal PhantomData
         // whose generic parameter is inferred from the surrounding
         // Self::DeserType<'a> struct literal.
-        if segments
-            .last()
-            .is_some_and(|segment| segment.ident == "PhantomData")
-        {
-            return syn::parse_quote!(#field_name: ::core::marker::PhantomData);
-        }
+        return syn::parse_quote!(#field_name: ::core::marker::PhantomData);
     }
 
     if deser_full {
         syn::parse_quote!(#field_name: <#field_type as DeserFullInner>::_deser_full_inner(backend)?)
     } else {
         syn::parse_quote!(#field_name: <#field_type as DeserEpsInner>::_deser_eps_inner(backend)?)
+    }
+}
+
+/// Generates the check of the types of the fields in the deserialization type
+/// (the *slots*) on which the covariance check of a type relies.
+///
+/// The slot of a full-copy field must be the type of the field, and that of an
+/// ε-copy field must be the deserialization type of the type of the field.
+/// Without this check, as the code building an instance of the deserialization
+/// type coerces the value of each field to the type of the slot, a slot
+/// containing a projection (e.g., `T::Assoc`) might be a different type, and
+/// not be covariant in the lifetime.
+///
+/// The check is a closure, never called, matching a mutable reference to an
+/// instance, so the types of the slots are provided by the compiler.
+fn gen_slot_check(ctx: &EpserdeContext, full_deser_fields: &[bool]) -> proc_macro2::TokenStream {
+    let name = &ctx.derive_input.ident;
+    let slot = quote::format_ident!("__epserde__slot", span = proc_macro2::Span::mixed_site());
+    let mut full_deser_fields = full_deser_fields.iter();
+    let mut gen_arm = |path: proc_macro2::TokenStream, fields: &syn::Fields| {
+        let mut names = vec![];
+        let mut bindings = vec![];
+        let mut checks = vec![];
+        for (field_idx, (field, deser_full)) in
+            fields.iter().zip(full_deser_fields.by_ref()).enumerate()
+        {
+            let ty = &field.ty;
+            let binding = quote::format_ident!(
+                "__epserde__field__{field_idx}",
+                span = proc_macro2::Span::mixed_site()
+            );
+            checks.push(if is_phantom_data(ty) {
+                quote!(::epserde::deser::__check_phantom_slot(#binding);)
+            } else {
+                let expected = if *deser_full {
+                    quote!(#ty)
+                } else {
+                    quote!(<#ty as ::epserde::deser::HasDeserType>::DeserType<'__epserde__long>)
+                };
+                // The type of the slot must be inferred by a separate
+                // statement, or the reference might be coerced
+                quote::quote_spanned! {type_diag_span(ty)=>
+                    let #slot = ::epserde::deser::__slot_type(#binding);
+                    ::epserde::deser::__check_slot::<_, #expected>(#slot);
+                }
+            });
+            names.push(get_field_name(field, field_idx));
+            bindings.push(binding);
+        }
+        quote!(#path { #(#names: #bindings,)* } => { #(#checks)* })
+    };
+    let arms: Vec<_> = match &ctx.derive_input.data {
+        Data::Struct(s) => vec![gen_arm(quote!(#name), &s.fields)],
+        Data::Enum(e) => e
+            .variants
+            .iter()
+            .map(|v| {
+                let ident = &v.ident;
+                gen_arm(quote!(#name::#ident), &v.fields)
+            })
+            .collect(),
+        // Unions are rejected before generating any implementation
+        Data::Union(_) => unreachable!("union types are not supported"),
+    };
+    quote! {
+        let _ = |value: &mut Self::DeserType<'__epserde__long>| match value {
+            #(#arms)*
+        };
     }
 }
 
@@ -428,26 +499,30 @@ pub(crate) fn gen_deep_copy_impl(
         deser_full_where_clause,
         deser_eps_where_clause,
         eps_field_types,
+        full_deser_fields,
         has_eps_params,
     } = parts;
 
     let check_covariance = if *has_eps_params {
+        let slot_check = gen_slot_check(ctx, full_deser_fields);
         quote! {
             #[allow(clippy::useless_transmute)]
             #[inline(always)]
             fn __check_covariance<'__epserde__long: '__epserde__short, '__epserde__short>(
                 proof: ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__long>>,
             ) -> ::epserde::deser::CovariantProof<Self::DeserType<'__epserde__short>> {
-                // SAFETY: structs and enums are covariant in all their fields.
-                // The slot of a full-copy field is the type of the field,
-                // which does not depend on the lifetime (but for PhantomData
-                // fields, which are zero-sized, so their variance is
-                // ignored), and the DeserType of each ε-copy field is
-                // covariant (enforced by its own __check_covariance, which is
-                // called below).
+                #slot_check
                 #(
                     ::epserde::deser::__check_type_covariance::<#eps_field_types>();
                 )*
+                // SAFETY: structs and enums are covariant in all their fields.
+                // The compiler checks in the closure above that the slot of a
+                // full-copy field is the type of the field, which does not
+                // depend on the lifetime (but for PhantomData fields, which
+                // are zero-sized, so their variance is ignored), and that the
+                // slot of an ε-copy field is the DeserType of the type of the
+                // field, which is covariant (enforced by its own
+                // __check_covariance, which is called above).
                 unsafe { ::core::mem::transmute(proof) }
             }
         }
@@ -554,10 +629,11 @@ pub(crate) fn gen_deep_copy_impl(
             }
         }
 
-        #has_deser_type_impl
-
         #deser_full_impl
 
         #deser_eps_impl
+
+        // Last, so that its errors follow the more specific ones
+        #has_deser_type_impl
     }
 }

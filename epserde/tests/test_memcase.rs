@@ -221,3 +221,41 @@ fn test_owned_has_only_a_deser_type() -> anyhow::Result<()> {
     assert_eq!(case.uncase(), &vec![1_u64, 2]);
     Ok(())
 }
+
+// The size of a MemCase is that of the structure, plus what is owned by the
+// instance and by the backend
+#[cfg(feature = "mem_dbg")]
+#[test]
+fn test_mem_size() -> anyhow::Result<()> {
+    use mem_dbg::{DbgFlags, MemDbg, MemSize, SizeFlags};
+
+    #[derive(Epserde, MemSize, MemDbg)]
+    struct Pair<A> {
+        a: A,
+        v: Vec<u16>,
+    }
+
+    let mut data = Vec::new();
+    let len = Pair {
+        a: vec![1_u64; 1000],
+        v: vec![2; 10],
+    }
+    .serialize(&mut data)?;
+    let case = <Pair<Vec<u64>>>::read_mem(&mut data.as_slice(), len)?;
+
+    let flags = SizeFlags::default();
+    let instance = case.uncase();
+    assert_eq!(instance.a.len(), 1000);
+    assert_eq!(instance.v.len(), 10);
+    // The data of a is owned by the backend, that of v by the instance
+    let owned_by_instance = instance.mem_size(flags) - size_of_val(instance);
+    assert_eq!(owned_by_instance, 20);
+    let size = case.mem_size(flags);
+    assert!(size >= size_of_val(&case) + owned_by_instance + len);
+    assert!(size <= size_of_val(&case) + owned_by_instance + len + 128);
+
+    let mut out = String::new();
+    case.mem_dbg_on(&mut out, DbgFlags::default())?;
+    assert!(out.contains("Pair<&[u64]>") && out.contains("MemBackend"));
+    Ok(())
+}

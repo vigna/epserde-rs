@@ -256,6 +256,32 @@ pub fn __check_type_covariance<T: HasDeserType>() {
     let _ = T::__check_covariance(CovariantProof::<T::DeserType<'static>>::new());
 }
 
+/// Returns a witness of the type of a field of a deserialization type (a
+/// *slot*), given a mutable reference to the field.
+///
+/// The reference is mutable, and the witness is invariant, so that the type is
+/// exact, lifetimes included. Used by the derive macro.
+#[doc(hidden)]
+#[inline(always)]
+pub fn __slot_type<Slot>(_: &mut Slot) -> core::marker::PhantomData<fn(Slot) -> Slot> {
+    core::marker::PhantomData
+}
+
+/// Checks at compile time that the type of a field of a deserialization type
+/// is the expected one. Used by the derive macro.
+#[doc(hidden)]
+#[inline(always)]
+pub fn __check_slot<Slot: SlotConsistent<Expected>, Expected>(
+    _: core::marker::PhantomData<fn(Slot) -> Slot>,
+) {
+}
+
+/// Checks at compile time that the type of a field of a deserialization type
+/// is [`PhantomData`](core::marker::PhantomData). Used by the derive macro.
+#[doc(hidden)]
+#[inline(always)]
+pub fn __check_phantom_slot<T: ?Sized>(_: &mut core::marker::PhantomData<T>) {}
+
 /// Implements [`HasDeserType::__check_covariance`] for types whose [`DeserType`]
 /// is directly covariant in its lifetime parameter (i.e., `{ proof }`
 /// compiles).
@@ -325,8 +351,15 @@ macro_rules! unsafe_assume_covariance {
 ///
 /// # Safety
 ///
-/// `deser` must be sound on the bytes of `backend`, which must not be
-/// [`MemBackend::None`].
+/// - `deser` must be sound on the bytes of `backend`, which must not be
+///   [`MemBackend::None`];
+///
+/// - `deser` must not store the reference it receives, or references obtained
+///   from it, anywhere but in its result, as the lifetime `'static` is
+///   fictitious: the bytes exist as long as the returned [`MemCase`];
+///
+/// - the bytes of `backend` must not change while the returned [`MemCase`]
+///   exists.
 unsafe fn deser_from_backend<S: DeserEpsInner>(
     backend: MemBackend,
     range: core::ops::Range<usize>,
@@ -361,7 +394,13 @@ const ZEROED_CHUNK_LEN: usize = 1 << 20;
 ///
 /// # Safety
 ///
-/// `deser` must be sound on the bytes read from `read`.
+/// - `deser` must be sound on the bytes read from `read`, and it must not store
+///   the reference it receives, or references obtained from it, anywhere but in
+///   its result (see [`deser_from_backend`]);
+///
+/// - if `zeroed` is false, [`ReadNoStd::read_exact`] must not read the buffer it
+///   receives, which is uninitialized, and must fill it entirely when it returns
+///   without errors.
 pub(crate) unsafe fn read_mem_with<S: DeserEpsInner>(
     mut read: impl ReadNoStd,
     size: usize,
@@ -410,7 +449,9 @@ pub(crate) unsafe fn read_mem_with<S: DeserEpsInner>(
     let mut pos = 0;
     while pos < size {
         let len = chunk_len.min(size - pos);
-        // SAFETY: the chunk is within the size bytes starting at bytes
+        // SAFETY: the chunk is within the size bytes starting at bytes. Its
+        // bytes are initialized if zeroed is true; otherwise, the caller
+        // guarantees that read_exact does not read them
         let chunk = unsafe {
             if zeroed {
                 bytes.add(pos).write_bytes(0, len);
@@ -425,9 +466,10 @@ pub(crate) unsafe fn read_mem_with<S: DeserEpsInner>(
     //
     // SAFETY: the allocation contains capacity - offset bytes starting at
     // bytes. All its bytes are initialized when the length is set: the first
-    // offset bytes have been zeroed above, the next size bytes have been filled
-    // by read_exact (which errors out on short reads), and the remaining ones
-    // are zeroed here.
+    // offset bytes have been zeroed above, the next size bytes have been zeroed
+    // before being read, or, if zeroed is false, they have been filled by
+    // read_exact, as guaranteed by the caller, and the remaining ones are
+    // zeroed here.
     unsafe {
         bytes.add(size).write_bytes(0, capacity - offset - size);
         aligned_vec.set_len(capacity / block_len);
@@ -1554,6 +1596,26 @@ impl<T: crate::traits::DeepCopy> DeepCopyInSeq for T {}
 pub trait FullCopyConsistent<Expected: ?Sized> {}
 
 impl<T: ?Sized> FullCopyConsistent<T> for T {}
+
+/// Marker trait checking that the types of the fields of the deserialization
+/// type of a derived type are those on which its covariance check relies.
+///
+/// The type of a full-copy field must be the same in the type and in its
+/// [`DeserType`], and the type of an ε-copy field in the [`DeserType`] must be
+/// the [`DeserType`] of the type of the field. As the blanket implementation is
+/// `impl<T> SlotConsistent<T> for T`, the bound holds exactly when the two types
+/// coincide.
+///
+/// [`DeserType`]: HasDeserType::DeserType
+#[doc(hidden)]
+#[diagnostic::on_unimplemented(
+    message = "the type of a field in the deserialization type is `{Self}`, but it should be `{Expected}`",
+    label = "this field has type `{Self}` in the deserialization type",
+    note = "the type of a full-copy field must be the same in the deserialization type: if it contains an associated type of a type parameter, consider adding a bound with `#[epserde(bound(deser = \"...\"))]` on its deserialization type"
+)]
+pub trait SlotConsistent<Expected: ?Sized> {}
+
+impl<T: ?Sized> SlotConsistent<T> for T {}
 
 /// Common header check code for both ε-copy and full-copy deserialization.
 ///

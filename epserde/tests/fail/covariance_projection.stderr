@@ -1,0 +1,13 @@
+error[E0277]: the type of a field in the deserialization type is `Box<dyn Bar<'__epserde__long>>`, but it should be `Box<u64>`
+  --> tests/fail/covariance_projection.rs:34:11
+   |
+34 |     g: T::Assoc,
+   |           ^^^^^ this field has type `Box<dyn Bar<'__epserde__long>>` in the deserialization type
+   |
+   = help: the trait `epserde::deser::SlotConsistent<Box<u64>>` is not implemented for `Box<dyn Bar<'__epserde__long>>`
+   = note: the type of a full-copy field must be the same in the deserialization type: if it contains an associated type of a type parameter, consider adding a bound with `#[epserde(bound(deser = "..."))]` on its deserialization type
+note: required by a bound in `epserde::deser::__check_slot`
+  --> src/deser/mod.rs
+   |
+   | pub fn __check_slot<Slot: SlotConsistent<Expected>, Expected>(
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `__check_slot`

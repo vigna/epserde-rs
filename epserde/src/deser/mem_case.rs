@@ -277,7 +277,6 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 ///     indexable.uncase()[0]
 /// }
 ///```
-#[cfg_attr(feature = "mem_dbg", derive(mem_dbg::MemDbg, mem_dbg::MemSize))]
 pub struct MemCase<S: HasDeserType>(
     pub(crate) MaybeDangling<DeserType<'static, S>>,
     pub(crate) MemBackend,
@@ -324,6 +323,9 @@ impl<S: HasDeserType> MemCase<S> {
     ///
     /// # Safety
     ///
+    /// The caller must ensure that no reference with lifetime `'static`
+    /// obtained from the result is used after the [`MemCase`] has been dropped.
+    ///
     /// The intended usage of this method is that of calling easily methods on
     /// the inner instance, as in `mem_case.uncase_static().method()`. The
     /// returned reference itself borrows `self`, so it cannot outlive the
@@ -333,6 +335,107 @@ impl<S: HasDeserType> MemCase<S> {
     /// [`MemCase`] has been dropped, leading to undefined behavior.
     pub unsafe fn uncase_static(&self) -> &DeserType<'static, S> {
         &self.0
+    }
+}
+
+// The implementations of the traits of mem_dbg are not derived, because the
+// derived ones would require that the instance with lifetime 'static implements
+// the traits, and would pass it to their methods. The traits are safe, so an
+// implementation for the lifetime 'static only might store a reference to the
+// data of the backend, and use it after the backend has been dropped.
+#[cfg(feature = "mem_dbg")]
+mod mem_dbg_impls {
+    use super::{DeserType, HasDeserType, MemBackend, MemCase};
+    use core::fmt;
+    use core::mem::{offset_of, size_of, size_of_val};
+    use mem_dbg::{
+        DbgFlags, False, FlatType, HashMap, HashSet, MemDbgImpl, MemSize, SizeFlags, String,
+    };
+
+    impl<S: HasDeserType> FlatType for MemCase<S> {
+        type Flat = False;
+    }
+
+    impl<S: HasDeserType> MemSize for MemCase<S>
+    where
+        for<'a> DeserType<'a, S>: MemSize,
+    {
+        fn mem_size_rec(&self, flags: SizeFlags, refs: &mut HashMap<usize, usize>) -> usize {
+            let instance = self.uncase();
+            size_of::<Self>() + instance.mem_size_rec(flags, refs) - size_of_val(instance)
+                + self.1.mem_size_rec(flags, refs)
+                - size_of::<MemBackend>()
+        }
+    }
+
+    impl<S: HasDeserType> MemDbgImpl for MemCase<S>
+    where
+        for<'a> DeserType<'a, S>: MemDbgImpl,
+    {
+        fn _mem_dbg_rec_on(
+            &self,
+            writer: &mut impl fmt::Write,
+            total_size: usize,
+            max_depth: usize,
+            prefix: &mut String,
+            is_last: bool,
+            flags: DbgFlags,
+            dbg_refs: &mut HashSet<usize>,
+        ) -> fmt::Result {
+            let _ = is_last;
+            let instance = self.uncase();
+            let (instance_offset, backend_offset) = (offset_of!(Self, 0), offset_of!(Self, 1));
+            // If the offsets are the same, the instance is zero-sized, as the
+            // backend is not
+            let instance_first = instance_offset <= backend_offset;
+            // The size of each field, including the padding following it
+            let (instance_size, backend_size) = if instance_first {
+                (
+                    backend_offset - instance_offset,
+                    size_of::<Self>() - backend_offset,
+                )
+            } else {
+                (
+                    size_of::<Self>() - instance_offset,
+                    instance_offset - backend_offset,
+                )
+            };
+            // Fields are displayed in order of declaration, or of position
+            let order = if instance_first || !flags.contains(DbgFlags::RUST_LAYOUT) {
+                [true, false]
+            } else {
+                [false, true]
+            };
+            for (i, is_instance) in order.into_iter().enumerate() {
+                let is_last = i == 1;
+                if is_instance {
+                    instance._mem_dbg_depth_on(
+                        writer,
+                        total_size,
+                        max_depth,
+                        prefix,
+                        Some("0"),
+                        is_last,
+                        instance_size,
+                        flags,
+                        dbg_refs,
+                    )?;
+                } else {
+                    self.1._mem_dbg_depth_on(
+                        writer,
+                        total_size,
+                        max_depth,
+                        prefix,
+                        Some("1"),
+                        is_last,
+                        backend_size,
+                        flags,
+                        dbg_refs,
+                    )?;
+                }
+            }
+            Ok(())
+        }
     }
 }
 

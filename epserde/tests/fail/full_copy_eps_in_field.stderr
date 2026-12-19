@@ -15,20 +15,6 @@ note: required by a bound in `__epserde__full__copy__consistency`
    |          ^^^^^^^ required by this bound in `__epserde__full__copy__consistency`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
 
-error[E0277]: `F` has no deserialization type
-  --> tests/fail/full_copy_eps_in_field.rs:19:16
-   |
-19 | struct S<F, E>(std::ops::ControlFlow<F, E>);
-   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `HasDeserType` is not implemented for `F`
-   |
-   = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
-   = note: required for `ControlFlow<F, E>` to implement `HasDeserType`
-note: required by a bound in `__check_type_covariance`
-  --> src/deser/mod.rs
-   |
-   | pub fn __check_type_covariance<T: HasDeserType>() {
-   |                                   ^^^^^^^^^^^^ required by this bound in `__check_type_covariance`
-
 error[E0277]: `F` does not support ε-copy deserialization
   --> tests/fail/full_copy_eps_in_field.rs:19:16
    |
@@ -46,3 +32,17 @@ error[E0277]: `F` has no deserialization type
    = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
    = note: required for `ControlFlow<F, E>` to implement `HasDeserType`
    = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: `F` has no deserialization type
+  --> tests/fail/full_copy_eps_in_field.rs:19:16
+   |
+19 | struct S<F, E>(std::ops::ControlFlow<F, E>);
+   |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^ the trait `HasDeserType` is not implemented for `F`
+   |
+   = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
+   = note: required for `ControlFlow<F, E>` to implement `HasDeserType`
+note: required by a bound in `__check_type_covariance`
+  --> src/deser/mod.rs
+   |
+   | pub fn __check_type_covariance<T: HasDeserType>() {
+   |                                   ^^^^^^^^^^^^ required by this bound in `__check_type_covariance`

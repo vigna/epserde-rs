@@ -1,0 +1,17 @@
+error[E0599]: the method `mem_size` exists for struct `MemCase<Leak<Vec<u64>>>`, but its trait bounds were not satisfied
+  --> tests/fail/mem_case_static_mem_size.rs:31:10
+   |
+15 | struct Leak<T>(T);
+   | -------------- doesn't satisfy `Leak<&'a [u64]>: MemSize`
+...
+31 |     case.mem_size(SizeFlags::default());
+   |          ^^^^^^^^ method cannot be called on `MemCase<Leak<Vec<u64>>>` due to unsatisfied trait bounds
+   |
+  ::: src/deser/mem_case.rs
+   |
+   | pub struct MemCase<S: HasDeserType>(
+   | ----------------------------------- doesn't satisfy `MemCase<Leak<Vec<u64>>>: MemSize`
+   |
+   = note: the following trait bounds were not satisfied:
+           `Leak<&'a [u64]>: MemSize`
+           which is required by `MemCase<Leak<Vec<u64>>>: MemSize`

@@ -140,6 +140,11 @@ pub(crate) fn field_names(fields: &syn::Fields) -> Vec<proc_macro2::TokenStream>
 /// be valid for the type of the field. For enums, the tag must be one of the
 /// valid tags, and the bytes of each field of the corresponding variant must
 /// be valid for its type.
+///
+/// The methods of iterators must be called with a fully qualified path, as the
+/// generated code is in the scope of the user: a method with the same name that
+/// takes the receiver by value, provided by a trait in scope, would have the
+/// precedence, and invalid values would be accepted.
 pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenStream {
     match &ctx.derive_input.data {
         Data::Struct(s) => {
@@ -153,7 +158,7 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
                 fn is_valid_bits(bytes: &[u8]) -> bool {
                     let size = ::core::mem::size_of::<Self>();
                     // Values of zero-sized zero-copy types are always valid
-                    size == 0 || bytes.chunks_exact(size).all(|bytes| {
+                    size == 0 || ::core::iter::Iterator::all(&mut <[u8]>::chunks_exact(bytes, size), |bytes| {
                         true #(&& {
                             let offset = ::core::mem::offset_of!(Self, #names);
                             <#tys as ::epserde::traits::ZeroCopy>::is_valid_bits(
@@ -199,7 +204,7 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
                     // Validates a single value
                     let valid = |bytes: &[u8]| -> bool {
                         let tag_bytes = &bytes[..tag_size];
-                        let Some(variant) = __EPSERDE__TAGS.iter().position(|t| {
+                        let ::core::option::Option::Some(variant) = ::core::iter::Iterator::position(&mut <[_]>::iter(&__EPSERDE__TAGS), |t| {
                             // SAFETY: a field-less enum has no padding, so all
                             // its bytes are initialized
                             let valid = unsafe {
@@ -219,7 +224,10 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
                         }
                     };
                     // A zero-copy enum has a tag, so it is not zero-sized
-                    bytes.chunks_exact(::core::mem::size_of::<Self>()).all(valid)
+                    ::core::iter::Iterator::all(
+                        &mut <[u8]>::chunks_exact(bytes, ::core::mem::size_of::<Self>()),
+                        valid,
+                    )
                 }
             }
         }

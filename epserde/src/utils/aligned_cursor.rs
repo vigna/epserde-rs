@@ -184,7 +184,9 @@ impl<T: AlignmentBlock> AlignedCursor<T> {
 
         let pos = self.pos;
 
-        // SAFETY: we now have enough space in the vec.
+        // SAFETY: the slice contains the bytes of the elements of the vec, which
+        // are initialized, as T has no padding, and can be overwritten with any
+        // value, as every bit pattern is valid for T.
         let bytes = unsafe {
             slice::from_raw_parts_mut(
                 self.vec.as_mut_ptr() as *mut u8,

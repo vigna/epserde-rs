@@ -84,7 +84,7 @@ macro_rules! impl_tuples {
         }
 
         // SAFETY: a homogeneous tuple has the layout of a sequence of its
-        // elements, without padding between them (the methods below, which
+        // elements, without padding between them (the items below, which
         // rely on this fact, assert it at compile time), so its valid bit
         // patterns and its padding are those of its elements, whose type has
         // a fixed layout and contains no references
@@ -101,7 +101,10 @@ macro_rules! impl_tuples {
                 T::is_valid_bits(bytes)
             }
 
-            const NO_PADDING_BYTES: bool = T::NO_PADDING_BYTES;
+            const NO_PADDING_BYTES: bool = {
+                let () = Self::ASSERT_LAYOUT;
+                T::NO_PADDING_BYTES
+            };
             const __PADDING_KINDS: usize = ser::helpers::padding_kinds_of_elements::<T>();
 
             #[inline]
