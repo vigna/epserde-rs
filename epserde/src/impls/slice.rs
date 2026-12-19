@@ -18,7 +18,7 @@
 //!
 //! We provide a type hash for `[T]` so that it can be used in [`PhantomData`].
 //!
-//! [example]: crate#example-structures-containing-references-to-slices
+//! [example]: crate#structures-containing-references-to-slices
 //! [`PhantomData`]: core::marker::PhantomData
 
 use core::hash::Hash;

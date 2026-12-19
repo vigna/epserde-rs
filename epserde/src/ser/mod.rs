@@ -186,7 +186,7 @@ pub enum Error {
 /// [phantom]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-phantom-type-level-attribute
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [`EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
-/// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
+/// [example]: https://docs.rs/epserde/latest/epserde/index.html#several-structures-in-the-same-file
 pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
     /// Serializes the type using the given backend, returning the number of
     /// bytes written.

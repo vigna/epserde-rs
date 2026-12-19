@@ -21,7 +21,7 @@
 //! [exact-size iterators]: core::iter::ExactSizeIterator
 //! [`Borrow<T>`]: core::borrow::Borrow
 //! [wraps]: SerIter::new
-//! [example]: crate#example-structures-containing-iterators
+//! [example]: crate#structures-containing-iterators
 use core::{borrow::Borrow, cell::RefCell, ops::DerefMut};
 
 use crate::prelude::*;

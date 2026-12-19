@@ -753,7 +753,7 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 /// [kind of deserialization]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-deser-type-level-attribute
 /// [`DeserEpsInner::EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
 /// [`AlignedCursor`]: crate::utils::AlignedCursor
-/// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
+/// [example]: https://docs.rs/epserde/latest/epserde/index.html#several-structures-in-the-same-file
 /// [`NonZeroUsize`]: core::num::NonZeroUsize
 /// [`read_exact`]: ReadNoStd::read_exact
 /// [`MaybeUninit`]: core::mem::MaybeUninit
