@@ -98,7 +98,12 @@ impl<'a, M: Mode> SliceWithPos<'a, M> {
     ///
     /// [`Error::ReadError`]: super::Error::ReadError
     pub fn skip(&mut self, bytes: usize) -> deser::Result<()> {
-        self.data = self.data.get(bytes..).ok_or(Error::ReadError)?;
+        // We do not use ok_or, as the error would be built and dropped at each
+        // call, and dropping it may be a function call
+        let Some(data) = self.data.get(bytes..) else {
+            return Err(Error::ReadError);
+        };
+        self.data = data;
         self.pos += bytes;
         Ok(())
     }

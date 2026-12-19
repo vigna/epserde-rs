@@ -119,9 +119,9 @@ pub fn deser_full_vec_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser
     // Compute the byte count explicitly so we never rely on a panicking
     // allocator to reject an implausible length. For zero-sized types the
     // product is zero.
-    let num_bytes = len
-        .checked_mul(core::mem::size_of::<T>())
-        .ok_or(deser::Error::CapacityOverflow)?;
+    let Some(num_bytes) = len.checked_mul(core::mem::size_of::<T>()) else {
+        return Err(deser::Error::CapacityOverflow);
+    };
     let mut res: Vec<T> = Vec::new();
     if backend.is_checked() && num_bytes != 0 {
         // In checked mode read_exact must not see uninitialized memory, so
@@ -257,10 +257,14 @@ fn eps_values<'a, T: ZeroCopy>(
         // check_zero_bits)
         return Ok(unsafe { core::slice::from_raw_parts(NonNull::dangling().as_ref(), len) });
     }
-    let bytes = len
-        .checked_mul(core::mem::size_of::<T>())
-        .ok_or(deser::Error::CapacityOverflow)?;
-    let block = backend.data.get(..bytes).ok_or(deser::Error::ReadError)?;
+    // We do not use ok_or, as the errors would be built and dropped at each
+    // call, and dropping them may be a function call
+    let Some(bytes) = len.checked_mul(core::mem::size_of::<T>()) else {
+        return Err(deser::Error::CapacityOverflow);
+    };
+    let Some(block) = backend.data.get(..bytes) else {
+        return Err(deser::Error::ReadError);
+    };
     if backend.is_checked() {
         check_zero_bits::<T>(block)?;
     }

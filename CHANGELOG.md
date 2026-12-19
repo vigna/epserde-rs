@@ -223,6 +223,11 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 - `Owned<T>` implements `HasDeserType` only: it was never possible to serialize
   or deserialize it (the methods panicked), and now it is a compile-time error.
 
+### Improved
+
+- ε-copy deserialization of vectors of deep-copy values containing zero-copy
+  data (e.g., vectors of vectors of integers) is up to three times as fast.
+
 ### Fixed
 
 - ε-copy deserialization of zero-copy data tests the alignment of the address
