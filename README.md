@@ -92,7 +92,20 @@ All that is asked of you is to
 
 The bound [`DeepCopy`] on `B` is necessary because `B` is the type of the elements
 of an array: it tells ε-serde that they are not plain data, but have to be
-deserialized one by one.
+deserialized one by one. If you forget it, ε-serde will help you: the first
+error you get is
+
+```text
+error[E0277]: type parameter `B` must be deep-copy: it occurs as an element of a vector, boxed slice, or array in an ε-copy field
+ --> src/main.rs:6:10
+  |
+6 |     pos: [B; 4], // The positions of A, C, G, and T, in increasing order
+  |          ^^^^^^ if `B` were zero-copy, this field would ε-copy deserialize to a slice reference, a type not expressible in the source
+  |
+  = note: consider restricting type parameter `B` with trait `DeepCopy` (more targeted)
+  = note: alternatively, mark the field with `#[epserde(force_full_copy)]`
+  = note: alternatively, pin `B` to full-copy with `#[epserde(full_copy(B))]` on the type, which makes `B` full-copy in every field
+```
 
 In fact, you can do this even without type parameters: the fields of `Dna` could
 be references, that is, `&'a [u8]` and `[&'a [usize]; 4]`, and [another
