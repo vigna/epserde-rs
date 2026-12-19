@@ -1,0 +1,20 @@
+error[E0423]: cannot initialize a tuple struct which contains private fields
+ --> tests/fail/schema_non_exhaustive.rs:7:13
+  |
+7 |     let _ = Schema(Vec::new());
+  |             ^^^^^^
+  |
+  = note: a struct named `Schema` exists in another namespace
+
+error[E0639]: cannot create non-exhaustive struct using struct expression
+  --> tests/fail/schema_non_exhaustive.rs:8:13
+   |
+ 8 |       let _ = SchemaRow {
+   |  _____________^
+ 9 | |         field: String::new(),
+10 | |         ty: String::new(),
+11 | |         offset: 0,
+12 | |         size: 0,
+13 | |         align: 0,
+14 | |     };
+   | |_____^

@@ -1,0 +1,11 @@
+error[E0603]: enum `MemBackend` is private
+ --> tests/fail/mem_backend_private.rs:4:21
+  |
+4 | use epserde::deser::MemBackend;
+  |                     ^^^^^^^^^^ private enum
+  |
+note: the enum `MemBackend` is defined here
+ --> src/deser/mod.rs
+  |
+  | pub use mem_case::*;
+  |         ^^^^^^^^

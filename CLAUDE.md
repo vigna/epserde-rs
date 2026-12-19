@@ -84,11 +84,13 @@ The user-facing methods without suffix are safe: those of `Serialize` (`serializ
 
 ### MemCase & Backends
 
-`MemCase<T>` couples a deserialized instance with its memory backend (`MemBackend`), which can be `None` (owned), `Memory` (heap-allocated aligned buffer), or `Mmap` (memory-mapped file). This ensures the backing memory outlives borrowed references.
+`MemCase<T>` couples a deserialized instance with its memory backend (`MemBackend`, which is crate-private, as its variants depend on the features and contain types of other crates: `tests/fail/mem_backend_private.rs`), which can be `None` (owned), `Memory` (heap-allocated aligned buffer), or `Mmap` (memory-mapped file). This ensures the backing memory outlives borrowed references.
 
 The loading methods allocate more memory than the data needs (for alignment, and to have zeros after the data), but only the data is passed to the deserialization code (`deser_from_backend` takes a range), or truncated data would be completed with zeros.
 
 The implementations of the traits of `mem_dbg` for `MemCase` are written by hand, with bounds on the deserialization type for all lifetimes (`for<'a>`), as those of `Debug` and of the operators: no safe trait may receive the instance with lifetime `'static`, or a safe implementation could store a reference outliving the backend (`tests/fail/mem_case_static_mem_size.rs`).
+
+Public items that exist for derived code only are `#[doc(hidden)]` (e.g., `CovariantProof`, `EitherFullOrEpsCopy`, `DeepCopyInSeq`, `FullCopyConsistent`); `Schema` and `SchemaRow` are `#[non_exhaustive]`, so fields can be added. The helper traits (`SerHelper`, `DeserHelper`, `DeserFullHelper`, `DeserEpsHelper`) are deliberately public, as generic code needs them in bounds.
 
 ### Derive Macros (`epserde-derive/src`)
 
@@ -249,10 +251,6 @@ Work that the design of 1.0.0 left for later:
   of zero-copy values takes several times the time of
   `deserialize_full_unchecked`; the hidden `ReadWithPos::__remaining_hint`
   stays as it is until then.
-- The audit of the rest of the public surface: the helper traits
-  (`SerHelper`, `DeserHelper`, `DeserFullHelper`, `DeserEpsHelper`) and the
-  items that exist for the derive are public, as their counterparts of 0.13,
-  and public signatures mention types of other crates.
 - Making sux-rs and webgraph-rs compile against 1.0.0 (sux-rs names
   `DeserInner` in `bound(deser = "...")` attributes and uses the methods
   ending with `_checked`; webgraph-rs names `DeserInner` in bounds).

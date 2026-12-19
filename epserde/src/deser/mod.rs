@@ -235,6 +235,7 @@ architecture with incompatible alignment requirements."#
 /// mention this type.
 ///
 /// [`check_covariance!`]: crate::check_covariance
+#[doc(hidden)]
 pub struct CovariantProof<T>(core::marker::PhantomData<fn() -> T>);
 
 impl<T> CovariantProof<T> {
@@ -249,6 +250,7 @@ impl<T> CovariantProof<T> {
 /// This function can be used in custom implementations to verify field-level
 /// covariance without accessing [`CovariantProof`]'s constructor. In
 /// particular, it is used by the derive macro.
+#[doc(hidden)]
 #[inline(always)]
 pub fn __check_type_covariance<T: HasDeserType>() {
     let _ = T::__check_covariance(CovariantProof::<T::DeserType<'static>>::new());
@@ -1527,6 +1529,7 @@ pub trait DeserEpsInner: HasDeserType {
     note = "alternatively, mark the ε-copy field with `#[epserde(force_full_copy)]`",
     note = "alternatively, pin the parameter to full-copy with `#[epserde(full_copy({T}))]` on the type"
 )]
+#[doc(hidden)]
 pub trait EitherFullOrEpsCopy<T: ?Sized> {}
 
 impl<T: ?Sized> EitherFullOrEpsCopy<T> for T {}
@@ -1558,6 +1561,7 @@ impl<T: ?Sized> EitherFullOrEpsCopy<T> for T {}
     note = "alternatively, mark the field with `#[epserde(force_full_copy)]`",
     note = "alternatively, pin `{Self}` to full-copy with `#[epserde(full_copy({Self}))]` on the type, which makes `{Self}` full-copy in every field"
 )]
+#[doc(hidden)]
 pub trait DeepCopyInSeq {}
 
 #[diagnostic::do_not_recommend]
@@ -1591,6 +1595,7 @@ impl<T: crate::traits::DeepCopy> DeepCopyInSeq for T {}
     note = "consider removing that parameter from `#[epserde(full_copy(...))]`",
     note = "alternatively, mark this field with `#[epserde(force_full_copy)]`"
 )]
+#[doc(hidden)]
 pub trait FullCopyConsistent<Expected: ?Sized> {}
 
 impl<T: ?Sized> FullCopyConsistent<T> for T {}

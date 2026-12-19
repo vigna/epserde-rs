@@ -131,6 +131,7 @@ impl<F: WriteNoStd> WriteWithNames for WriterWithPos<'_, F> {}
 /// ancillary data such as option tags and slice lengths.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "mem_dbg", derive(mem_dbg::MemDbg, mem_dbg::MemSize))]
+#[non_exhaustive]
 pub struct SchemaRow {
     /// Name of the piece of data.
     pub field: String,
@@ -149,6 +150,7 @@ pub struct SchemaRow {
 #[cfg_attr(feature = "mem_dbg", derive(mem_dbg::MemDbg, mem_dbg::MemSize))]
 /// A vector containing all the fields written during serialization, including
 /// ancillary data such as slice lengths and [`Option`] tags.
+#[non_exhaustive]
 pub struct Schema(pub Vec<SchemaRow>);
 
 impl Schema {

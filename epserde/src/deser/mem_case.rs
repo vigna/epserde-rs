@@ -76,7 +76,7 @@ impl core::default::Default for Flags {
 /// [`MemBackend`].
 ///
 /// [`Memory`]: MemBackend::Memory
-pub type MemoryAlignment = crate::Aligned64;
+pub(crate) type MemoryAlignment = crate::Aligned64;
 
 /// Possible backends of a [`MemCase`]. The [`None`] variant is used when the
 /// instance is owned; the [`Memory`] variant is used when the instance has
@@ -86,10 +86,10 @@ pub type MemoryAlignment = crate::Aligned64;
 ///
 /// [`None`]: MemBackend::None
 /// [`Memory`]: MemBackend::Memory
-/// [`Mmap`]: https://docs.rs/epserde/latest/epserde/deser/mem_case/enum.MemBackend.html#variant.Mmap
+/// [`Mmap`]: MemBackend::Mmap
 #[derive(Debug)]
 #[cfg_attr(feature = "mem_dbg", derive(mem_dbg::MemDbg, mem_dbg::MemSize))]
-pub enum MemBackend {
+pub(crate) enum MemBackend {
     /// No backend. The instance is owned. This variant is returned by
     /// [`MemCase::encase`].
     None,
@@ -130,7 +130,7 @@ impl MemBackend {
     /// preceded by zeros.
     ///
     /// [owned]: MemBackend::None
-    pub fn as_bytes(&self) -> Option<&[u8]> {
+    pub(crate) fn as_bytes(&self) -> Option<&[u8]> {
         match self {
             MemBackend::None => None,
             MemBackend::Memory(mem) => {
@@ -195,8 +195,12 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
     }
 }
 
-/// A wrapper keeping together an immutable instance and the [`MemBackend`] it
-/// was deserialized from (or, possibly, an owned instance).
+/// A wrapper keeping together an immutable instance and the backend it was
+/// deserialized from (or, possibly, an owned instance).
+///
+/// The backend is either a heap-allocated memory region aligned to 64 bytes (see
+/// [`load_mem`] and [`read_mem`]) or a memory-mapped region (see [`load_mmap`],
+/// [`read_mmap`], and [`mmap`]). Owned instances have no backend.
 ///
 /// [`MemCase`] instances can not be cloned, but references to such instances
 /// can be shared freely. For convenience we provide delegations for [`AsRef`]
@@ -205,7 +209,7 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 ///
 /// A [`MemCase`] is parameterized by a type `S` implementing [`HasDeserType`],
 /// but it stores an inner instance of type [`DeserType<'static, S>`]. The
-/// references contained in the latter point inside the [`MemBackend`] (i.e., a
+/// references contained in the latter point inside the backend (i.e., a
 /// [`MemCase`] is in general self-referential). You must use [`uncase`] to get
 /// a reference to the inner instance.
 ///
@@ -216,7 +220,7 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 /// It is thus possible to treat ε-copy deserialized instances and owned
 /// instances uniformly using [`MemCase`]. The only drawback is that
 /// [`MemCase`] instances have a few dozen bytes of overhead due to the
-/// [`MemBackend`] instance they contain.
+/// backend they contain.
 ///
 /// Note that if you plan to bound with traits the behavior of [`MemCase`]
 /// instances, you should do so on the deserialization type associated with the
@@ -246,9 +250,14 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 ///    its owned constructors ([`Yoke::new_always_owned`], giving [`Yoke<Y,
 ///    ()>`][`Yoke`]) still require `Y: for<'a> Yokeable<'a>`, which a plain
 ///    user struct does not implement. Wrapping [`Yoke`] would therefore
-///    restrict [`encase`] to [`Yokeable`] types, whereas [`MemBackend::None`]
-///    supports any `T` directly.
+///    restrict [`encase`] to [`Yokeable`] types, whereas a [`MemCase`] without
+///    backend supports any `T` directly.
 ///
+/// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
+/// [`read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem
+/// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
+/// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
+/// [`mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap
 /// [`yoke`]: https://docs.rs/yoke/latest/yoke/
 /// [`Yoke`]: https://docs.rs/yoke/latest/yoke/struct.Yoke.html
 /// [`Yoke::new_always_owned`]: https://docs.rs/yoke/latest/yoke/struct.Yoke.html#method.new_always_owned

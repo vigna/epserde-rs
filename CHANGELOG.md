@@ -213,6 +213,20 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 - `ser::helpers::ser_zero_unchecked` does not exist: use
   `WriteWithNames::write_values` on a slice of one element.
 
+- The enum `MemBackend` and the type alias `MemoryAlignment` are private: they
+  were not mentioned by any public method, and the variants of the former
+  depended on the enabled features and on types of other crates.
+
+- `Schema` and `SchemaRow` are `#[non_exhaustive]`: their fields can be read,
+  but instances cannot be created outside the crate, except for the default
+  instance of `Schema`.
+
+- The items of `deser` used by derived code only (`CovariantProof`,
+  `EitherFullOrEpsCopy`, `DeepCopyInSeq`, `FullCopyConsistent`, and
+  `__check_type_covariance`) are hidden from the documentation, and they are
+  not part of the stable API. Hand-written implementations use
+  `check_covariance!` and `unsafe_assume_covariance!`.
+
 - `PhantomDeserData`, deprecated since 0.13.0, does not exist: use
   `PhantomData`. The type hash of a type changes with the replacement, so data
   serialized with `PhantomDeserData` must be serialized again.
