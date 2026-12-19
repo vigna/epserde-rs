@@ -298,7 +298,7 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
         return Err(no_effect(ident, "full_copy", "deserialization type"));
     }
     if let Some(ident) = attrs.phantom_params.first() {
-        return Err(no_effect(ident, "phantom", "deserialization type"));
+        return Err(no_effect(ident, "phantom", "impls"));
     }
     if let Some(pred) = attrs.deser_bounds.first().or(attrs.ser_bounds.first()) {
         return Err(no_effect(pred, "bound", "impls"));

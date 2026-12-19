@@ -67,9 +67,9 @@ impl CopySelector for Deep {
 /// [`ZeroCopy`] or [`DeepCopy`]. In the first case, vectors and boxed slices
 /// can be ε-copy deserialized using a reference to a slice. In the second case,
 /// slices will be deserialized element by element, and the result will be a
-/// fully deserialized vector or boxed slice. If you do not implement either of
-/// these traits, the type will not be serializable inside vectors or boxed
-/// slices.
+/// newly allocated vector or boxed slice of deserialized elements. If you do
+/// not implement either of these traits, the type will not be serializable
+/// inside vectors or boxed slices.
 ///
 /// If you use the provided derive macros all this logic will be hidden from
 /// you. You'll just have to add `#[epserde(zero_copy)]` to your structures (if

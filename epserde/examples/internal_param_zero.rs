@@ -6,15 +6,14 @@
  */
 
 //! Example of a zero-copy internal parameter, which is left untouched because
-//! of the `#[epserde(force_full_copy)]` marker on the field, but needs
-//! `ZeroCopy` to be implemented.
+//! of the `#[epserde(force_full_copy)]` marker on the field.
 //!
 //! Please compile with the "schema" feature to see the schema output.
 
 use epserde::{deser::DeserType, prelude::*, ser::SerType};
 
 #[derive(Epserde, Debug, PartialEq, Eq, Default, Clone)]
-struct Data<A: ZeroCopy> {
+struct Data<A> {
     #[epserde(force_full_copy)]
     a: Vec<A>,
 }

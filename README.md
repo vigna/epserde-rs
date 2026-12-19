@@ -449,10 +449,10 @@ struct MyStructParam<A> {
 # }
 ```
 
-The error reports that the trait bound `A: CopyType` is not satisfied: the
-derive can substitute `A` consistently in both fields only when it knows
-whether `A` is deep-copy or zero-copy, because `Vec<A>`'s deserialization type
-depends on that.
+The error reports that the type parameter `A` must be deep-copy, as it occurs as
+an element of a vector, and that `A` does not implement `CopyType`: the derive
+can substitute `A` consistently in both fields only when it knows whether `A` is
+deep-copy or zero-copy, because `Vec<A>`'s deserialization type depends on that.
 
 Adding a bound on `A` resolves the issue:
 
@@ -1437,17 +1437,18 @@ Given a type `S` with generics, a field is _full-copy_ if it mentions no
 lifetime parameter and does not contain type parameters outside those listed in
 the type-level attribute `#[epserde(full_copy(T, U, …))]`, or it is marked with
 `#[epserde(force_full_copy)]`. A field is _ε-copy_ otherwise. A type parameter
-`T` is _ε-copy_ if it appears in an ε-copy field, and is _full-copy_ if it
-appears in a full-copy field. Occurrences in a [`PhantomData`] or listed in the
-type-level attribute `#[epserde(phantom(T, U, …))]` are not accounted for. No
-type parameter can be both ε-copy and full-copy, and a special diagnostic is
-emitted if this happens. Analogously, a lifetime parameter is _ε-copy_ if it
-appears in an ε-copy field, and then it cannot appear in a full-copy field.
+`T` is _full-copy_ if it is listed in `#[epserde(full_copy(T, U, …))]` or it
+appears in a full-copy field, and is _ε-copy_ if it appears in an ε-copy field
+and is not listed. Occurrences in a [`PhantomData`] or listed in the type-level
+attribute `#[epserde(phantom(T, U, …))]` are not accounted for. No type
+parameter can be both ε-copy and full-copy, and a special diagnostic is emitted
+if this happens. Analogously, a lifetime parameter is _ε-copy_ if it appears in
+an ε-copy field, and then it cannot appear in a full-copy field.
 
-Note the interplay between the two attributes: `#[epserde(full_copy(T, U, …))]`
-helps defining the type of fields by pinning certain parameters initially to
-be full-copy, but ultimately the copy type of a type parameter depends on
-where its occurrences appear.
+Note that listing a parameter in `#[epserde(full_copy(T, U, …))]` is a
+declaration: an ε-copy field can contain a listed parameter if its type
+deserializes that parameter full-copy, but if its type deserializes that
+parameter ε-copy the code does not compile.
 
 The fundamental idea at the basis of ε-serde is that ε-copy parameters make it
 possible to deserialize a value so that it refers to serialized zero-copy data
