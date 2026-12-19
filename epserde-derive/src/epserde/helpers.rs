@@ -327,10 +327,10 @@ pub(crate) fn gen_zero_copy_impl(
         #[automatically_derived]
         impl #generics_for_impl ::epserde::deser::DeserFullInner for #name #generics_for_type #deser_full_where_clause
         {
-            fn _deser_full_inner(
-                backend: &mut impl ::epserde::deser::ReadWithPos,
+            fn _deser_full_inner<__Epserde__Backend: ::epserde::deser::ReadWithPos>(
+                backend: &mut __Epserde__Backend,
             ) -> ::core::result::Result<Self, ::epserde::deser::Error> {
-                ::epserde::deser::helpers::deser_full_zero::<Self>(backend)
+                ::epserde::deser::helpers::deser_full_zero::<Self, _>(backend)
             }
         }
 
@@ -557,8 +557,8 @@ pub(crate) fn gen_deep_copy_impl(
         quote! {
             #[automatically_derived]
             impl #generics_for_impl ::epserde::deser::DeserFullInner for #name #generics_for_type #deser_full_where_clause {
-                fn _deser_full_inner(
-                    backend: &mut impl ::epserde::deser::ReadWithPos,
+                fn _deser_full_inner<__Epserde__Backend: ::epserde::deser::ReadWithPos>(
+                    backend: &mut __Epserde__Backend,
                 ) -> ::core::result::Result<Self, ::epserde::deser::Error> {
                     use ::epserde::deser::DeserFullInner;
 

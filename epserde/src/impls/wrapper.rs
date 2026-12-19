@@ -193,7 +193,7 @@ macro_rules! impl_all {
 
         impl<T: DeserFullInner> DeserFullInner for $type<T> {
             #[inline(always)]
-            fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
                 <T as DeserFullInner>::_deser_full_inner(backend).map($type::new)
             }
         }

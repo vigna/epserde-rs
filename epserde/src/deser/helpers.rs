@@ -76,14 +76,14 @@ pub(crate) fn check_zero_bits<T: ZeroCopy>(bytes: &[u8]) -> deser::Result<()> {
 
 /// Full-copy deserializes a zero-copy structure.
 ///
-/// In checked mode (see [`ReadWithPos::is_checked`]), the values are
+/// In checked mode (see [`ReadWithPos::CHECKED`]), the values are
 /// validated with [`ZeroCopy::is_valid_bits`].
-pub fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<T> {
+pub fn deser_full_zero<T: ZeroCopy, B: ReadWithPos>(backend: &mut B) -> deser::Result<T> {
     // The data is copied, so its address is irrelevant
     backend.skip_padding::<T>()?;
     let mut buf = MaybeUninit::<T>::uninit();
     let ptr = buf.as_mut_ptr() as *mut u8;
-    if backend.is_checked() {
+    if B::CHECKED {
         // In checked mode read_exact must not see uninitialized memory.
         // The memory is zeroed in place, as moving a MaybeUninit<T> does
         // not preserve the padding of T.
@@ -97,7 +97,7 @@ pub fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Re
     // read the buffer it receives.
     let slice = unsafe { core::slice::from_raw_parts_mut(ptr, core::mem::size_of::<T>()) };
     backend.read_exact(slice)?;
-    if backend.is_checked() {
+    if B::CHECKED {
         check_zero_bits::<T>(slice)?;
     }
     // SAFETY: in checked mode the bytes, which were initialized before the
@@ -109,7 +109,7 @@ pub fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Re
 
 /// Full-copy deserializes a vector of zero-copy structures.
 ///
-/// In checked mode (see [`ReadWithPos::is_checked`]), the values are
+/// In checked mode (see [`ReadWithPos::CHECKED`]), the values are
 /// validated with [`ZeroCopy::is_valid_bits`].
 ///
 /// Note that this method uses a single [`ReadNoStd::read_exact`] call to read
@@ -119,7 +119,7 @@ pub fn deser_full_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Re
 // it is an element of another vector: otherwise, it is written in memory and
 // immediately read with registers of a different size, which is slow
 #[inline(always)]
-pub fn deser_full_vec_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser::Result<Vec<T>> {
+pub fn deser_full_vec_zero<T: ZeroCopy, B: ReadWithPos>(backend: &mut B) -> deser::Result<Vec<T>> {
     let len = usize::_deser_full_inner(backend)?;
     // The data is copied, so its address is irrelevant
     backend.skip_padding::<T>()?;
@@ -131,7 +131,7 @@ pub fn deser_full_vec_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser
     let num_bytes = layout.size();
     let mut res: Vec<T> = Vec::new();
     if num_bytes != 0 {
-        if backend.is_checked() {
+        if B::CHECKED {
             // If the vector fits in the hint on the length of the input, or it
             // is short, we allocate it at once; otherwise, we read in chunks,
             // so memory usage is proportional to the length of the input, and a
@@ -151,7 +151,7 @@ pub fn deser_full_vec_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser
         //
         // SAFETY: the layout has nonzero size, as num_bytes is not zero
         let ptr = unsafe {
-            if backend.is_checked() {
+            if B::CHECKED {
                 alloc_zeroed(layout)
             } else {
                 alloc(layout)
@@ -171,7 +171,7 @@ pub fn deser_full_vec_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser
         // the buffer it receives.
         let bytes = unsafe { core::slice::from_raw_parts_mut(ptr as *mut u8, num_bytes) };
         backend.read_exact(bytes)?;
-        if backend.is_checked() {
+        if B::CHECKED {
             check_zero_bits::<T>(bytes)?;
         }
     }
@@ -189,8 +189,8 @@ pub fn deser_full_vec_zero<T: ZeroCopy>(backend: &mut impl ReadWithPos) -> deser
 /// a time, and appends them to a vector.
 #[cold]
 #[inline(never)]
-fn read_in_chunks<T: ZeroCopy>(
-    backend: &mut impl ReadWithPos,
+fn read_in_chunks<T: ZeroCopy, B: ReadWithPos>(
+    backend: &mut B,
     res: &mut Vec<T>,
     len: usize,
     chunk_len: usize,
@@ -221,8 +221,8 @@ fn read_in_chunks<T: ZeroCopy>(
 }
 
 /// Full-copy deserializes a vector of deep-copy structures.
-pub fn deser_full_vec_deep<T: DeepCopy + DeserFullInner>(
-    backend: &mut impl ReadWithPos,
+pub fn deser_full_vec_deep<T: DeepCopy + DeserFullInner, B: ReadWithPos>(
+    backend: &mut B,
 ) -> deser::Result<Vec<T>> {
     read_vec(backend, |backend| T::_deser_full_inner(backend))
 }
@@ -230,7 +230,7 @@ pub fn deser_full_vec_deep<T: DeepCopy + DeserFullInner>(
 /// ε-copy deserializes a reference to a zero-copy structure backed by the `data`
 /// field of `backend`.
 ///
-/// In checked mode (see [`ReadWithPos::is_checked`]), the values are
+/// In checked mode (see [`ReadWithPos::CHECKED`]), the values are
 /// validated with [`ZeroCopy::is_valid_bits`].
 pub fn deser_eps_zero<'a, T: for<'b> ZeroCopy<Type<'b> = &'b T>, const CHECKED: bool>(
     backend: &mut SliceWithPos<'a, CHECKED>,
@@ -244,7 +244,7 @@ pub fn deser_eps_zero<'a, T: for<'b> ZeroCopy<Type<'b> = &'b T>, const CHECKED: 
 /// ε-copy deserializes a reference to a slice of zero-copy structures backed by
 /// the `data` field of `backend`.
 ///
-/// In checked mode (see [`ReadWithPos::is_checked`]), the values are
+/// In checked mode (see [`ReadWithPos::CHECKED`]), the values are
 /// validated with [`ZeroCopy::is_valid_bits`].
 pub fn deser_eps_slice_zero<'a, T: ZeroCopy, const CHECKED: bool>(
     backend: &mut SliceWithPos<'a, CHECKED>,
@@ -265,7 +265,7 @@ pub fn deser_eps_vec_deep<'a, T: DeepCopy + DeserEpsInner, const CHECKED: bool>(
 /// current position, which must be already aligned for `T`, and moves the
 /// position after the sequence.
 ///
-/// In checked mode (see [`ReadWithPos::is_checked`]), the values are
+/// In checked mode (see [`ReadWithPos::CHECKED`]), the values are
 /// validated with [`ZeroCopy::is_valid_bits`]. In both modes, the address of
 /// the values is tested, and [`AlignmentError`] is returned if it is not
 /// sufficiently aligned for `T`.
@@ -289,7 +289,7 @@ fn eps_values<'a, T: ZeroCopy, const CHECKED: bool>(
     let Some(block) = backend.data.get(..bytes) else {
         return Err(deser::Error::ReadError);
     };
-    if backend.is_checked() {
+    if CHECKED {
         check_zero_bits::<T>(block)?;
     }
     // The address is tested before the reference is created, as the block
@@ -321,7 +321,7 @@ fn read_vec<B: ReadWithPos, U>(
     // In checked mode the length comes from untrusted input, so we limit
     // preallocation (see checked_prealloc_len) and let the vector grow as
     // elements are read.
-    let prealloc = if backend.is_checked() {
+    let prealloc = if B::CHECKED {
         checked_prealloc_len::<U>(len, backend.__remaining_hint())
     } else {
         len

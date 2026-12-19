@@ -72,7 +72,7 @@ macro_rules! impl_seq {
             $ty: DeserFullHelper<<T as CopyType>::Copy>,
         {
             #[inline(always)]
-            fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
                 <$ty as DeserFullHelper<<T as CopyType>::Copy>>::_deser_full_inner_impl(backend)
             }
         }
@@ -98,7 +98,7 @@ macro_rules! impl_seq {
 
         impl<T: ZeroCopy> DeserFullHelper<Zero> for $ty {
             #[inline(always)]
-            fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            fn _deser_full_inner_impl<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
                 Ok(deser_full_vec_zero(backend)?.into())
             }
         }
@@ -119,7 +119,7 @@ macro_rules! impl_seq {
 
         impl<T: DeepCopy + DeserFullInner> DeserFullHelper<Deep> for $ty {
             #[inline(always)]
-            fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            fn _deser_full_inner_impl<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
                 Ok(deser_full_vec_deep(backend)?.into())
             }
         }

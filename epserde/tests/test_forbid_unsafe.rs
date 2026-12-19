@@ -58,7 +58,7 @@ impl<T: Deser> Deser for Holder<T> {
 }
 
 impl<T: DeserFullInner> DeserFullInner for Holder<T> {
-    fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+    fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
         Ok(Holder(T::_deser_full_inner(backend)?))
     }
 }

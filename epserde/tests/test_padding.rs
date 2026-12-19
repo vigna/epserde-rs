@@ -642,8 +642,8 @@ mod hand {
     }
 
     impl DeserFullInner for Hand {
-        fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
-            deser_full_zero::<Self>(backend)
+        fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
+            deser_full_zero::<Self, _>(backend)
         }
     }
 

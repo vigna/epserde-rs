@@ -87,7 +87,7 @@ impl SerInner for FullOnly {
 }
 
 impl DeserFullInner for FullOnly {
-    fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+    fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
         Ok(FullOnly(<Vec<u8>>::_deser_full_inner(backend)?))
     }
 }

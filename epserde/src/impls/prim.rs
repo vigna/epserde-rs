@@ -88,7 +88,7 @@ macro_rules! impl_prim_ser_des {
 
         impl DeserFullInner for $ty {
             #[inline(always)]
-            fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<$ty> {
+            fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<$ty> {
                 let mut buf = [0; size_of::<$ty>()];
                 backend.read_exact(&mut buf)?;
                 Ok(<$ty>::from_ne_bytes(buf))
@@ -153,9 +153,9 @@ macro_rules! impl_prim_ser_des_via {
             // clippy, makes the unchecked-conversion contract explicit: no
             // validation happens there.
             #[allow(clippy::transmute_int_to_bool)]
-            fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
                 let value = <$base>::_deser_full_inner(backend)?;
-                if backend.is_checked() && !$is_valid(value) {
+                if B::CHECKED && !$is_valid(value) {
                     return Err(deser::Error::InvalidValue(stringify!($ty)));
                 }
                 // SAFETY: in checked mode the value has just been validated;
@@ -275,7 +275,7 @@ macro_rules! impl_unit_ser_des {
 
         impl<$($g)*> DeserFullInner for $ty {
             #[inline(always)]
-            fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            fn _deser_full_inner<B: ReadWithPos>(_backend: &mut B) -> deser::Result<Self> {
                 Ok($value)
             }
         }
@@ -421,7 +421,8 @@ macro_rules! impl_enum {
 
         impl<$($p: DeserFullInner),+> DeserFullInner for $ty<$($p),+> {
             #[inline(always)]
-            fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            // The parameter is not named B, as ControlFlow has a parameter B
+            fn _deser_full_inner<R: ReadWithPos>(backend: &mut R) -> deser::Result<Self> {
                 match u8::_deser_full_inner(backend)? {
                     $($tag => Ok($ty::$variant $(($q::_deser_full_inner(backend)?))?),)+
                     tag => Err(deser::Error::InvalidTag(tag as usize)),

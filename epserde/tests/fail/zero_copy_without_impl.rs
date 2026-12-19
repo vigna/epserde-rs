@@ -49,7 +49,7 @@ impl Deser for Claimed {
 }
 
 impl DeserFullInner for Claimed {
-    fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+    fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
         Ok(Claimed(u32::_deser_full_inner(backend)?))
     }
 }

@@ -10,17 +10,24 @@ use anyhow::Result;
 use epserde::deser::{ReadNoStd, ReaderWithPos};
 use epserde::prelude::*;
 
+/// The mode of a backend is a constant of its type.
+const fn mode_of<B: ReadWithPos>(_backend: &B) -> bool {
+    B::CHECKED
+}
+
 #[test]
 fn test_mode_of_backends() -> Result<()> {
     let bytes = [0_u8; 4];
-    assert!(SliceWithPos::new(&bytes).is_checked());
+    assert!(mode_of(&SliceWithPos::new(&bytes)));
     // SAFETY: nothing is read from the backend
-    assert!(!unsafe { SliceWithPos::new_unchecked(&bytes) }.is_checked());
+    assert!(!mode_of(&unsafe { SliceWithPos::new_unchecked(&bytes) }));
     let mut reader = &bytes[..];
-    assert!(ReaderWithPos::new(&mut reader).is_checked());
+    assert!(mode_of(&ReaderWithPos::new(&mut reader)));
     let mut reader = &bytes[..];
     // SAFETY: nothing is read from the backend
-    assert!(!unsafe { ReaderWithPos::new_unchecked(&mut reader) }.is_checked());
+    assert!(!mode_of(&unsafe {
+        ReaderWithPos::new_unchecked(&mut reader)
+    }));
     Ok(())
 }
 
@@ -28,20 +35,15 @@ fn test_mode_of_backends() -> Result<()> {
 fn test_backends_in_the_same_mode() -> Result<()> {
     let bytes = [0_u8; 4];
     let checked = SliceWithPos::new(&bytes);
-    assert!(checked.slice_in_mode(&bytes).is_checked());
+    assert!(mode_of(&checked.slice_in_mode(&bytes)));
     let mut reader = &bytes[..];
-    assert!(checked.reader_in_mode(&mut reader).is_checked());
+    assert!(mode_of(&checked.reader_in_mode(&mut reader)));
     // SAFETY: nothing is read from the backend
     let unchecked = unsafe { SliceWithPos::new_unchecked(&bytes) };
-    assert!(!unchecked.slice_in_mode(&bytes).is_checked());
+    assert!(!mode_of(&unchecked.slice_in_mode(&bytes)));
     let mut reader = &bytes[..];
-    assert!(!unchecked.reader_in_mode(&mut reader).is_checked());
+    assert!(!mode_of(&unchecked.reader_in_mode(&mut reader)));
     Ok(())
-}
-
-/// The mode of a backend is a constant of its type.
-const fn mode_of<B: ReadWithPos>(_backend: &B) -> bool {
-    B::CHECKED
 }
 
 #[test]
@@ -74,7 +76,7 @@ fn interleave(backend: &mut impl ReadWithPos, data: &[u8]) -> Result<([u8; 2], [
     backend.read_exact(&mut buf[..1])?;
     slice.read_exact(&mut buf[1..])?;
     inner.read_exact(&mut buf[1..])?;
-    Ok((buf, [slice.is_checked(), inner.is_checked()]))
+    Ok((buf, [mode_of(&slice), mode_of(&inner)]))
 }
 
 #[test]

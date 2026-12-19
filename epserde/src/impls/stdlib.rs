@@ -108,7 +108,7 @@ macro_rules! impl_range {
 
         impl<Idx: DeserFullInner> DeserFullInner for $ty<Idx> {
             #[inline(always)]
-            fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
                 $(let $field = Idx::_deser_full_inner(backend)?;)+
                 Ok($new)
             }

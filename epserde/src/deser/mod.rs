@@ -1423,7 +1423,7 @@ pub trait DeserFullInner: Sized {
     /// the backend.
     ///
     /// [mode]: ReadWithPos::CHECKED
-    fn _deser_full_inner(backend: &mut impl ReadWithPos) -> Result<Self>;
+    fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> Result<Self>;
 }
 
 /// Inner trait to implement ε-copy deserialization of a type.
@@ -1756,7 +1756,7 @@ pub trait DeserHelper<T: CopySelector> {
 )]
 pub trait DeserFullHelper<T: CopySelector>: Sized {
     /// The implementation of [`DeserFullInner::_deser_full_inner`].
-    fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> Result<Self>;
+    fn _deser_full_inner_impl<B: ReadWithPos>(backend: &mut B) -> Result<Self>;
 }
 
 /// A helper trait that makes it possible to implement differently ε-copy

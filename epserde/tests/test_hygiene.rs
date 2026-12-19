@@ -79,3 +79,27 @@ fn test_validation_with_intruder() -> Result<()> {
     assert_eq!(check(Choice::B(true))?, tag_bytes + 1);
     Ok(())
 }
+
+// The names of the parameters of a type do not clash with those of the
+// parameters of the generated methods
+#[derive(Epserde, Debug, PartialEq, Clone)]
+struct BackendParams<B, Backend> {
+    b: B,
+    backend: Backend,
+}
+
+#[test]
+fn test_parameter_names() -> Result<()> {
+    let value = BackendParams {
+        b: vec![1_u64],
+        backend: 2_u8,
+    };
+    let mut cursor = <AlignedCursor<Aligned16>>::new();
+    value.serialize(&mut cursor)?;
+    cursor.set_position(0);
+    assert_eq!(
+        <BackendParams<Vec<u64>, u8>>::deserialize_full(&mut cursor)?,
+        value
+    );
+    Ok(())
+}

@@ -79,7 +79,7 @@ fn test_tuple_is_zero_copy_forwarded() {
     }
 
     impl DeserFullInner for Fake {
-        fn _deser_full_inner(_backend: &mut impl ReadWithPos) -> epserde::deser::Result<Self> {
+        fn _deser_full_inner<B: ReadWithPos>(_backend: &mut B) -> epserde::deser::Result<Self> {
             Ok(Fake(0))
         }
     }

@@ -68,9 +68,9 @@ impl Deser for String {
 }
 
 impl DeserFullInner for String {
-    fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+    fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
         let slice = deser_full_vec_zero(backend)?;
-        if backend.is_checked() {
+        if B::CHECKED {
             return String::from_utf8(slice).map_err(|e| deser::Error::InvalidUtf8(e.utf8_error()));
         }
         // SAFETY: the backend is in unchecked mode, as in checked mode we
@@ -88,7 +88,7 @@ impl DeserEpsInner for String {
         backend: &mut SliceWithPos<'a, CHECKED>,
     ) -> deser::Result<Self::Type<'a>> {
         let slice = deser_eps_slice_zero(backend)?;
-        if backend.is_checked() {
+        if CHECKED {
             return core::str::from_utf8(slice).map_err(deser::Error::InvalidUtf8);
         }
         // SAFETY: the backend is in unchecked mode, as in checked mode we
@@ -124,7 +124,7 @@ impl Deser for Box<str> {
 
 impl DeserFullInner for Box<str> {
     #[inline(always)]
-    fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+    fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
         Ok(String::_deser_full_inner(backend)?.into_boxed_str())
     }
 }

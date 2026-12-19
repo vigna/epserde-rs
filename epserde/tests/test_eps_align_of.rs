@@ -452,7 +452,7 @@ mod too_small {
     }
 
     impl DeserFullInner for TooSmall {
-        fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+        fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
             deser_full_zero(backend)
         }
     }

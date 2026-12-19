@@ -129,15 +129,6 @@ pub trait ReadWithPos: ReadNoStd + Sized + sealed::SealedBackend {
     /// [`reader_in_mode`]: ReadWithPos::reader_in_mode
     type ReaderBackend<'b, F: ReadNoStd + 'b>: ReadWithPos;
 
-    /// Returns whether the backend is in checked mode, that is, the constant
-    /// [`CHECKED`].
-    ///
-    /// [`CHECKED`]: ReadWithPos::CHECKED
-    #[inline(always)]
-    fn is_checked(&self) -> bool {
-        Self::CHECKED
-    }
-
     /// Returns the current position.
     fn pos(&self) -> usize;
 

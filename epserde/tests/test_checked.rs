@@ -1679,7 +1679,7 @@ mod framed {
     }
 
     impl DeserFullInner for Framed {
-        fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+        fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
             let blob = <Vec<u8>>::_deser_full_inner(backend)?;
             let mut blob = blob.as_slice();
             let mut inner = backend.reader_in_mode(&mut blob);

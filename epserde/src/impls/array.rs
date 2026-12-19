@@ -127,7 +127,7 @@ where
     [T; N]: DeserFullHelper<<T as CopyType>::Copy>,
 {
     #[inline(always)]
-    fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+    fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
         <[T; N] as DeserFullHelper<<T as CopyType>::Copy>>::_deser_full_inner_impl(backend)
     }
 }
@@ -152,7 +152,7 @@ impl<T: ZeroCopy, const N: usize> DeserHelper<Zero> for [T; N] {
 
 impl<T: ZeroCopy, const N: usize> DeserFullHelper<Zero> for [T; N] {
     #[inline(always)]
-    fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+    fn _deser_full_inner_impl<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
         deser_full_zero(backend)
     }
 }
@@ -208,7 +208,7 @@ impl<T: DeepCopy + Deser, const N: usize> DeserHelper<Deep> for [T; N] {
 }
 
 impl<T: DeepCopy + DeserFullInner, const N: usize> DeserFullHelper<Deep> for [T; N] {
-    fn _deser_full_inner_impl(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+    fn _deser_full_inner_impl<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
         try_init_array(|| T::_deser_full_inner(backend))
     }
 }

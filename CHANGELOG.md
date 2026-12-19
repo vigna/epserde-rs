@@ -16,7 +16,7 @@ what 0.13 serialized, with the exception of types containing
 | The feature `checked` (default) enables the safe methods | No feature is involved: remove `checked` from the features you enable |
 | `unsafe impl Checkable`, `#[epserde(checkable)]`, `assert_checkable!`, bounds `T: Checkable` | They do not exist: remove them |
 | `checkable_constants!` inside `unsafe impl Checkable` | `chain_constants!`, with the same syntax, inside `impl SerInner` |
-| `unsafe fn _ser_inner`, `_deser_full_inner`, `_deser_eps_inner`; `unsafe` blocks to invoke them and the helpers | Safe functions; `_deser_eps_inner` has the parameter `const CHECKED: bool` |
+| `unsafe fn _ser_inner`, `_deser_full_inner`, `_deser_eps_inner`; `unsafe` blocks to invoke them and the helpers | Safe functions; `_deser_full_inner` has the parameter `B: ReadWithPos`, the type of the backend, and `_deser_eps_inner` the parameter `const CHECKED: bool` |
 | `unsafe impl CopyType`, with the optional items `ANY_BITS`, `is_valid_bits`, `NO_PADDING`, `clear_padding` | `impl CopyType`; zero-copy types also `unsafe impl ZeroCopy`, with the required items `ANY_BITS`, `is_valid_bits`, `NO_PADDING_BYTES`, `clear_padding_bytes` |
 | `use epserde::prelude::*` brings the methods into scope | The same: the prelude exports the new traits |
 | `use epserde::deser::Deserialize` brings the methods into scope | The methods are in `DeserializeFull` and `DeserializeEps`; code with a bound `T: Deserialize` invokes them on `T` without imports |
@@ -27,7 +27,7 @@ what 0.13 serialized, with the exception of types containing
 | One hand-written `impl DeserInner` with both methods | Up to three implementations (`Deser`, `DeserFullInner`, `DeserEpsInner`); `EPS_ALIGN_OF` is required |
 | A method that panics or returns `FullCopyUnsupported` | The trait is not implemented |
 | `SliceWithPos::new` and `ReaderWithPos::new` create a backend in unchecked mode, `new_checked` in checked mode | `new` creates a backend in checked mode, the unsafe `new_unchecked` in unchecked mode |
-| `ReadWithPos` can be implemented, and has the run-time method `is_checked` | It is sealed; the mode is the associated constant `CHECKED`, which `is_checked` returns |
+| `ReadWithPos` can be implemented, and has the run-time method `is_checked` | It is sealed; the mode is the associated constant `CHECKED`, written `B::CHECKED` in `_deser_full_inner` |
 | `PhantomDeserData<T>` | `PhantomData<T>`; the type hash changes |
 
 The methods are renamed as follows:
@@ -170,11 +170,15 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   is `true`. `SliceWithPos::new` and `ReaderWithPos::new` create a backend in
   checked mode (in 0.13, in unchecked mode), the unsafe `new_unchecked` creates
   a backend in unchecked mode, and `new_checked` does not exist. `ReadWithPos`
-  has an associated constant `CHECKED`, which `is_checked` returns, and the new
+  has an associated constant `CHECKED`, which replaces `is_checked`, and the new
   methods `slice_in_mode` and `reader_in_mode`, which return a backend in the
   mode of their receiver, for code creating a backend while deserializing.
   `ReadWithPos` is sealed: `SliceWithPos` and `ReaderWithPos` are the only
-  backends.
+  backends. The type of the backend is a named parameter of `_deser_full_inner`
+  (`fn _deser_full_inner<B: ReadWithPos>(backend: &mut B)`), so that its code can
+  write `B::CHECKED`, and of the helpers `deser_full_zero`,
+  `deser_full_vec_zero`, and `deser_full_vec_deep`: if you specify their type
+  arguments, add `_` (e.g., `deser_full_zero::<T, _>`).
 
 - The constants `NO_PADDING`, `NO_BIT_SCAN`, `NO_UTF8_SCAN`, and `ASSERTIONS`,
   on which the attributes and the macros asserting properties of types are

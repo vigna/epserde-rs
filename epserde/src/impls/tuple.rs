@@ -166,9 +166,9 @@ macro_rules! impl_tuples {
         }
 
         impl<T: ZeroCopy> DeserFullInner for ($($t,)*) {
-            fn _deser_full_inner(backend: &mut impl ReadWithPos) -> deser::Result<Self> {
+            fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
                 const { Self::ASSERT_LAYOUT };
-                deser_full_zero::<($($t,)*)>(backend)
+                deser_full_zero::<($($t,)*), _>(backend)
             }
         }
 
