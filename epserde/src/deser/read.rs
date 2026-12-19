@@ -122,12 +122,12 @@ pub trait ReadWithPos: ReadNoStd + Sized + sealed::SealedBackend {
     /// The type of the backends returned by [`slice_in_mode`].
     ///
     /// [`slice_in_mode`]: ReadWithPos::slice_in_mode
-    type SliceInMode<'b>: ReadWithPos;
+    type SliceBackend<'b>: ReadWithPos;
 
     /// The type of the backends returned by [`reader_in_mode`].
     ///
     /// [`reader_in_mode`]: ReadWithPos::reader_in_mode
-    type ReaderInMode<'b, F: ReadNoStd + 'b>: ReadWithPos;
+    type ReaderBackend<'b, F: ReadNoStd + 'b>: ReadWithPos;
 
     /// Returns whether the backend is in checked mode, that is, the constant
     /// [`CHECKED`].
@@ -169,7 +169,7 @@ pub trait ReadWithPos: ReadNoStd + Sized + sealed::SealedBackend {
     /// read in the mode of the backend the code was given.
     ///
     /// [`reader_in_mode`]: ReadWithPos::reader_in_mode
-    fn slice_in_mode<'b>(&self, data: &'b [u8]) -> Self::SliceInMode<'b>;
+    fn slice_in_mode<'b>(&self, data: &'b [u8]) -> Self::SliceBackend<'b>;
 
     /// Returns a backend reading from `reader` in the mode of this backend.
     ///
@@ -178,7 +178,7 @@ pub trait ReadWithPos: ReadNoStd + Sized + sealed::SealedBackend {
     /// read in the mode of the backend the code was given.
     ///
     /// [`slice_in_mode`]: ReadWithPos::slice_in_mode
-    fn reader_in_mode<'b, F: ReadNoStd>(&self, reader: &'b mut F) -> Self::ReaderInMode<'b, F>;
+    fn reader_in_mode<'b, F: ReadNoStd>(&self, reader: &'b mut F) -> Self::ReaderBackend<'b, F>;
 
     /// Returns a hint on the number of bytes left in the backend, if
     /// available.

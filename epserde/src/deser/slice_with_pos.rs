@@ -126,8 +126,8 @@ impl<const CHECKED: bool> sealed::SealedBackend for SliceWithPos<'_, CHECKED> {}
 
 impl<const CHECKED: bool> ReadWithPos for SliceWithPos<'_, CHECKED> {
     const CHECKED: bool = CHECKED;
-    type SliceInMode<'b> = SliceWithPos<'b, CHECKED>;
-    type ReaderInMode<'b, F: ReadNoStd + 'b> = ReaderWithPos<'b, F, CHECKED>;
+    type SliceBackend<'b> = SliceWithPos<'b, CHECKED>;
+    type ReaderBackend<'b, F: ReadNoStd + 'b> = ReaderWithPos<'b, F, CHECKED>;
 
     fn pos(&self) -> usize {
         self.pos

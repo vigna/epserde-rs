@@ -20,8 +20,8 @@ impl ReadNoStd for Liar {
 
 impl ReadWithPos for Liar {
     const CHECKED: bool = false;
-    type SliceInMode<'b> = SliceWithPos<'b, false>;
-    type ReaderInMode<'b, F: ReadNoStd + 'b> = ReaderWithPos<'b, F, false>;
+    type SliceBackend<'b> = SliceWithPos<'b, false>;
+    type ReaderBackend<'b, F: ReadNoStd + 'b> = ReaderWithPos<'b, F, false>;
 
     fn pos(&self) -> usize {
         0
