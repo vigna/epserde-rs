@@ -247,8 +247,7 @@ to such an array:
 let s = [0_usize; 1000];
 
 // Serialize it
-let mut file = std::env::temp_dir();
-file.push("serialized0");
+let file = std::env::temp_dir().join("array");
 s.serialize_checked(&mut std::fs::File::create(&file)?)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
@@ -327,8 +326,7 @@ slice.
 let s = vec![0; 1000];
 
 // Serialize it
-let mut file = std::env::temp_dir();
-file.push("serialized1");
+let file = std::env::temp_dir().join("vector");
 s.serialize_checked(&mut std::fs::File::create(&file)?)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
@@ -390,8 +388,7 @@ struct Data {
 let s = vec![Data { foo: 0, bar: 0 }; 1000];
 
 // Serialize it
-let mut file = std::env::temp_dir();
-file.push("serialized2");
+let file = std::env::temp_dir().join("zero_copy_structs");
 s.serialize_checked(&mut std::fs::File::create(&file)?)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
@@ -443,8 +440,7 @@ struct MyStruct<A> {
 // Create a structure where A is a Vec<isize>
 let s: MyStruct<Vec<isize>> = MyStruct { id: 0, data: vec![0, 1, 2, 3] };
 // Serialize it
-let mut file = std::env::temp_dir();
-file.push("serialized3");
+let file = std::env::temp_dir().join("struct_with_param");
 s.store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
@@ -501,8 +497,7 @@ type MyStruct = MyStructParam<Vec<isize>>;
 // Create a structure where A is a Vec<isize>
 let s = MyStruct { id: 0, data: vec![0, 1, 2, 3] };
 // Serialize it
-let mut file = std::env::temp_dir();
-file.push("serialized4");
+let file = std::env::temp_dir().join("struct_with_method");
 s.store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
@@ -581,8 +576,7 @@ struct MyStructRec<A: DeepCopy> {
 // Create a structure where A is a Vec<isize>
 let s = MyStructRec { data: vec![vec![0, 1, 2, 3], vec![4, 5, 6, 7]] };
 // Serialize it
-let mut file = std::env::temp_dir();
-file.push("serialized5");
+let file = std::env::temp_dir().join("nested_vectors");
 s.store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
@@ -614,8 +608,7 @@ struct MyStruct(Vec<isize>);
 
 let s = MyStruct(vec![0, 1, 2, 3]);
 // Serialize it
-let mut file = std::env::temp_dir();
-file.push("serialized6");
+let file = std::env::temp_dir().join("struct_without_params");
 s.store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
@@ -651,8 +644,7 @@ struct MyStruct<A: ZeroCopy> {
 // Create a structure where A is an i32
 let s: MyStruct<i32> = MyStruct { data: 0 };
 // Serialize it
-let mut file = std::env::temp_dir();
-file.push("serialized7");
+let file = std::env::temp_dir().join("zero_copy_struct_with_param");
 s.store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
@@ -687,8 +679,7 @@ enum Enum<T=Vec<usize>> {
 // This enum has T=Vec<i32> by type inference
 let e = Enum::B(vec![0, 1, 2, 3]);
 // Serialize it
-let mut file = std::env::temp_dir();
-file.push("serialized8");
+let file = std::env::temp_dir().join("enum");
 e.store_checked(&file)?;
 // Deserializing using just Enum will fail, as the type parameter
 // by default is Vec<usize>
@@ -755,8 +746,7 @@ let s = Shape {
     closed: false,
 };
 
-let mut file = std::env::temp_dir();
-file.push("serialized_checked");
+let file = std::env::temp_dir().join("corrupted_shape");
 s.store_checked(&file)?;
 
 // Corrupting the last byte, which is the bool field, yields an error
@@ -791,8 +781,7 @@ let s = Shape {
     closed: false,
 };
 
-let mut file = std::env::temp_dir();
-file.push("serialized_unchecked");
+let file = std::env::temp_dir().join("shape_of_flags");
 // SAFETY: Shape<Vec<bool>> has a derived implementation
 unsafe { s.store_unchecked(&file)? };
 
@@ -874,8 +863,7 @@ let v = vec![0, 1, 2, 3];
 // This is a slice
 let s: &[i32] = v.as_ref();
 // Serialize it
-let mut file = std::env::temp_dir();
-file.push("serialized9");
+let file = std::env::temp_dir().join("slice");
 s.store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
@@ -934,8 +922,7 @@ struct Inner<T>(T);
 struct Outer<T>(#[epserde(force_full_copy)] Inner<T>);
 
 let s: Outer<Vec<isize>> = Outer(Inner(vec![0, 1, 2, 3]));
-let mut file = std::env::temp_dir();
-file.push("serialized10");
+let file = std::env::temp_dir().join("force_full_copy");
 s.store_checked(&file)?;
 let b = std::fs::read(&file)?;
 
@@ -1074,8 +1061,7 @@ let v = vec![0, 1, 2, 3];
 // This is an iterator
 let i: Iter<'_, i32> = v.iter();
 // Serialize it by wrapping it in a SerIter
-let mut file = std::env::temp_dir();
-file.push("serialized11");
+let file = std::env::temp_dir().join("iterator");
 SerIter::<i32, _>::from(i).store_checked(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
@@ -1130,8 +1116,7 @@ use std::io::{BufReader, BufWriter, Seek, SeekFrom, Write};
 let v: Vec<u8> = vec![0, 1, 2];
 let w: Vec<u64> = vec![3, 4, 5];
 
-let mut file = std::env::temp_dir();
-file.push("serialized_several");
+let file = std::env::temp_dir().join("two_vectors");
 let mut writer = BufWriter::new(std::fs::File::create(&file)?);
 
 // Serialize the first vector, which starts at position zero
@@ -1251,8 +1236,7 @@ unsafe impl Checkable for S<'_> {
 
 let s = [0_u8, 1, 2, 3];
 let v = S(&s);
-let mut file = std::env::temp_dir();
-file.push("serialized12");
+let file = std::env::temp_dir().join("struct_with_ref");
 v.store_checked(&file)?;
 let b = std::fs::read(&file)?;
 let w = <S>::deserialize_eps_checked(&b)?;
@@ -1319,8 +1303,7 @@ struct Data<T> {
 }
 
 let s: Data<Vec<isize>> = Data { data: vec![0, 1, 2, 3], phantom: PhantomData };
-let mut file = std::env::temp_dir();
-file.push("serialized13");
+let file = std::env::temp_dir().join("phantom_data");
 s.store_checked(&file)?;
 let b = std::fs::read(&file)?;
 
@@ -1367,8 +1350,7 @@ struct Data<K: ?Sized, T> {
 let s: Data<str, Vec<isize>> = Data {
     inner: Inner { data: vec![0, 1, 2, 3], phantom: PhantomData },
 };
-let mut file = std::env::temp_dir();
-file.push("serialized14");
+let file = std::env::temp_dir().join("phantom_param");
 s.store_checked(&file)?;
 let b = std::fs::read(&file)?;
 
