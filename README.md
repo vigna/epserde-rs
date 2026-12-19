@@ -1473,16 +1473,17 @@ Given a type `S` with generics, a field is _full-copy_ if it does not contain
 type parameters outside those listed in the type-level attribute
 `#[epserde(full_copy(T, U, …))]`, or it is marked with
 `#[epserde(force_full_copy)]`. A field is _ε-copy_ otherwise. A type parameter
-`T` is _ε-copy_ if it appears in an ε-copy field, and is _full-copy_ if it
-appears in a full-copy field. Occurrences in a [`PhantomData`] or listed in the
-type-level attribute `#[epserde(phantom(T, U, …))]` are not accounted for. No
-type parameter can be both ε-copy and full-copy, and a special diagnostic is
-emitted if this happens.
+`T` is _full-copy_ if it is listed in `#[epserde(full_copy(T, U, …))]` or it
+appears in a full-copy field, and is _ε-copy_ if it appears in an ε-copy field
+and is not listed. Occurrences in a [`PhantomData`] or listed in the type-level
+attribute `#[epserde(phantom(T, U, …))]` are not accounted for. No type
+parameter can be both ε-copy and full-copy, and a special diagnostic is emitted
+if this happens.
 
-Note the interplay between the two attributes: `#[epserde(full_copy(T, U, …))]`
-helps defining the type of fields by pinning certain parameters initially to
-be full-copy, but ultimately the copy type of a type parameter depends on
-where its occurrences appear.
+Note that listing a parameter in `#[epserde(full_copy(T, U, …))]` is a
+declaration: an ε-copy field can contain a listed parameter if its type
+deserializes that parameter full-copy, but if its type deserializes that
+parameter ε-copy the code does not compile.
 
 The fundamental idea at the basis of ε-serde is that ε-copy parameters make it
 possible to deserialize a value so that it refers to serialized zero-copy data
