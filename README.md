@@ -78,6 +78,12 @@ but the five references. Thus, mapping a few letters or a whole genome takes
 essentially the same time, and from then on `next` runs at full speed, as it
 follows standard Rust references.
 
+If you need instead a standard structure owning its data, for example because
+you want to modify it, the method [`load_full`] gives you back exactly what you
+stored, that is, a `Dna<Vec<u8>, Box<[usize]>>`. The data is copied into newly
+allocated memory, but this is fast, too, as the content of the vector and of
+each boxed slice is read in one shot, rather than one element at a time.
+
 All that is asked of you is to
 
 - derive [`Epserde`];
@@ -92,8 +98,8 @@ deserialized one by one.
 In fact, you can do this even without type parameters: the fields of `Dna` could
 be references, that is, `&'a [u8]` and `[&'a [usize]; 4]`, and [another
 example](#structures-containing-references) shows how. Such a structure,
-however, can only be ε-copy deserialized, as references need some data to point
-to.
+however, cannot be loaded with [`load_full`], as nothing would own the data its
+references point to.
 
 ## Why
 
