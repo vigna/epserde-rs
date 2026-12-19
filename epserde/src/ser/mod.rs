@@ -225,7 +225,7 @@ pub enum Error {
 /// [`CopyType`]: crate::traits::CopyType
 /// [`CopyType::NO_PADDING`]: crate::traits::CopyType::NO_PADDING
 /// [`eps_align_of`]: crate::deser::DeserInner::eps_align_of
-/// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
+/// [example]: https://docs.rs/epserde/latest/epserde/index.html#several-structures-in-the-same-file
 pub trait Serialize {
     /// Serializes the type using the given backend, returning the number of
     /// bytes written.

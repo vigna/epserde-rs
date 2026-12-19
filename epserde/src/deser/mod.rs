@@ -664,7 +664,7 @@ pub(crate) unsafe fn mmap_with<S: DeserInner>(
 /// [trait bounds]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-bound-type-level-attribute
 /// [`DeserInner::eps_align_of`]: crate::deser::DeserInner::eps_align_of
 /// [`AlignedCursor`]: crate::utils::AlignedCursor
-/// [example]: https://docs.rs/epserde/latest/epserde/index.html#example-several-structures-in-the-same-file
+/// [example]: https://docs.rs/epserde/latest/epserde/index.html#several-structures-in-the-same-file
 /// [`NonZeroUsize`]: core::num::NonZeroUsize
 /// [`read_exact`]: ReadNoStd::read_exact
 /// [`MaybeUninit`]: core::mem::MaybeUninit

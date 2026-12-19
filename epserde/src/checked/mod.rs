@@ -414,7 +414,7 @@ mod impls;
 /// [`NO_UTF8_SCAN`]: Checkable::NO_UTF8_SCAN
 /// [`FullCopyUnsupported`]: crate::deser::Error::FullCopyUnsupported
 /// [`DeserInner`]: crate::deser::DeserInner
-/// [advanced example]: crate#example-advanced-structures-containing-references
+/// [advanced example]: crate#advanced-structures-containing-references
 /// [`CopyType::is_valid_bits`]: crate::traits::CopyType::is_valid_bits
 /// [`CopyType::ANY_BITS`]: crate::traits::CopyType::ANY_BITS
 /// [`CopyType::clear_padding`]: crate::traits::CopyType::clear_padding
