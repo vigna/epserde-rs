@@ -4,8 +4,8 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-//! ε-copy deserialization of references to slices of zero-copy values and of
-//! references to strings.
+//! ε-copy deserialization of references to slices of zero-copy values, of
+//! references to strings, and of references to zero-copy values.
 
 use anyhow::Result;
 use epserde::deser;
@@ -51,6 +51,79 @@ fn test_str_ref() -> Result<()> {
     );
     let cursor = ser(&"ε-copy")?;
     assert_eq!(String::deserialize_full(&mut cursor.as_bytes())?, "ε-copy");
+    Ok(())
+}
+
+#[test]
+fn test_value_ref() -> Result<()> {
+    // Written by the value, read by the reference, and the other way
+    let cursor = ser(&(1_u64, 2_u64))?;
+    let eps: &(u64, u64) = <&(u64, u64)>::deserialize_eps(cursor.as_bytes())?;
+    assert_eq!(eps, &(1, 2));
+    // The reference points to the data
+    assert!(
+        cursor
+            .as_bytes()
+            .as_ptr_range()
+            .contains(&(eps as *const (u64, u64)).cast())
+    );
+    assert_eq!(
+        // SAFETY: the data comes from a correct serialization
+        unsafe { <&(u64, u64)>::deserialize_eps_unchecked(cursor.as_bytes()) }?,
+        &(1, 2)
+    );
+    let cursor = ser(&&(1_u64, 2_u64))?;
+    assert_eq!(
+        <(u64, u64)>::deserialize_full(&mut cursor.as_bytes())?,
+        (1, 2)
+    );
+
+    let cursor = ser(&[1_u16, 2, 3])?;
+    assert_eq!(<&[u16; 3]>::deserialize_eps(cursor.as_bytes())?, &[1, 2, 3]);
+
+    let cursor = ser(&Some([1_u16, 2, 3]))?;
+    assert_eq!(
+        <Option<&[u16; 3]>>::deserialize_eps(cursor.as_bytes())?,
+        Some(&[1, 2, 3])
+    );
+    let cursor = ser(&Box::new([1_u16, 2, 3]))?;
+    assert_eq!(
+        *<Box<&[u16; 3]>>::deserialize_eps(cursor.as_bytes())?,
+        &[1, 2, 3]
+    );
+    Ok(())
+}
+
+#[test]
+fn test_value_ref_in_memory() -> Result<()> {
+    assert_eq!(
+        <&(u64, u64)>::EPS_ALIGN_OF,
+        <(u64, u64) as DeserEpsInner>::EPS_ALIGN_OF
+    );
+    let cursor = ser(&(1_u64, 2_u64))?;
+    let bytes = cursor.as_bytes();
+    let mem_case = <&(u64, u64)>::read_mem(bytes, bytes.len())?;
+    assert_eq!(*mem_case.uncase(), &(1, 2));
+    Ok(())
+}
+
+// A reference to a value is accepted at the same addresses as the value
+#[test]
+fn test_value_at_any_address() -> Result<()> {
+    let data = ser(&(1_u64, 2_u64))?;
+    for offset in 0..16 {
+        let mut bytes = vec![0; offset];
+        bytes.extend_from_slice(data.as_bytes());
+        let cursor = <AlignedCursor<Aligned64>>::from_slice(&bytes);
+        let bytes = &cursor.as_bytes()[offset..];
+        let by_ref = <&(u64, u64)>::deserialize_eps(bytes);
+        assert_eq!(
+            by_ref.is_ok(),
+            <(u64, u64)>::deserialize_eps(bytes).is_ok(),
+            "offset {offset}"
+        );
+        assert_eq!(by_ref.is_ok(), offset % 8 == 0, "offset {offset}");
+    }
     Ok(())
 }
 
@@ -174,6 +247,19 @@ fn test_every_mutation_is_an_error_or_a_value() -> Result<()> {
     // At least the modifications of the first byte of the string to zero
     // and one
     assert!(oks >= 2);
+
+    let cursor = ser(&[true, false, true])?;
+    let mut oks = 0;
+    for_each_mutation(cursor.as_bytes(), |bytes| {
+        if let Ok(array) = <&[bool; 3]>::deserialize_eps(bytes) {
+            oks += 1;
+            // SAFETY: an array of three bools is made of three bytes, and
+            // every byte is a valid u8
+            let elements = unsafe { &*(array as *const [bool; 3]).cast::<[u8; 3]>() };
+            assert!(elements.iter().all(|&element| element <= 1));
+        }
+    });
+    assert!(oks >= 6);
     Ok(())
 }
 

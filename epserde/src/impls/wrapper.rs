@@ -25,6 +25,12 @@
 //! pointer type parameters, even if the serialized data did not come from a
 //! smart pointer.
 //!
+//! A reference to a zero-copy value supports ε-copy deserialization, and its
+//! deserialization type is a reference to the serialized data, provided that the
+//! same is true of the value: this excludes primitive types, which are ε-copy
+//! deserialized by value. As a reference cannot own the value, references do not
+//! support full-copy deserialization.
+//!
 //! `Box<T>`, `Rc<T>`, and `Arc<T>` implement only the (de)serialization traits,
 //! and not [`CopyType`] or [`TypeHash`], so they cannot appear as sequence
 //! elements (e.g., `Vec<Box<T>>`) or as [`PhantomData`] parameters. Boxed
@@ -88,7 +94,7 @@
 //! [`string`]: crate::impls::string
 //! [`PhantomData`]: core::marker::PhantomData
 
-use crate::prelude::*;
+use crate::{check_covariance, prelude::*};
 use core::hash::Hash;
 use ser::*;
 
@@ -138,6 +144,27 @@ impl<T: TypeHash> TypeHash for &mut T {
 
 impl_ser!(&T);
 impl_ser!(&mut T);
+
+// The bound on the deserialization type selects the zero-copy types that are
+// ε-copy deserialized as references to the serialized data. It excludes the
+// types deserialized by value, such as primitive types, whose serialized data
+// might not be aligned. Deep-copy values are not part of the serialized data.
+
+impl<T: for<'b> ZeroCopy<DeserType<'b> = &'b T>> HasDeserType for &T {
+    type DeserType<'a> = &'a T;
+    check_covariance!();
+}
+
+impl<T: for<'b> ZeroCopy<DeserType<'b> = &'b T>> DeserEpsInner for &T {
+    const EPS_ALIGN_OF: usize = T::EPS_ALIGN_OF;
+
+    #[inline(always)]
+    fn _deser_eps_inner<'a, const CHECKED: bool>(
+        backend: &mut SliceWithPos<'a, CHECKED>,
+    ) -> deser::Result<Self::DeserType<'a>> {
+        T::_deser_eps_inner(backend)
+    }
+}
 
 #[cfg(not(feature = "std"))]
 mod imports {

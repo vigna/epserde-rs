@@ -1,30 +1,40 @@
-error[E0277]: `&'a u64` does not support ε-copy deserialization
-  --> tests/fail/ref_to_value.rs:12:11
+error[E0271]: type mismatch resolving `<u64 as HasDeserType>::DeserType<'b> == &u64`
+  --> tests/fail/ref_to_value.rs:13:11
    |
-12 |     data: &'a u64,
-   |           ^^^^^^^ the trait `DeserEpsInner` is not implemented for `&'a u64`
+13 |     data: &'a u64,
+   |           ^^^^^^^ expected `&u64`, found `u64`
    |
-help: consider removing the leading `&`-reference
+   = note: required for `&'a u64` to implement `HasDeserType`
+note: required by a bound in `EPS_ALIGN_OF`
+  --> src/deser/mod.rs
    |
-12 -     data: &'a u64,
-12 +     data: u64,
+   | pub trait DeserEpsInner: HasDeserType {
+   |                          ^^^^^^^^^^^^ required by this bound in `DeserEpsInner::EPS_ALIGN_OF`
+...
+   |     const EPS_ALIGN_OF: usize;
    |
 
-error[E0277]: `&'a u64` has no deserialization type
-  --> tests/fail/ref_to_value.rs:10:10
+error[E0271]: type mismatch resolving `<u64 as HasDeserType>::DeserType<'b> == &u64`
+  --> tests/fail/ref_to_value.rs:13:11
    |
-10 | #[derive(Epserde)]
-   |          ^^^^^^^ the trait `HasDeserType` is not implemented for `&'a u64`
+13 |     data: &'a u64,
+   |           ^^^^^^^ expected `&u64`, found `u64`
    |
-   = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
-help: the trait `HasDeserType` is implemented for `u64`
-  --> src/impls/prim.rs
+   = note: required for `&'a u64` to implement `HasDeserType`
+note: required by a bound in `_deser_eps_inner`
+  --> src/deser/mod.rs
    |
-   |           impl HasDeserType for $ty {
-   |           ^^^^^^^^^^^^^^^^^^^^^^^^^
+   | pub trait DeserEpsInner: HasDeserType {
+   |                          ^^^^^^^^^^^^ required by this bound in `DeserEpsInner::_deser_eps_inner`
 ...
-   | / impl_prim_ser_des!(
-   | |     isize, i8, i16, i32, i64, i128, usize, u8, u16, u32, u64, u128, f32, f64
-   | | );
-   | |_- in this macro invocation
-   = note: this error originates in the derive macro `Epserde` which comes from the expansion of the macro `impl_prim_ser_des` (in Nightly builds, run with -Z macro-backtrace for more info)
+   |     fn _deser_eps_inner<'a, const CHECKED: bool>(
+   |
+
+error[E0271]: type mismatch resolving `<u64 as HasDeserType>::DeserType<'b> == &u64`
+  --> tests/fail/ref_to_value.rs:11:10
+   |
+11 | #[derive(Epserde)]
+   |          ^^^^^^^ expected `&u64`, found `u64`
+   |
+   = note: required for `&'a u64` to implement `HasDeserType`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)

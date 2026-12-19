@@ -74,6 +74,37 @@ struct TwoLifetimes<'a, 'b> {
     second: &'b str,
 }
 
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+struct Header {
+    version: u32,
+    valid: bool,
+    len: u64,
+}
+
+#[derive(Epserde, Debug, PartialEq, Clone, Copy)]
+#[repr(C)]
+#[epserde(zero_copy)]
+struct Empty {}
+
+// References to zero-copy values
+#[derive(Epserde, Debug, PartialEq, Clone)]
+struct WithHeader<'a> {
+    flag: bool,
+    header: &'a Header,
+    empty: &'a Empty,
+    pair: Option<&'a (u16, u16)>,
+    data: &'a [u64],
+}
+
+// A reference to a type parameter; the bound excludes the zero-copy types that
+// are deserialized by value, such as primitive types
+#[derive(Epserde, Debug, PartialEq, Clone)]
+struct RefOf<'a, T: for<'b> ZeroCopy<DeserType<'b> = &'b T>> {
+    value: &'a T,
+}
+
 // The lifetime parameter occurs in a full-copy field only, so the
 // deserialization type does not replace it
 #[derive(Epserde, Debug, PartialEq, Clone)]
@@ -268,6 +299,67 @@ fn test_two_lifetimes() -> Result<()> {
     };
     let cursor = ser(&value)?;
     assert_eq!(TwoLifetimes::deserialize_eps(cursor.as_bytes())?, value);
+    Ok(())
+}
+
+const HEADER: Header = Header {
+    version: 1,
+    valid: true,
+    len: 2,
+};
+
+#[test]
+fn test_refs_to_values() -> Result<()> {
+    eps::<WithHeader>();
+    let value = WithHeader {
+        flag: true,
+        header: &HEADER,
+        empty: &Empty {},
+        pair: Some(&(3, 4)),
+        data: &[5, 6],
+    };
+    let cursor = ser(&value)?;
+    assert_eq!(WithHeader::deserialize_eps(cursor.as_bytes())?, value);
+    assert_eq!(
+        // SAFETY: the data comes from a correct serialization
+        unsafe { WithHeader::deserialize_eps_unchecked(cursor.as_bytes()) }?,
+        value
+    );
+    let bytes = cursor.as_bytes();
+    let mem_case = WithHeader::read_mem(bytes, bytes.len())?;
+    assert_eq!(*mem_case.uncase(), value);
+    Ok(())
+}
+
+#[test]
+fn test_ref_to_param() -> Result<()> {
+    eps::<RefOf<Header>>();
+    let value = RefOf { value: &HEADER };
+    let cursor = ser(&value)?;
+    assert_eq!(<RefOf<Header>>::deserialize_eps(cursor.as_bytes())?, value);
+    assert_eq!(<RefOf<Header>>::EPS_ALIGN_OF, Header::EPS_ALIGN_OF);
+    Ok(())
+}
+
+// A type parameter can be instantiated with a value and with a reference to it
+#[test]
+fn test_value_and_ref_as_param() -> Result<()> {
+    let cursor = ser(&WithParam {
+        data: &[1],
+        value: HEADER,
+    })?;
+    let by_value = <WithParam<Header>>::deserialize_eps(cursor.as_bytes())?;
+    let by_ref = <WithParam<&Header>>::deserialize_eps(cursor.as_bytes())?;
+    assert_eq!(by_value, by_ref);
+    assert_eq!(by_ref.value, &HEADER);
+    let cursor = ser(&WithParam {
+        data: &[1],
+        value: &HEADER,
+    })?;
+    assert_eq!(
+        <WithParam<Header>>::deserialize_eps(cursor.as_bytes())?,
+        by_ref
+    );
     Ok(())
 }
 

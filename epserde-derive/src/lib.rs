@@ -145,9 +145,10 @@ mod utils;
 /// A field whose type mentions a lifetime parameter of the type is ε-copy, and
 /// in `Self::DeserType<'a>` every lifetime parameter occurring in an ε-copy
 /// field is replaced by `'a`. The type of such a field can be a reference to a
-/// slice of zero-copy values, a reference to a string, or a type with lifetime
-/// parameters deriving `Epserde`, as the deserialization type of these types
-/// is the type itself with its lifetime replaced:
+/// slice of zero-copy values, a reference to a string, a reference to a
+/// zero-copy value that is not of a primitive type, or a type with lifetime
+/// parameters deriving `Epserde`, as the deserialization type of these types is
+/// the type itself with its lifetime replaced:
 ///
 /// ```ignore
 /// #[derive(Epserde)]

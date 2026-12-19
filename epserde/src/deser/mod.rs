@@ -1465,7 +1465,8 @@ pub trait DeserEpsInner: HasDeserType {
     ///   the alignment of the type itself is not relevant, as it does not
     ///   concern the serialized data;
     ///
-    /// - smart pointers have the value of the type they point to.
+    /// - smart pointers and references to zero-copy values have the value of the
+    ///   type they point to.
     ///
     /// In a manual implementation, use the value of this constant for the
     /// types on which you call [`_deser_eps_inner`]: the data read by

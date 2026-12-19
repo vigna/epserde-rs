@@ -6,7 +6,8 @@
 
 use epserde::prelude::*;
 
-// A reference to a value is not supported
+// A reference to a primitive value is not supported, as primitive values are
+// serialized without padding
 #[derive(Epserde)]
 struct S<'a> {
     data: &'a u64,

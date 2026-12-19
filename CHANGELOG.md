@@ -62,13 +62,19 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   own the data, these types do not support full-copy deserialization. The
   serialized data is that of `Vec<T>` and `String`, as in 0.13.
 
+- References `&T` to zero-copy values support ε-copy deserialization, too,
+  provided that the deserialization type of `T` is `&T`: this happens for
+  zero-copy structures and enums, tuples, and arrays of zero-copy values, but
+  not for primitive types, which are ε-copy deserialized by value. The
+  serialized data is that of `T`, as in 0.13.
+
 - The derive macros support lifetime parameters. A field whose type mentions
   a lifetime parameter is ε-copy, and the deserialization type replaces the
   lifetime with its own: for example, the deserialization type of `struct
   View<'a> { data: &'a [u8], name: &'a str }` is `View<'b>`, and its
   references point to the serialized data. The fields can be references to
-  slices of zero-copy values, references to strings, and types deriving
-  `Epserde` with lifetime parameters. A type containing a reference supports
+  slices of zero-copy values, references to strings, references to zero-copy
+  values, and types deriving `Epserde` with lifetime parameters. A type containing a reference supports
   ε-copy deserialization only. The lifetime of a reference must be a parameter
   of the type, a replaced lifetime parameter cannot occur in a field marked
   `#[epserde(force_full_copy)]`, and zero-copy types cannot have lifetime

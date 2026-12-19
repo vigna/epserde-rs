@@ -1091,9 +1091,9 @@ sufficiently aligned memory.
 
 ## Example: Structures containing references
 
-The fields of a structure can be references to slices of zero-copy values and
-references to strings, provided that their lifetime is a parameter of the
-structure. Such a field is ε-copy, and in the [deserialization type] the
+The fields of a structure can be references to slices of zero-copy values,
+references to strings, and references to zero-copy values, provided that their
+lifetime is a parameter of the structure. Such a field is ε-copy, and in the [deserialization type] the
 lifetime parameter is replaced by the lifetime of the serialized data:
 
 ```rust
@@ -1125,10 +1125,13 @@ copied, as usual.
 
 The support for references is limited:
 
-- the only references are `&[T]`, where `T` is zero-copy, and `&str`: there is
-  no support for references to other types, for mutable references, and for
-  references to slices of deep-copy values, whose ε-copy deserialization
-  allocates a vector;
+- the only references are `&[T]`, where `T` is zero-copy, `&str`, and `&T`, where
+  `T` is a zero-copy type ε-copy deserialized as a reference (e.g., a zero-copy
+  structure, a tuple, or an array). There is no support for references to
+  primitive types, which are ε-copy deserialized by value as their serialized
+  data might not be aligned, to deep-copy values, and to slices of deep-copy
+  values, which are not contained in the serialized data, and for mutable
+  references;
 
 - the lifetime of a reference must be a parameter of the type: a structure
   with a field of type `&'static [u8]` does not compile, as the type of the
@@ -1716,7 +1719,12 @@ For standard types, we have:
   serialization type is that of `T` (they are erased), whereas their
   deserialization type is `Box<T::DeserType<'_>>`, `Rc<T::DeserType<'_>>`, and
   `Arc<T::DeserType<'_>>`, respectively: for example, the deserialization type of
-  `Arc<Vec<u64>>` is `Arc<&[u64]>`.
+  `Arc<Vec<u64>>` is `Arc<&[u64]>`;
+
+- `&T` and `&mut T`, for sized `T`, have no copy type, and their serialization
+  type is that of `T`; `&T` supports ε-copy deserialization only, and only if `T`
+  is zero-copy and its deserialization type is `&T`, which is then the
+  deserialization type of `&T`, too; `&mut T` is not deserializable.
 
 Note that the normalization and erasure rules give some latitude in the choice of
 the deserializing type: for example, if you serialized a `Vec<T>`, you can
