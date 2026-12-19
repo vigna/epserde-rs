@@ -51,29 +51,32 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let file = std::env::temp_dir().join("dna");
     dna.store_checked(&file)?;
 
-    // Load it: it is still a Dna, and it has the same method
+    // Load it: a single sequential read brings the whole file into memory,
+    // five references are set, and you have a Dna again, with its method
     let dna = <Dna<Vec<u8>, Box<[usize]>>>::load_mem_checked(&file)?;
     assert_eq!(dna.uncase().next(1), Some(4));
 
-    // Or just map the file into memory, without reading it (this is unsafe
-    // because nobody must modify the file in the meantime)
+    // Or map it: data is read from disk only when you use it, so even a huge
+    // file is ready instantly (this is the only unsafe operation, as nobody
+    // must modify the file while it is mapped)
     let dna = unsafe { <Dna<Vec<u8>, Box<[usize]>>>::mmap_checked(&file, Flags::empty())? };
     assert_eq!(dna.uncase().next(1), Some(4));
     Ok(())
 }
 ```
 
-You write the method `next` once, and you can call it on the structure you built,
-on the one you loaded, and on the one you mapped, as they are all instances of
+You wrote the method `next` once, and you called it on the structure you built,
+on the one you loaded, and on the one you mapped: they are all instances of
 `Dna`.
 
-What happens is that ε-serde replaces the type parameters. You store a
-`Dna<Vec<u8>, Box<[usize]>>`, and you get back a `Dna<&[u8], &[usize]>`: the
-vector and the four boxed slices have become references to the serialized data,
-which is not copied. Only the structure itself, that is, five references, is
-built anew, so mapping a sequence of a few letters or a whole genome takes
-essentially the same time. From then on, `next` follows standard Rust references,
-at the same speed as on the original structure.
+The trick is in the type parameters. You store a `Dna<Vec<u8>, Box<[usize]>>`,
+and you get back a `Dna<&[u8], &[usize]>`: ε-serde has replaced the vector with a
+reference to a slice and, going inside the array, it has done the same with each
+of the four boxed slices. The references point directly into the serialized
+data, which is used as it is: there is nothing to parse, and nothing to rebuild
+but the five references. Thus, mapping a few letters or a whole genome takes
+essentially the same time, and from then on `next` runs at full speed, as it
+follows standard Rust references.
 
 All that is asked of you is to
 
