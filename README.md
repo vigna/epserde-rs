@@ -78,6 +78,12 @@ but the five references. Thus, mapping a few letters or a whole genome takes
 essentially the same time, and from then on `next` runs at full speed, as it
 follows standard Rust references.
 
+If you need instead a standard structure owning its data, for example because
+you want to modify it, the method [`load_full_checked`] gives you back exactly
+what you stored, that is, a `Dna<Vec<u8>, Box<[usize]>>`. The data is copied into
+newly allocated memory, but this is fast, too, as the content of the vector and
+of each boxed slice is read in one shot, rather than one element at a time.
+
 All that is asked of you is to
 
 - derive [`Epserde`];
