@@ -89,6 +89,10 @@ The bound [`DeepCopy`] on `B` is necessary because `B` is the type of the elemen
 of an array: it tells ε-serde that they are not plain data, but have to be
 deserialized one by one.
 
+In fact, it is possible to do this even without type parameters, using
+references as fields, but you have to implement the necessary traits by hand:
+[an advanced example](#advanced-structures-containing-references) shows how.
+
 ## Why
 
 Large immutable data structures need time to be deserialized using the [serde]
