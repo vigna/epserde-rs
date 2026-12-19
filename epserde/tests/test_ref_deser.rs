@@ -156,7 +156,10 @@ fn test_refs_in_memory() -> Result<()> {
     assert_eq!(*mem_case.uncase(), value);
 
     // The memory is aligned as for the owning type
-    assert_eq!(<&[u64]>::EPS_ALIGN_OF, <Vec<u64>>::EPS_ALIGN_OF);
+    assert_eq!(
+        <&[u64]>::EPS_ALIGN_OF,
+        <Vec<u64> as DeserEpsInner>::EPS_ALIGN_OF
+    );
     assert_eq!(<&str>::EPS_ALIGN_OF, String::EPS_ALIGN_OF);
     let value = vec![1_u64, 2, 3];
     let cursor = ser(&value)?;

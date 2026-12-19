@@ -1688,7 +1688,7 @@ mod framed {
     }
 
     impl DeserEpsInner for Framed {
-        const EPS_ALIGN_OF: usize = <Vec<u8>>::EPS_ALIGN_OF;
+        const EPS_ALIGN_OF: usize = <Vec<u8> as DeserEpsInner>::EPS_ALIGN_OF;
 
         fn _deser_eps_inner<'a, const CHECKED: bool>(
             backend: &mut SliceWithPos<'a, CHECKED>,

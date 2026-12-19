@@ -5,7 +5,7 @@ error[E0271]: type mismatch resolving `<u64 as Deser>::Type<'b> == &u64`
    |           ^^^^^^^ expected `&u64`, found `u64`
    |
    = note: required for `&'a u64` to implement `Deser`
-note: required by a bound in `EPS_ALIGN_OF`
+note: required by a bound in `epserde::deser::DeserEpsInner::EPS_ALIGN_OF`
   --> src/deser/mod.rs
    |
    | pub trait DeserEpsInner: Deser {

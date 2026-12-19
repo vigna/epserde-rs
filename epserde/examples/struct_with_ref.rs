@@ -65,7 +65,7 @@ impl Deser for S<'_> {
 }
 
 impl DeserEpsInner for S<'_> {
-    const EPS_ALIGN_OF: usize = <Box<[u8]>>::EPS_ALIGN_OF;
+    const EPS_ALIGN_OF: usize = <Box<[u8]> as DeserEpsInner>::EPS_ALIGN_OF;
 
     fn _deser_eps_inner<'c, const CHECKED: bool>(
         backend: &mut SliceWithPos<'c, CHECKED>,

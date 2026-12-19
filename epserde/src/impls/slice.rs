@@ -104,7 +104,7 @@ impl<T: ZeroCopy> Deser for &[T] {
 
 impl<T: ZeroCopy> DeserEpsInner for &[T] {
     // The data is that of a vector
-    const EPS_ALIGN_OF: usize = <Vec<T> as DeserEpsHelper<Zero>>::EPS_ALIGN_OF_IMPL;
+    const EPS_ALIGN_OF: usize = <Vec<T> as DeserEpsHelper<Zero>>::EPS_ALIGN_OF;
 
     #[inline(always)]
     fn _deser_eps_inner<'a, const CHECKED: bool>(

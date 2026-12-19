@@ -913,7 +913,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// data.serialize(&mut bytes)?;
     ///
     /// // The vector might be sufficiently aligned, but there is no guarantee
-    /// if bytes.as_ptr() as usize % <Vec<u128>>::EPS_ALIGN_OF == 0 {
+    /// if bytes.as_ptr() as usize % <Vec<u128> as DeserEpsInner>::EPS_ALIGN_OF == 0 {
     ///     let eps = <Vec<u128>>::deserialize_eps(&bytes)?;
     ///     assert_eq!(eps, data);
     /// }
@@ -923,7 +923,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// assert_eq!(**case.uncase(), data);
     ///
     /// // The blocks of an AlignedCursor are by default aligned to 16 bytes
-    /// assert!(<Vec<u128>>::EPS_ALIGN_OF <= 16);
+    /// assert!(<Vec<u128> as DeserEpsInner>::EPS_ALIGN_OF <= 16);
     /// let cursor = <AlignedCursor>::from_slice(&bytes);
     /// let eps = <Vec<u128>>::deserialize_eps(cursor.as_bytes())?;
     /// assert_eq!(eps, data);
@@ -1477,17 +1477,18 @@ pub trait DeserEpsInner: Deser {
     /// types on which you call [`_deser_eps_inner`]: the data read by
     /// [`_deser_full_inner`] is copied, so it can be at any address. If
     /// the deserialized instance contains a reference to a slice of elements of
-    /// type `T`, use `<Vec<T>>::EPS_ALIGN_OF`: the value for `T` might be
-    /// insufficient, as it concerns the deserialization of a single value.
+    /// type `T`, use `<Vec<T> as DeserEpsInner>::EPS_ALIGN_OF`: the value for
+    /// `T` might be insufficient, as it concerns the deserialization of a
+    /// single value.
     ///
     /// # Examples
     ///
     /// ```rust
     /// # use epserde::prelude::*;
     /// // The serialized data contains just the elements of a vector
-    /// assert_eq!(<Vec<u8>>::EPS_ALIGN_OF, 1);
-    /// assert_eq!(<Vec<u128>>::EPS_ALIGN_OF, 16);
-    /// assert_eq!(<Option<Vec<u128>>>::EPS_ALIGN_OF, 16);
+    /// assert_eq!(<Vec<u8> as DeserEpsInner>::EPS_ALIGN_OF, 1);
+    /// assert_eq!(<Vec<u128> as DeserEpsInner>::EPS_ALIGN_OF, 16);
+    /// assert_eq!(<Option<Vec<u128>> as DeserEpsInner>::EPS_ALIGN_OF, 16);
     /// // Primitive types are copied
     /// assert_eq!(u128::EPS_ALIGN_OF, 1);
     /// assert_eq!(<Option<u128>>::EPS_ALIGN_OF, 1);
@@ -1769,7 +1770,10 @@ pub trait DeserFullHelper<T: CopySelector>: Sized {
 )]
 pub trait DeserEpsHelper<T: CopySelector>: DeserHelper<T> {
     /// The value of [`DeserEpsInner::EPS_ALIGN_OF`].
-    const EPS_ALIGN_OF_IMPL: usize;
+    ///
+    /// As sequences have both constants, the value for a sequence must be
+    /// written with its trait, as in `<Vec<T> as DeserEpsInner>::EPS_ALIGN_OF`.
+    const EPS_ALIGN_OF: usize;
 
     /// The implementation of [`DeserEpsInner::_deser_eps_inner`].
     fn _deser_eps_inner_impl<'a, const CHECKED: bool>(

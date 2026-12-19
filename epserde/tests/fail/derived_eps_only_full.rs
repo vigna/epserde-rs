@@ -42,7 +42,7 @@ impl Deser for EpsOnly<'_> {
 }
 
 impl DeserEpsInner for EpsOnly<'_> {
-    const EPS_ALIGN_OF: usize = <Vec<u8>>::EPS_ALIGN_OF;
+    const EPS_ALIGN_OF: usize = <Vec<u8> as DeserEpsInner>::EPS_ALIGN_OF;
     fn _deser_eps_inner<'a, const CHECKED: bool>(
         backend: &mut SliceWithPos<'a, CHECKED>,
     ) -> deser::Result<Self::Type<'a>> {

@@ -186,7 +186,7 @@ error[E0277]: `A` cannot be the element type of a sequence (vector, boxed slice,
    = note: types deriving `Epserde` implement `CopyType`; `Box`, `Rc`, and `Arc` do not, as serialization erases them: use the type they wrap
    = note: if `A` is a type parameter, restrict it with `ZeroCopy` or `DeepCopy`
    = note: required for `Vec<A>` to implement `Deser`
-note: required by a bound in `EPS_ALIGN_OF`
+note: required by a bound in `epserde::deser::DeserEpsInner::EPS_ALIGN_OF`
   --> src/deser/mod.rs
    |
    | pub trait DeserEpsInner: Deser {

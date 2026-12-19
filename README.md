@@ -216,9 +216,9 @@ The memory passed to [`deserialize_eps`] must be sufficiently aligned,
 as the deserialized structure contains references to it: in general, it is
 necessary that its address is a multiple of the constant
 [`EPS_ALIGN_OF`] of the type you are deserializing (here,
-`<[usize; 1000]>::EPS_ALIGN_OF`), as otherwise you might get an error. The
-documentation of [`deserialize_eps`] explains how to obtain such memory;
-the methods loading or mapping data into memory, such as [`load_mem`]
+`<[usize; 1000] as DeserEpsInner>::EPS_ALIGN_OF`), as otherwise you might get
+an error. The documentation of [`deserialize_eps`] explains how to obtain such
+memory; the methods loading or mapping data into memory, such as [`load_mem`]
 and [`load_mmap`], take care of the alignment. For simplicity, in the
 examples we use the vector returned by `std::fs::read`, which in practice is
 sufficiently aligned for the types we use, but there is no guarantee that it is.
@@ -1051,7 +1051,7 @@ let mut writer = BufWriter::new(std::fs::File::create(&file)?);
 // Serialize the first vector, which starts at position zero
 let len = v.serialize(&mut writer)?;
 // Pad the file so that the second vector is aligned, and serialize it
-let start = len.next_multiple_of(<Vec<u64>>::EPS_ALIGN_OF);
+let start = len.next_multiple_of(<Vec<u64> as DeserEpsInner>::EPS_ALIGN_OF);
 writer.write_all(&vec![0; start - len])?;
 w.serialize(&mut writer)?;
 drop(writer);

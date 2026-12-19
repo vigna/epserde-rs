@@ -7,7 +7,7 @@ error[E0271]: type mismatch resolving `<String as Deser>::Type<'b> == &String`
    = note: expected reference `&String`
               found reference `&str`
    = note: required for `&'a String` to implement `Deser`
-note: required by a bound in `EPS_ALIGN_OF`
+note: required by a bound in `epserde::deser::DeserEpsInner::EPS_ALIGN_OF`
   --> src/deser/mod.rs
    |
    | pub trait DeserEpsInner: Deser {
@@ -24,7 +24,7 @@ error[E0277]: `&'a String` has no deserialization type
    |
    = note: the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none
    = note: required for `&'a String` to implement `Deser`
-note: required by a bound in `EPS_ALIGN_OF`
+note: required by a bound in `epserde::deser::DeserEpsInner::EPS_ALIGN_OF`
   --> src/deser/mod.rs
    |
    | pub trait DeserEpsInner: Deser {
