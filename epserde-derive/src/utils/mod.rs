@@ -9,28 +9,7 @@
 
 use quote::{ToTokens, quote};
 use std::collections::HashSet;
-use syn::{Data, DeriveInput, WhereClause, punctuated::Punctuated, spanned::Spanned, token};
-
-/// Returns an empty where clause.
-pub(crate) fn empty_where_clause() -> WhereClause {
-    WhereClause {
-        where_token: token::Where::default(),
-        predicates: Punctuated::new(),
-    }
-}
-
-/// Makes sure that the type has no where clause, returning an error if it has
-/// one, as it is not supported.
-pub(crate) fn prepare_where_clause(input: &mut DeriveInput) -> syn::Result<()> {
-    if let Some(where_clause) = &input.generics.where_clause {
-        return Err(syn::Error::new_spanned(
-            where_clause,
-            "The derive macros do not support where clauses on the original type",
-        ));
-    }
-    input.generics.make_where_clause();
-    Ok(())
-}
+use syn::{Data, DeriveInput, spanned::Spanned};
 
 /// Returns a field name as a token stream.
 ///

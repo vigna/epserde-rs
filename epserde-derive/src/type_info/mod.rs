@@ -16,7 +16,7 @@ use quote::quote;
 use syn::{Data, DeriveInput, ImplGenerics, TypeGenerics, WhereClause};
 
 use crate::attrs::{parse_epserde_attrs, reject_epserde_attrs, repr_hints};
-use crate::utils::{check_zero_copy_lifetimes, get_type_const_params, prepare_where_clause};
+use crate::utils::{check_zero_copy_lifetimes, get_type_const_params};
 use enums::gen_enum_type_info_impl;
 use structs::gen_struct_type_info_impl;
 
@@ -279,7 +279,7 @@ pub(crate) fn gen_type_info_traits(
 ///
 /// [`TypeInfo`]: derive@crate::TypeInfo
 pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
-    prepare_where_clause(&mut derive_input)?;
+    derive_input.generics.make_where_clause();
     let (generics_for_impl, generics_for_type, where_clause) =
         derive_input.generics.split_for_impl();
     let where_clause = where_clause.unwrap();

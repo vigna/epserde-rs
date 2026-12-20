@@ -125,7 +125,7 @@ pub(crate) fn gen_epserde_parts(
         mut deser,
         mut deser_full,
         mut deser_eps,
-    } = gen_ser_deser_where_clauses(field_types, full_deser_fields);
+    } = gen_ser_deser_where_clauses(ctx.where_clause, field_types, full_deser_fields);
 
     // Add user-specified bounds from #[epserde(bound(...))]. Those for
     // deserialization concern deserialization types, so they apply to the
@@ -171,9 +171,10 @@ pub(crate) fn gen_epserde_parts(
     // error of the assertion is the only one. With a ZeroCopy bound the
     // two bounds would be contradictory, causing more errors.
     if ctx.attrs.deser_eps {
-        for param in ctx.derive_input.generics.type_params() {
+        let generics = &ctx.derive_input.generics;
+        for param in generics.type_params() {
             let ident = &param.ident;
-            if cls.seq_deep_idents.contains(ident) && !has_copy_type_bound(param) {
+            if cls.seq_deep_idents.contains(ident) && !has_copy_type_bound(generics, param) {
                 for where_clause in [&mut ser, &mut deser, &mut deser_full, &mut deser_eps] {
                     where_clause.predicates.push(syn::parse_quote!(
                         #ident: ::epserde::traits::DeepCopy
@@ -233,13 +234,27 @@ pub(crate) fn gen_epserde_parts(
 }
 
 /// Returns whether a type parameter is declared with a bound whose name is
-/// `DeepCopy` or `ZeroCopy`.
+/// `DeepCopy` or `ZeroCopy`, either in the list of the parameters or in the
+/// where clause.
 ///
 /// This is a weak check, as the bound might be a trait of the user with the same
 /// name, or be implied by another bound, but the result has an effect on the
 /// number of errors only.
-fn has_copy_type_bound(param: &syn::TypeParam) -> bool {
-    param.bounds.iter().any(|bound| {
+fn has_copy_type_bound(generics: &syn::Generics, param: &syn::TypeParam) -> bool {
+    let where_bounds = generics
+        .where_clause
+        .iter()
+        .flat_map(|clause| &clause.predicates)
+        .filter_map(|pred| match pred {
+            syn::WherePredicate::Type(pred) => Some(pred),
+            _ => None,
+        })
+        .filter(|pred| {
+            matches!(&pred.bounded_ty, syn::Type::Path(ty)
+                if ty.qself.is_none() && ty.path.is_ident(&param.ident))
+        })
+        .flat_map(|pred| &pred.bounds);
+    param.bounds.iter().chain(where_bounds).any(|bound| {
         matches!(bound, syn::TypeParamBound::Trait(bound)
         if bound.path.segments.last().is_some_and(|segment| {
             segment.ident == "DeepCopy" || segment.ident == "ZeroCopy"

@@ -29,7 +29,17 @@ mod utils;
 /// The methods of [`Serialize`] and [`Deserialize`]
 /// are then available for the type.
 ///
-/// Presently we do not support unions and where clauses on the original type.
+/// Presently we do not support unions.
+///
+/// The bounds of the type parameters, which can be written also in a where
+/// clause, must hold after the parameters have been replaced by their
+/// (de)serialization types. The macro adds this requirement to the generated
+/// implementations, replacing also the parameters that occur inside a bound:
+/// for example, for a type with the bound `T: AsRef<U>` the serialization type
+/// of `T` must implement `AsRef` for the serialization type of `U`. In the
+/// bounds, an associated type of a type parameter must be written with its
+/// trait, as in `<T as Trait>::Assoc`, because the macro does not know the trait
+/// of `T::Assoc`.
 ///
 /// # Attributes
 ///

@@ -11,41 +11,47 @@
 use quote::quote;
 use std::collections::HashSet;
 use syn::{
-    BoundLifetimes, DeriveInput, GenericParam, LifetimeParam, PredicateType, TypeParamBound,
-    WhereClause, WherePredicate,
-    punctuated::Punctuated,
-    token::{self, Plus},
+    DeriveInput, PredicateType, TypeParamBound, WhereClause, WherePredicate,
+    fold::{self, Fold},
+    token,
 };
 
 use super::EpserdeContext;
-use crate::utils::{empty_where_clause, type_diag_span};
+use crate::utils::type_diag_span;
 
-/// For each bounded type parameter that is substituted in an associated
-/// (de)serialization type, bounds that substituted form with the same trait
-/// bounds as the parameter.
+/// Adds to the where clauses of the implementations the predicates that make the
+/// associated (de)serialization types well formed.
+///
+/// The predicates of the type are the bounds in the list of its parameters and
+/// the predicates on types of its where clause. They must hold also after the
+/// substitution of the parameters, so for each predicate in which a parameter
+/// is substituted, in the bounded type or in the bounds, we add the predicate
+/// resulting from the substitution (e.g., `T: AsRef<U>` yields
+/// `SerType<T>: AsRef<SerType<U>>`).
 ///
 /// The two substitution sets differ: `SerType` substitutes every [replaceable]
 /// parameter, whereas `DeserType` omits those listed in
-/// `#[epserde(full_copy(...))]` and those occurring only in full-copy fields. A
-/// parameter substituted in `SerType` but not in `DeserType` appears as
-/// `SerType<T>` (so its bounds propagate on the ser side) but is kept verbatim
-/// as `T` in `Deser::Type<'a>` (so it carries its own declared bounds through
-/// the impl generics, and needs no `DeserType<'a, T>` bound).
+/// `#[epserde(full_copy(...))]` and those occurring only in full-copy fields,
+/// which are kept verbatim.
+///
+/// An associated type must be written with its trait, as in `<T as
+/// Trait>::Assoc`: `T::Assoc` is left verbatim, as the macro does not know the
+/// trait, without which the associated type of the substituted parameter cannot
+/// be written.
 ///
 /// # Arguments
 ///
-/// * `derive_input` - The item being derived, whose generic parameters carry
-///   the trait bounds to propagate.
+/// * `derive_input` - The item being derived.
 ///
-/// * `params` - All [replaceable] parameters; for each, a `SerType<T>` bound is
-///   added to `ser_where_clause`.
+/// * `params` - All [replaceable] parameters, which are replaced in the
+///   predicates added to `ser_where_clause`.
 ///
-/// * `eps_params` - All ε-copy parameters; for each, a `DeserType<'a, T>` bound
-///   is added to each of `deser_where_clauses`.
+/// * `eps_params` - All ε-copy parameters, which are replaced in the predicates
+///   added to each of `deser_where_clauses`.
 ///
-/// * `eps_lifetimes` - All ε-copy lifetime parameters; in the bounds on
-///   `DeserType<'a, T>` they are replaced by `'a`, as in the deserialization
-///   type.
+/// * `eps_lifetimes` - All ε-copy lifetime parameters, which are replaced in the
+///   predicates added to each of `deser_where_clauses` by the lifetime of the
+///   deserialization type.
 ///
 /// * `ser_where_clause` - The `SerInner` where clause, extended in place.
 ///
@@ -62,103 +68,157 @@ pub(crate) fn bound_ser_deser_types(
     ser_where_clause: &mut WhereClause,
     deser_where_clauses: &mut [&mut WhereClause],
 ) {
-    // If there are bounded type parameters which are substituted, we
-    // need to impose the same bounds on the associated SerType/DeserType.
-    for param in &derive_input.generics.params {
-        if let syn::GenericParam::Type(t) = param {
-            let ident = &t.ident;
+    let generics = &derive_input.generics;
+    let param_preds = generics.type_params().map(|param| {
+        let ident = &param.ident;
+        PredicateType {
+            lifetimes: None,
+            bounded_ty: syn::parse_quote!(#ident),
+            colon_token: token::Colon::default(),
+            bounds: param.bounds.clone(),
+        }
+    });
+    let where_preds = generics
+        .where_clause
+        .iter()
+        .flat_map(|clause| &clause.predicates)
+        .filter_map(|pred| match pred {
+            WherePredicate::Type(pred) => Some(pred.clone()),
+            // Predicates on lifetimes contain no type
+            _ => None,
+        });
 
-            // Relaxed bounds (?Sized) cannot be transplanted: Rust permits
-            // them only on the type parameters of the item itself, not on
-            // arbitrary bounded types in a where clause. Dropping them is
-            // sound, as the substituted forms are used as arguments of the
-            // very type that declares the parameter ?Sized.
-            let bounds: Punctuated<TypeParamBound, Plus> = t
-                .bounds
-                .iter()
-                .filter(|b| {
-                    !matches!(b, TypeParamBound::Trait(tb)
-                        if matches!(tb.modifier, syn::TraitBoundModifier::Maybe(_)))
-                })
-                .cloned()
-                .collect();
+    let no_lifetimes = HashSet::new();
+    for mut pred in param_preds.chain(where_preds) {
+        // Relaxed bounds (?Sized) cannot be transplanted: Rust permits them
+        // only on the type parameters of the item itself, not on arbitrary
+        // bounded types in a where clause. Dropping them is sound, as the
+        // substituted forms are used as arguments of the very type that
+        // declares the parameter ?Sized.
+        pred.bounds = pred
+            .bounds
+            .into_iter()
+            .filter(|bound| {
+                !matches!(bound, TypeParamBound::Trait(bound)
+                    if matches!(bound.modifier, syn::TraitBoundModifier::Maybe(_)))
+            })
+            .collect();
+        if pred.bounds.is_empty() {
+            continue;
+        }
 
-            if bounds.is_empty() {
-                continue;
-            }
+        let mut ser_subst = ParamSubst::new(
+            params,
+            &no_lifetimes,
+            |ident| syn::parse_quote!(::epserde::ser::SerType<#ident>),
+        );
+        let ser_pred = ser_subst.fold_predicate_type(pred.clone());
+        if ser_subst.replaced {
+            ser_where_clause
+                .predicates
+                .push(WherePredicate::Type(ser_pred));
+        }
 
-            // Add the trait bounds of the type to the DeserType, but only for
-            // parameters actually substituted on the deser side.
-            if eps_params.contains(ident) {
-                // The lifetime of the DeserType
-                let mut lifetimes = Punctuated::new();
-                lifetimes.push(GenericParam::Lifetime(LifetimeParam {
-                    attrs: vec![],
-                    lifetime: syn::Lifetime::new(
-                        "'__epserde__desertype",
-                        proc_macro2::Span::call_site(),
-                    ),
-                    colon_token: None,
-                    bounds: Punctuated::new(),
-                }));
-
-                let predicate = WherePredicate::Type(PredicateType {
-                    lifetimes: Some(BoundLifetimes {
-                        for_token: token::For::default(),
-                        lt_token: token::Lt::default(),
-                        lifetimes,
-                        gt_token: token::Gt::default(),
-                    }),
-                    bounded_ty: syn::parse_quote!(
-                        ::epserde::deser::DeserType<'__epserde__desertype, #ident>
-                    ),
-                    colon_token: token::Colon::default(),
-                    // A bound such as T: 'a, where 'a is an ε-copy lifetime
-                    // parameter, concerns the lifetime that replaces 'a
-                    bounds: bounds
-                        .iter()
-                        .cloned()
-                        .map(|bound| {
-                            syn::fold::Fold::fold_type_param_bound(
-                                &mut EpsLifetimeSubst(eps_lifetimes),
-                                bound,
-                            )
-                        })
-                        .collect(),
-                });
+        let mut deser_subst = ParamSubst::new(
+            eps_params,
+            eps_lifetimes,
+            |ident| syn::parse_quote!(::epserde::deser::DeserType<'__epserde__desertype, #ident>),
+        );
+        let deser_pred = deser_subst.fold_predicate_type(pred);
+        if deser_subst.replaced {
+            for deser_pred in bind_deser_lifetime(deser_pred) {
                 for deser_where_clause in deser_where_clauses.iter_mut() {
-                    deser_where_clause.predicates.push(predicate.clone());
+                    deser_where_clause
+                        .predicates
+                        .push(WherePredicate::Type(deser_pred.clone()));
                 }
-            }
-
-            // Add the trait bounds of the type to the SerType.
-            if params.contains(ident) {
-                ser_where_clause
-                    .predicates
-                    .push(WherePredicate::Type(PredicateType {
-                        lifetimes: None,
-                        bounded_ty: syn::parse_quote!(
-                            ::epserde::ser::SerType<#ident>
-                        ),
-                        colon_token: token::Colon::default(),
-                        bounds,
-                    }));
             }
         }
     }
 }
 
-/// Replaces each ε-copy lifetime parameter with the lifetime of the
-/// deserialization type.
-struct EpsLifetimeSubst<'a>(&'a HashSet<&'a syn::Lifetime>);
+/// Makes a predicate hold for all values of the lifetime of the deserialization
+/// type.
+///
+/// The predicate is preceded by `for<'__epserde__desertype>`. As Rust does not
+/// permit a bound with its own lifetimes (e.g., `for<'a> Fn(&'a u8)`) in such a
+/// predicate, each bound of this kind is moved to a separate predicate, whose
+/// list of lifetimes contains those of the bound.
+fn bind_deser_lifetime(mut pred: PredicateType) -> Vec<PredicateType> {
+    pred.lifetimes
+        .get_or_insert_with(|| syn::parse_quote!(for<>))
+        .lifetimes
+        .insert(0, syn::parse_quote!('__epserde__desertype));
 
-impl syn::fold::Fold for EpsLifetimeSubst<'_> {
+    let (mut common, mut separate) = (vec![], vec![]);
+    for mut bound in std::mem::take(&mut pred.bounds) {
+        let lifetimes = match &mut bound {
+            TypeParamBound::Trait(bound) => bound.lifetimes.take(),
+            _ => None,
+        };
+        if let Some(lifetimes) = lifetimes {
+            let mut pred = pred.clone();
+            if let Some(pred_lifetimes) = &mut pred.lifetimes {
+                pred_lifetimes.lifetimes.extend(lifetimes.lifetimes);
+            }
+            pred.bounds.push(bound);
+            separate.push(pred);
+        } else {
+            common.push(bound);
+        }
+    }
+    if !common.is_empty() {
+        pred.bounds.extend(common);
+        separate.insert(0, pred);
+    }
+    separate
+}
+
+/// Replaces type parameters with the result of `subst`, and lifetime parameters
+/// with the lifetime of the deserialization type.
+struct ParamSubst<'a, F: Fn(&syn::Ident) -> syn::Type> {
+    params: &'a HashSet<&'a syn::Ident>,
+    lifetimes: &'a HashSet<&'a syn::Lifetime>,
+    subst: F,
+    /// Whether at least a parameter has been replaced.
+    replaced: bool,
+}
+
+impl<'a, F: Fn(&syn::Ident) -> syn::Type> ParamSubst<'a, F> {
+    fn new(
+        params: &'a HashSet<&'a syn::Ident>,
+        lifetimes: &'a HashSet<&'a syn::Lifetime>,
+        subst: F,
+    ) -> Self {
+        Self {
+            params,
+            lifetimes,
+            subst,
+            replaced: false,
+        }
+    }
+}
+
+impl<F: Fn(&syn::Ident) -> syn::Type> Fold for ParamSubst<'_, F> {
     fn fold_lifetime(&mut self, lifetime: syn::Lifetime) -> syn::Lifetime {
-        if self.0.contains(&lifetime) {
+        if self.lifetimes.contains(&lifetime) {
+            self.replaced = true;
             syn::Lifetime::new("'__epserde__desertype", lifetime.span())
         } else {
             lifetime
         }
+    }
+
+    fn fold_type(&mut self, ty: syn::Type) -> syn::Type {
+        if let syn::Type::Path(syn::TypePath { qself: None, path }) = &ty {
+            if let Some(ident) = path.get_ident() {
+                if self.params.contains(ident) {
+                    self.replaced = true;
+                    return (self.subst)(ident);
+                }
+            }
+        }
+        fold::fold_type(self, ty)
     }
 }
 
@@ -222,10 +282,14 @@ pub(crate) struct WhereClauses {
 
 /// Generates the bounds on the types of the fields of the where clauses of the
 /// `SerInner`, `Deser`, `DeserFullInner`, and `DeserEpsInner`
-/// implementations, thus propagating recursively (de)serializability.
+/// implementations, thus propagating recursively (de)serializability. The
+/// bounds are added to the where clause of the type.
 ///
 /// `full_deser_fields[i]` is `true` when field `i` is full-copy (see
 /// [`classify_field`]).
+///
+/// - serialization writes every field, so the `SerInner` implementation bounds
+///   the type of every field with `SerInner`;
 ///
 /// - full-copy deserialization reads every field in full, so the
 ///   `DeserFullInner` implementation bounds the type of every field with
@@ -233,14 +297,13 @@ pub(crate) struct WhereClauses {
 ///   the bound applies to ε-copy fields, too;
 ///
 /// - ε-copy deserialization reads in full the full-copy fields, so the
-///   `DeserEpsInner` implementation bounds their types with `DeserFullInner`,
-///   and the `SerInner` implementation with `SerInner`;
+///   `DeserEpsInner` implementation bounds their types with `DeserFullInner`;
 ///
 /// - the slot of a full-copy field in the deserialization type is the type of
 ///   the field, so the `Deser` implementation needs no bound for it.
 ///
-/// For ε-copy fields the field-type bound is suppressed in the `SerInner`,
-/// `Deser`, and `DeserEpsInner` implementations: it would shadow the
+/// For ε-copy fields the field-type bound is suppressed in the `Deser` and
+/// `DeserEpsInner` implementations: it would shadow the
 /// impl's `Deser::Type<'_>` projection ([Rust issue #152409]), making the
 /// derived `_deser_eps_inner` body fail to type-check. The per-parameter bounds emitted
 /// by the caller are sufficient for Rust to resolve impls of wrappers whose
@@ -255,19 +318,16 @@ pub(crate) struct WhereClauses {
 /// [`gen_seq_deep_check`]: crate::epserde::checks::gen_seq_deep_check
 /// [Rust issue #152409]: https://github.com/rust-lang/rust/issues/152409
 pub(crate) fn gen_ser_deser_where_clauses(
+    where_clause: &WhereClause,
     field_types: &[&syn::Type],
     full_deser_fields: &[bool],
 ) -> WhereClauses {
     debug_assert_eq!(field_types.len(), full_deser_fields.len());
-    let mut ser = empty_where_clause();
-    let deser = empty_where_clause();
-    let mut deser_full = empty_where_clause();
-    let mut deser_eps = empty_where_clause();
+    let mut ser = where_clause.clone();
+    let deser = where_clause.clone();
+    let mut deser_full = where_clause.clone();
+    let mut deser_eps = where_clause.clone();
 
-    // The SerInner bound on the type of an ε-copy field would be harmless, as
-    // SerType appears only at the type level, but we drop it together with the
-    // deserialization bounds for symmetry.
-    //
     // The deserialization bounds on the type of an ε-copy field could be
     // replaced by one specifying the expected deserialization type, for<'a>
     // FieldType: Deser<Type<'a> = ...>, but then a wrong
@@ -282,10 +342,10 @@ pub(crate) fn gen_ser_deser_where_clauses(
         deser_full.predicates.push(syn::parse_quote_spanned!(span=>
             #ty: ::epserde::deser::DeserFullInner
         ));
+        ser.predicates.push(syn::parse_quote!(
+            #ty: ::epserde::ser::SerInner
+        ));
         if is_full {
-            ser.predicates.push(syn::parse_quote!(
-                #ty: ::epserde::ser::SerInner
-            ));
             deser_eps.predicates.push(syn::parse_quote_spanned!(span=>
                 #ty: ::epserde::deser::DeserFullInner
             ));

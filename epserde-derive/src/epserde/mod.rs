@@ -25,9 +25,7 @@ use syn::{Data, DeriveInput, ImplGenerics, TypeGenerics, WhereClause};
 
 use crate::attrs::{EpserdeAttrs, parse_epserde_attrs, reject_epserde_attrs};
 use crate::type_info::type_info_derive_impl;
-use crate::utils::{
-    check_zero_copy_lifetimes, get_type_const_params, lifetimes_in, prepare_where_clause,
-};
+use crate::utils::{check_zero_copy_lifetimes, get_type_const_params, lifetimes_in};
 use checked::gen_attribute_assertions;
 use classify::has_repl_param;
 use enums::gen_epserde_enum_impl;
@@ -119,7 +117,7 @@ fn resolve_param_list<'a, 'b>(
 ///
 /// [`Epserde`]: derive@crate::Epserde
 pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::TokenStream> {
-    prepare_where_clause(&mut derive_input)?;
+    derive_input.generics.make_where_clause();
     let (generics_for_impl, generics_for_type, where_clause) =
         derive_input.generics.split_for_impl();
     let where_clause = where_clause.unwrap();
