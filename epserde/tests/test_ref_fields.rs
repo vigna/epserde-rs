@@ -14,6 +14,10 @@ use epserde::TypeInfo;
 use epserde::deser;
 use epserde::prelude::*;
 
+#[path = "common/errors.rs"]
+mod errors;
+use errors::typed;
+
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 struct View<'a> {
     data: &'a [u8],
@@ -443,7 +447,7 @@ fn test_alignment_of_views() -> Result<()> {
     bytes.extend_from_slice(cursor.as_bytes());
     let cursor = <AlignedCursor<Aligned64>>::from_slice(&bytes);
     assert!(matches!(
-        Outer::deserialize_eps(&cursor.as_bytes()[4..]),
+        typed(Outer::deserialize_eps(&cursor.as_bytes()[4..])),
         Err(deser::Error::AlignmentError)
     ));
     // The view contains no data with alignment requirements

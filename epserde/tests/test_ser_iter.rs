@@ -10,6 +10,10 @@ use epserde::impls::iter::SerIter;
 use epserde::prelude::*;
 use epserde::ser;
 
+#[path = "common/errors.rs"]
+mod errors;
+use errors::typed;
+
 #[test]
 fn test_ser_iter_zero_copy() -> anyhow::Result<()> {
     let data = [1_i32, 2, 3];
@@ -77,7 +81,7 @@ fn test_ser_iter_len_over_reported() -> anyhow::Result<()> {
         delta: 1,
     });
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let err = match iter.serialize(&mut cursor) {
+    let err = match typed(iter.serialize(&mut cursor)) {
         Ok(_) => anyhow::bail!("serialization should have failed"),
         Err(err) => err,
     };
@@ -100,7 +104,7 @@ fn test_ser_iter_len_under_reported() -> anyhow::Result<()> {
         delta: -1,
     });
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let err = match iter.serialize(&mut cursor) {
+    let err = match typed(iter.serialize(&mut cursor)) {
         Ok(_) => anyhow::bail!("serialization should have failed"),
         Err(err) => err,
     };
@@ -129,7 +133,7 @@ fn test_ser_iter_len_mismatch_bool() -> anyhow::Result<()> {
             delta,
         });
         let mut cursor = <AlignedCursor<Aligned16>>::new();
-        match iter.serialize(&mut cursor) {
+        match typed(iter.serialize(&mut cursor)) {
             Err(ser::Error::IteratorLengthMismatch { expected, .. }) => {
                 assert_eq!(expected, declared);
             }

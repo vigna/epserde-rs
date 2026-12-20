@@ -11,6 +11,10 @@ use anyhow::Result;
 use epserde::deser;
 use epserde::prelude::*;
 
+#[path = "common/errors.rs"]
+mod errors;
+use errors::typed;
+
 /// Serializes a value into a new aligned cursor.
 fn ser<T: Serialize>(value: &T) -> Result<AlignedCursor<Aligned64>> {
     let mut cursor = <AlignedCursor<Aligned64>>::new();
@@ -176,7 +180,7 @@ fn test_invalid_content() -> Result<()> {
     let len = cursor.len();
     cursor.as_bytes_mut()[len - 2] = 2;
     assert!(matches!(
-        <&[bool]>::deserialize_eps(cursor.as_bytes()),
+        typed(<&[bool]>::deserialize_eps(cursor.as_bytes())),
         Err(deser::Error::InvalidValue(_))
     ));
 
@@ -185,7 +189,7 @@ fn test_invalid_content() -> Result<()> {
     let len = cursor.len();
     cursor.as_bytes_mut()[len - 2] = 0xFF;
     assert!(matches!(
-        <&str>::deserialize_eps(cursor.as_bytes()),
+        typed(<&str>::deserialize_eps(cursor.as_bytes())),
         Err(deser::Error::InvalidUtf8(_))
     ));
     Ok(())

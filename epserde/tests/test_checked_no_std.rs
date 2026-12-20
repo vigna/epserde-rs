@@ -12,6 +12,10 @@ use anyhow::Result;
 use epserde::deser::Error;
 use epserde::prelude::*;
 
+#[path = "common/errors.rs"]
+mod errors;
+use errors::typed;
+
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
 #[epserde(zero_copy, no_padding)]
@@ -63,11 +67,11 @@ fn test_round_trip() -> Result<()> {
     cursor.as_bytes_mut()[len - 1] = 2;
     let bytes = cursor.as_bytes();
     assert!(matches!(
-        <Data<Vec<Flagged>>>::deserialize_full(&mut &bytes[..]),
+        typed(<Data<Vec<Flagged>>>::deserialize_full(&mut &bytes[..])),
         Err(Error::InvalidValue(_))
     ));
     assert!(matches!(
-        <Data<Vec<Flagged>>>::deserialize_eps(bytes),
+        typed(<Data<Vec<Flagged>>>::deserialize_eps(bytes)),
         Err(Error::InvalidValue(_))
     ));
     Ok(())

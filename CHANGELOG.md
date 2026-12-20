@@ -29,6 +29,7 @@ what 0.13 serialized, with the exception of types containing
 | `SliceWithPos::new` and `ReaderWithPos::new` create a backend in unchecked mode, `new_checked` in checked mode | `new` creates a backend in checked mode, the unsafe `new_unchecked` in unchecked mode |
 | `ReadWithPos` can be implemented, and has the run-time method `is_checked` | It is sealed; the mode is the associated constant `CHECKED`, written `B::CHECKED` in `_deser_full_inner` |
 | `PhantomDeserData<T>` | `PhantomData<T>`; the type hash changes |
+| `serialize`, `serialize_with_schema`, `store`, `deserialize_full`, and `deserialize_eps` return `ser::Result` or `deser::Result` | They return `anyhow::Result`, as the loading methods: to match on the error, use `error.downcast_ref::<deser::Error>()` (or `ser::Error`) |
 
 The methods are renamed as follows:
 
@@ -95,6 +96,13 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 
 - The safe methods have no suffix, and serialization has safe methods only:
   the table of the names is in the section above.
+
+- All methods of `Serialize`, `DeserializeFull`, and `DeserializeEps` return
+  an `anyhow::Result`, as the loading methods did: the error contains a stack
+  trace if backtraces are enabled (e.g., with `RUST_BACKTRACE=1`). The errors
+  of type `ser::Error` and `deser::Error` can be recovered with
+  `downcast_ref`. The methods of the inner traits return `ser::Result` and
+  `deser::Result`, as before.
 
 - The feature `checked` does not exist: the module `checked`, the safe
   methods, and the attributes and macros asserting properties of types are

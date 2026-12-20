@@ -364,7 +364,7 @@ macro_rules! unsafe_assume_covariance {
 unsafe fn deser_from_backend<S: DeserEpsInner>(
     backend: MemBackend,
     range: core::ops::Range<usize>,
-    deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
+    deser: impl FnOnce(&'static [u8]) -> anyhow::Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
     let mem = backend.as_bytes().unwrap();
     // SAFETY: the bytes are owned by the backend, and they do not move with it;
@@ -399,7 +399,7 @@ pub(crate) unsafe fn read_mem_with<S: DeserEpsInner>(
     read: impl ReadNoStd,
     size: usize,
     zeroed: bool,
-    deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
+    deser: impl FnOnce(&'static [u8]) -> anyhow::Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
     const {
         assert!(
@@ -428,7 +428,7 @@ pub(crate) unsafe fn read_mmap_with<S: DeserEpsInner>(
     mut read: impl ReadNoStd,
     size: usize,
     flags: Flags,
-    deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
+    deser: impl FnOnce(&'static [u8]) -> anyhow::Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
     // The computations below are correct only for powers of two
     const {
@@ -479,7 +479,7 @@ pub(crate) unsafe fn read_mmap_with<S: DeserEpsInner>(
 pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
     path: impl AsRef<Path>,
     flags: Flags,
-    deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
+    deser: impl FnOnce(&'static [u8]) -> anyhow::Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
     let (file, file_len) = open_with_len(path)?;
 
@@ -554,6 +554,26 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 /// all types, but they are unsafe: they must be used only on data coming from a
 /// correct serialization (see [below](#safety)). On such data, a checked method
 /// and its unchecked version return the same value.
+///
+/// # Errors
+///
+/// The methods return an [`anyhow::Error`], which contains a stack trace if
+/// [backtraces are enabled]. The [`Error`] describing what happened can be
+/// recovered with [`downcast_ref`] (the methods loading or mapping data can
+/// also return errors of other types, for example if `mmap()` fails):
+///
+/// ```
+/// use epserde::deser;
+/// use epserde::prelude::*;
+///
+/// // This is not the output of a serialization
+/// let error = u64::deserialize_eps(&[0xFF; 100]).unwrap_err();
+///
+/// assert!(matches!(
+///     error.downcast_ref::<deser::Error>(),
+///     Some(deser::Error::InvalidMagicCookie(_))
+/// ));
+/// ```
 ///
 /// # Attributes
 ///
@@ -691,6 +711,8 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
 /// [`read_exact`]: ReadNoStd::read_exact
 /// [`MaybeUninit`]: core::mem::MaybeUninit
 /// [`Read::read`]: https://doc.rust-lang.org/std/io/trait.Read.html#tymethod.read
+/// [backtraces are enabled]: https://doc.rust-lang.org/std/backtrace/index.html#environment-variables
+/// [`downcast_ref`]: anyhow::Error::downcast_ref
 pub trait Deserialize: DeserializeFull + DeserializeEps {}
 
 impl<T: DeserializeFull + DeserializeEps> Deserialize for T {}
@@ -722,11 +744,11 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     /// [`load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
     /// [`checked`]: crate::checked
     /// [unchecked version]: Self::deserialize_full_unchecked
-    fn deserialize_full(backend: &mut impl ReadNoStd) -> Result<Self> {
+    fn deserialize_full(backend: &mut impl ReadNoStd) -> anyhow::Result<Self> {
         const { <Self as SerInner>::ASSERTIONS };
         let mut backend = ReaderWithPos::new(backend);
         check_header::<Self>(&mut backend)?;
-        Self::_deser_full_inner(&mut backend)
+        Ok(Self::_deser_full_inner(&mut backend)?)
     }
 
     /// Convenience method to fully deserialize from a file.
@@ -764,12 +786,12 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     ///
     /// [`deserialize_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full
     /// [trait documentation]: Deserialize#safety
-    unsafe fn deserialize_full_unchecked(backend: &mut impl ReadNoStd) -> Result<Self> {
+    unsafe fn deserialize_full_unchecked(backend: &mut impl ReadNoStd) -> anyhow::Result<Self> {
         // SAFETY: the caller makes the promise of unchecked mode (see the
         // safety section of the documentation of Deserialize)
         let mut backend = unsafe { ReaderWithPos::new_unchecked(backend) };
         check_header::<Self>(&mut backend)?;
-        Self::_deser_full_inner(&mut backend)
+        Ok(Self::_deser_full_inner(&mut backend)?)
     }
 
     /// Unchecked version of [`load_full`].
@@ -789,7 +811,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
         let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
         let mut buf_reader = BufReader::new(file);
         // SAFETY: the caller guarantees the safety requirements
-        unsafe { Self::deserialize_full_unchecked(&mut buf_reader).map_err(|e| e.into()) }
+        unsafe { Self::deserialize_full_unchecked(&mut buf_reader) }
     }
 }
 
@@ -872,11 +894,11 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [linear time]: crate::checked#linear-time-validation
     /// [`checked`]: crate::checked
     /// [unchecked version]: Self::deserialize_eps_unchecked
-    fn deserialize_eps(backend: &'_ [u8]) -> Result<DeserType<'_, Self>> {
+    fn deserialize_eps(backend: &'_ [u8]) -> anyhow::Result<DeserType<'_, Self>> {
         const { <Self as SerInner>::ASSERTIONS };
         let mut backend = SliceWithPos::new(backend);
         check_header::<Self>(&mut backend)?;
-        Self::_deser_eps_inner(&mut backend)
+        Ok(Self::_deser_eps_inner(&mut backend)?)
     }
 
     /// Reads data from a reader into heap-allocated memory and ε-copy
@@ -1075,12 +1097,12 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// [`deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
     /// [trait documentation]: Deserialize#safety
-    unsafe fn deserialize_eps_unchecked(backend: &'_ [u8]) -> Result<DeserType<'_, Self>> {
+    unsafe fn deserialize_eps_unchecked(backend: &'_ [u8]) -> anyhow::Result<DeserType<'_, Self>> {
         // SAFETY: the caller makes the promise of unchecked mode (see the
         // safety section of the documentation of Deserialize)
         let mut backend = unsafe { SliceWithPos::new_unchecked(backend) };
         check_header::<Self>(&mut backend)?;
-        Self::_deser_eps_inner(&mut backend)
+        Ok(Self::_deser_eps_inner(&mut backend)?)
     }
 
     /// Unchecked version of [`read_mem`].

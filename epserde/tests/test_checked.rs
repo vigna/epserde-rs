@@ -13,6 +13,10 @@ use epserde::deser::Error;
 use epserde::impls::iter::SerIter;
 use epserde::prelude::*;
 
+#[path = "common/errors.rs"]
+mod errors;
+use errors::typed;
+
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
 #[epserde(zero_copy, no_padding, no_bit_scan)]
@@ -449,7 +453,7 @@ fn ser<T: Serialize>(value: &T) -> Result<AlignedCursor> {
 /// Fully deserializes from (a copy of) the bytes with the checked API.
 fn full<T: Deserialize>(bytes: &[u8]) -> Result<T, Error> {
     let mut reader = std::io::Cursor::new(bytes);
-    T::deserialize_full(&mut reader)
+    typed(T::deserialize_full(&mut reader))
 }
 
 /// Returns the bytes of the cursor with the last `n` bytes replaced by
@@ -652,7 +656,7 @@ fn test_invalid_bool() -> Result<()> {
         Err(Error::InvalidValue("bool"))
     ));
     assert!(matches!(
-        bool::deserialize_eps(cursor.as_bytes()),
+        typed(bool::deserialize_eps(cursor.as_bytes())),
         Err(Error::InvalidValue("bool"))
     ));
     Ok(())
@@ -667,7 +671,7 @@ fn test_invalid_char() -> Result<()> {
             Err(Error::InvalidValue("char"))
         ));
         assert!(matches!(
-            char::deserialize_eps(cursor.as_bytes()),
+            typed(char::deserialize_eps(cursor.as_bytes())),
             Err(Error::InvalidValue("char"))
         ));
     }
@@ -682,7 +686,7 @@ fn test_invalid_nonzero() -> Result<()> {
         Err(Error::InvalidValue("NonZeroU32"))
     ));
     assert!(matches!(
-        NonZeroU32::deserialize_eps(cursor.as_bytes()),
+        typed(NonZeroU32::deserialize_eps(cursor.as_bytes())),
         Err(Error::InvalidValue("NonZeroU32"))
     ));
     Ok(())
@@ -696,7 +700,7 @@ fn test_invalid_utf8() -> Result<()> {
         Err(Error::InvalidUtf8(_))
     ));
     assert!(matches!(
-        String::deserialize_eps(cursor.as_bytes()),
+        typed(String::deserialize_eps(cursor.as_bytes())),
         Err(Error::InvalidUtf8(_))
     ));
     assert!(matches!(
@@ -715,7 +719,7 @@ fn test_invalid_in_derived() -> Result<()> {
         Err(Error::InvalidValue("bool"))
     ));
     assert!(matches!(
-        Item::deserialize_eps(cursor.as_bytes()),
+        typed(Item::deserialize_eps(cursor.as_bytes())),
         Err(Error::InvalidValue("bool"))
     ));
     Ok(())
@@ -1000,11 +1004,11 @@ fn test_empty_enum() -> Result<()> {
         let mut aligned = <AlignedCursor>::new();
         epserde::ser::WriteNoStd::write_all(&mut aligned, &bytes)?;
         assert!(matches!(
-            <MaybeNever>::deserialize_full(&mut aligned.as_bytes()),
+            typed(<MaybeNever>::deserialize_full(&mut aligned.as_bytes())),
             Err(Error::InvalidTag(t)) if t == tag
         ));
         assert!(matches!(
-            <MaybeNever>::deserialize_eps(aligned.as_bytes()),
+            typed(<MaybeNever>::deserialize_eps(aligned.as_bytes())),
             Err(Error::InvalidTag(t)) if t == tag
         ));
     }
@@ -1089,7 +1093,7 @@ fn assert_invalid<T: Deserialize>(cursor: &AlignedCursor) {
         Err(Error::InvalidValue(_))
     ));
     assert!(matches!(
-        T::deserialize_eps(cursor.as_bytes()),
+        typed(T::deserialize_eps(cursor.as_bytes())),
         Err(Error::InvalidValue(_))
     ));
 }
@@ -1480,13 +1484,15 @@ fn test_known_length() -> Result<()> {
     assert_eq!(Bits::deserialize_eps(cursor.as_bytes())?, flags);
     // The vector is allocated at once and validated
     assert!(matches!(
-        Bits::deserialize_eps(corrupt_tail(&cursor, &[2]).as_bytes()),
+        typed(Bits::deserialize_eps(
+            corrupt_tail(&cursor, &[2]).as_bytes()
+        )),
         Err(Error::InvalidValue(_))
     ));
     // A vector longer than the input is rejected
     for len in [4, 1 << 30, usize::MAX >> 1] {
         assert!(matches!(
-            Bits::deserialize_eps(with_len(&cursor, 3, len).as_bytes()),
+            typed(Bits::deserialize_eps(with_len(&cursor, 3, len).as_bytes())),
             Err(Error::ReadError | Error::CapacityOverflow)
         ));
     }
@@ -1625,7 +1631,7 @@ fn test_store_last_write_error() -> Result<()> {
         WaitThenWrite(std::sync::Mutex::new(Some(reader)))
     };
     assert!(matches!(
-        value().store(&path),
+        typed(value().store(&path)),
         Err(epserde::ser::Error::IoError(_))
     ));
     std::fs::remove_dir_all(&dir)?;
@@ -1710,11 +1716,11 @@ fn test_sub_backend() -> Result<()> {
     // the deserialization code
     let corrupted = corrupt_tail(&cursor, &[2]);
     assert!(matches!(
-        Framed::deserialize_full(&mut corrupted.as_bytes()),
+        typed(Framed::deserialize_full(&mut corrupted.as_bytes())),
         Err(Error::InvalidValue(_))
     ));
     assert!(matches!(
-        Framed::deserialize_eps(corrupted.as_bytes()),
+        typed(Framed::deserialize_eps(corrupted.as_bytes())),
         Err(Error::InvalidValue(_))
     ));
     Ok(())
@@ -1776,7 +1782,7 @@ fn test_packed_and_aligned() -> Result<()> {
         Err(Error::InvalidValue(_))
     ));
     assert!(matches!(
-        <Vec<Tight>>::deserialize_eps(corrupted.as_bytes()),
+        typed(<Vec<Tight>>::deserialize_eps(corrupted.as_bytes())),
         Err(Error::InvalidValue(_))
     ));
 

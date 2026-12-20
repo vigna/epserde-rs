@@ -7,6 +7,10 @@
 use epserde::prelude::*;
 use epserde::*;
 
+#[path = "common/errors.rs"]
+mod errors;
+use errors::typed;
+
 #[test]
 fn test_wrong_endianness() -> anyhow::Result<()> {
     let data = 1337_usize;
@@ -22,21 +26,21 @@ fn test_wrong_endianness() -> anyhow::Result<()> {
     // back as MAGIC_REV.
     cursor.as_bytes_mut()[0..8].copy_from_slice(&MAGIC_REV.to_ne_bytes());
 
-    let err = unsafe {
+    let err = typed(unsafe {
         <usize>::deserialize_full_unchecked(&mut <AlignedCursor>::from_slice(cursor.as_bytes()))
-    };
+    });
     assert!(matches!(err, Err(deser::Error::EndiannessMismatch)));
 
-    let err = unsafe { <usize>::deserialize_eps_unchecked(cursor.as_bytes()) };
+    let err = typed(unsafe { <usize>::deserialize_eps_unchecked(cursor.as_bytes()) });
     assert!(matches!(err, Err(deser::Error::EndiannessMismatch)));
 
     // Set a wrong magic cookie
     let bad_magic: u64 = 0x8989898989898989;
     cursor.as_bytes_mut()[0..8].copy_from_slice(&bad_magic.to_ne_bytes());
 
-    let err = unsafe {
+    let err = typed(unsafe {
         <usize>::deserialize_full_unchecked(&mut <AlignedCursor>::from_slice(cursor.as_bytes()))
-    };
+    });
     match err {
         Err(deser::Error::InvalidMagicCookie(bad_magic_read)) => {
             assert_eq!(bad_magic_read, bad_magic);
@@ -44,7 +48,7 @@ fn test_wrong_endianness() -> anyhow::Result<()> {
         err => anyhow::bail!("wrong error type: {:?}", err),
     }
 
-    let err = unsafe { <usize>::deserialize_eps_unchecked(cursor.as_bytes()) };
+    let err = typed(unsafe { <usize>::deserialize_eps_unchecked(cursor.as_bytes()) });
     match err {
         Err(deser::Error::InvalidMagicCookie(bad_magic_read)) => {
             assert_eq!(bad_magic_read, bad_magic);
@@ -56,9 +60,9 @@ fn test_wrong_endianness() -> anyhow::Result<()> {
     let bad_version: u16 = 0xffff;
     cursor.as_bytes_mut()[8..10].copy_from_slice(&bad_version.to_ne_bytes());
 
-    let err = unsafe {
+    let err = typed(unsafe {
         <usize>::deserialize_full_unchecked(&mut <AlignedCursor>::from_slice(cursor.as_bytes()))
-    };
+    });
     match err {
         Err(deser::Error::MajorVersionMismatch(bad_version_read)) => {
             assert_eq!(bad_version_read, bad_version);
@@ -66,7 +70,7 @@ fn test_wrong_endianness() -> anyhow::Result<()> {
         err => anyhow::bail!("wrong error type: {:?}", err),
     }
 
-    let err = unsafe { <usize>::deserialize_eps_unchecked(cursor.as_bytes()) };
+    let err = typed(unsafe { <usize>::deserialize_eps_unchecked(cursor.as_bytes()) });
     match err {
         Err(deser::Error::MajorVersionMismatch(bad_version_read)) => {
             assert_eq!(bad_version_read, bad_version);
@@ -79,9 +83,9 @@ fn test_wrong_endianness() -> anyhow::Result<()> {
     let bad_version: u16 = 0xffff;
     cursor.as_bytes_mut()[10..12].copy_from_slice(&bad_version.to_ne_bytes());
 
-    let err = unsafe {
+    let err = typed(unsafe {
         <usize>::deserialize_full_unchecked(&mut <AlignedCursor>::from_slice(cursor.as_bytes()))
-    };
+    });
     match err {
         Err(deser::Error::MinorVersionMismatch(bad_version_read)) => {
             assert_eq!(bad_version_read, bad_version);
@@ -89,7 +93,7 @@ fn test_wrong_endianness() -> anyhow::Result<()> {
         err => anyhow::bail!("wrong error type: {:?}", err),
     }
 
-    let err = unsafe { <usize>::deserialize_eps_unchecked(cursor.as_bytes()) };
+    let err = typed(unsafe { <usize>::deserialize_eps_unchecked(cursor.as_bytes()) });
     match err {
         Err(deser::Error::MinorVersionMismatch(bad_version_read)) => {
             assert_eq!(bad_version_read, bad_version);
@@ -108,9 +112,9 @@ fn test_wrong_endianness() -> anyhow::Result<()> {
     <i8>::type_hash(&mut type_hasher);
     let i8_hash = type_hasher.finalize();
 
-    let result = unsafe {
+    let result = typed(unsafe {
         <i8>::deserialize_full_unchecked(&mut <AlignedCursor>::from_slice(cursor.as_bytes()))
-    };
+    });
     match result {
         Err(deser::Error::TypeHashMismatch {
             ser_type_name,
@@ -128,7 +132,7 @@ fn test_wrong_endianness() -> anyhow::Result<()> {
         result => anyhow::bail!("wrong result: {:?}", result),
     }
 
-    let result = unsafe { <i8>::deserialize_eps_unchecked(cursor.as_bytes()) };
+    let result = typed(unsafe { <i8>::deserialize_eps_unchecked(cursor.as_bytes()) });
     match result {
         Err(deser::Error::TypeHashMismatch {
             ser_type_name,
@@ -229,9 +233,9 @@ fn test_bad_length_prefix() -> anyhow::Result<()> {
     let schema = data.serialize_with_schema(&mut cursor)?;
     corrupt_len(cursor.as_bytes_mut(), &schema)?;
 
-    let err = unsafe {
+    let err = typed(unsafe {
         <Vec<i32>>::deserialize_full_unchecked(&mut <AlignedCursor>::from_slice(cursor.as_bytes()))
-    };
+    });
     assert!(
         matches!(err, Err(deser::Error::CapacityOverflow)),
         "wrong error type: {:?}",
@@ -244,18 +248,18 @@ fn test_bad_length_prefix() -> anyhow::Result<()> {
     let schema = data.serialize_with_schema(&mut cursor)?;
     corrupt_len(cursor.as_bytes_mut(), &schema)?;
 
-    let err = unsafe {
+    let err = typed(unsafe {
         <Vec<Vec<i32>>>::deserialize_full_unchecked(&mut <AlignedCursor>::from_slice(
             cursor.as_bytes(),
         ))
-    };
+    });
     assert!(
         matches!(err, Err(deser::Error::CapacityOverflow)),
         "wrong error type: {:?}",
         err
     );
 
-    let err = unsafe { <Vec<Vec<i32>>>::deserialize_eps_unchecked(cursor.as_bytes()) };
+    let err = typed(unsafe { <Vec<Vec<i32>>>::deserialize_eps_unchecked(cursor.as_bytes()) });
     assert!(
         matches!(err, Err(deser::Error::CapacityOverflow)),
         "wrong error type: {:?}",

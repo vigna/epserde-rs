@@ -5,6 +5,10 @@
  */
 
 use epserde::prelude::*;
+
+#[path = "common/errors.rs"]
+mod errors;
+use errors::typed;
 use std::iter;
 
 macro_rules! impl_test {
@@ -456,11 +460,11 @@ fn test_enum_empty() -> anyhow::Result<()> {
         let mut aligned = <AlignedCursor<Aligned16>>::new();
         epserde::ser::WriteNoStd::write_all(&mut aligned, &bytes)?;
         assert!(matches!(
-            unsafe { <Holder>::deserialize_full_unchecked(&mut aligned.as_bytes()) },
+            typed(unsafe { <Holder>::deserialize_full_unchecked(&mut aligned.as_bytes()) }),
             Err(epserde::deser::Error::InvalidTag(t)) if t == tag
         ));
         assert!(matches!(
-            unsafe { <Holder>::deserialize_eps_unchecked(aligned.as_bytes()) },
+            typed(unsafe { <Holder>::deserialize_eps_unchecked(aligned.as_bytes()) }),
             Err(epserde::deser::Error::InvalidTag(t)) if t == tag
         ));
     }

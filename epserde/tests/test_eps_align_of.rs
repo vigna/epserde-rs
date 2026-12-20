@@ -12,6 +12,10 @@ use core::ops::{Bound, ControlFlow, Range, RangeFrom, RangeFull, RangeInclusive}
 use epserde::prelude::*;
 use std::rc::Rc;
 
+#[path = "common/errors.rs"]
+mod errors;
+use errors::typed;
+
 #[repr(C, align(64))]
 #[derive(Clone, Copy)]
 struct Block([u8; 64]);
@@ -33,13 +37,13 @@ fn deser_at<T: Serialize + Deserialize>(value: &T, align: usize) -> Result<bool>
     assert_eq!(data.as_ptr() as usize % (2 * align), align);
 
     // SAFETY: the data has been just serialized
-    let unchecked = match unsafe { T::deserialize_eps_unchecked(data) } {
+    let unchecked = match typed(unsafe { T::deserialize_eps_unchecked(data) }) {
         Ok(_) => true,
         Err(deser::Error::AlignmentError) => false,
         Err(e) => return Err(e.into()),
     };
     // The safe method accepts exactly the same addresses
-    let checked = match T::deserialize_eps(data) {
+    let checked = match typed(T::deserialize_eps(data)) {
         Ok(_) => true,
         Err(deser::Error::AlignmentError) => false,
         Err(e) => return Err(e.into()),
@@ -488,9 +492,9 @@ where
     for start in 0..16 {
         mem[start..start + data.len()].copy_from_slice(data);
         let data = &mem[start..start + data.len()];
-        let checked = T::deserialize_eps(data);
+        let checked = typed(T::deserialize_eps(data));
         // SAFETY: the data has been just serialized
-        let unchecked = unsafe { T::deserialize_eps_unchecked(data) };
+        let unchecked = typed(unsafe { T::deserialize_eps_unchecked(data) });
         match (checked, unchecked) {
             (Ok(checked), Ok(unchecked)) => {
                 assert_eq!(&checked, expected);

@@ -165,6 +165,27 @@ pub enum Error {
 /// Copying the values of types with padding makes their serialization slower:
 /// see the [padding] section of the [`checked`] module.
 ///
+/// # Errors
+///
+/// The methods return an [`anyhow::Error`], which contains a stack trace if
+/// [backtraces are enabled]. The [`Error`] describing what happened can be
+/// recovered with [`downcast_ref`]:
+///
+/// ```
+/// # #[cfg(feature = "std")]
+/// # {
+/// use epserde::prelude::*;
+/// use epserde::ser;
+///
+/// let error = 42_u64.store("/missing/directory/file").unwrap_err();
+///
+/// assert!(matches!(
+///     error.downcast_ref::<ser::Error>(),
+///     Some(ser::Error::FileOpenError(_))
+/// ));
+/// # }
+/// ```
+///
 /// # Serializing several structures
 ///
 /// You can serialize several structures to the same backend, one after the
@@ -187,6 +208,8 @@ pub enum Error {
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [`EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
 /// [example]: https://docs.rs/epserde/latest/epserde/index.html#several-structures-in-the-same-file
+/// [backtraces are enabled]: https://doc.rust-lang.org/std/backtrace/index.html#environment-variables
+/// [`downcast_ref`]: anyhow::Error::downcast_ref
 pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
     /// Serializes the type using the given backend, returning the number of
     /// bytes written.
@@ -196,7 +219,7 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
     ///
     /// [assertions]: crate::checked#assertions
     /// [`checked`]: crate::checked
-    fn serialize(&self, backend: &mut impl WriteNoStd) -> Result<usize> {
+    fn serialize(&self, backend: &mut impl WriteNoStd) -> anyhow::Result<usize> {
         const { <Self as SerInner>::ASSERTIONS };
         let mut write_with_pos = WriterWithPos::new(backend);
         ser_on_field_write(self, &mut write_with_pos)?;
@@ -210,7 +233,7 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
     /// interoperability.
     ///
     /// [schema]: Schema
-    fn serialize_with_schema(&self, backend: &mut impl WriteNoStd) -> Result<Schema> {
+    fn serialize_with_schema(&self, backend: &mut impl WriteNoStd) -> anyhow::Result<Schema> {
         const { <Self as SerInner>::ASSERTIONS };
         let mut writer_with_pos = WriterWithPos::new(backend);
         let mut schema_writer = SchemaWriter::new(&mut writer_with_pos);
@@ -220,13 +243,13 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
 
     /// Convenience method to serialize to a file.
     #[cfg(feature = "std")]
-    fn store(&self, path: impl AsRef<Path>) -> Result<()> {
+    fn store(&self, path: impl AsRef<Path>) -> anyhow::Result<()> {
         let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
         let mut buf_writer = BufWriter::new(file);
         self.serialize(&mut buf_writer)?;
         // The errors of the last write would be ignored when dropping the
         // writer
-        WriteNoStd::flush(&mut buf_writer)
+        Ok(WriteNoStd::flush(&mut buf_writer)?)
     }
 }
 
