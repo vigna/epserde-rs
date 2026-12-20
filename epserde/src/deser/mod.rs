@@ -308,8 +308,8 @@ macro_rules! check_covariance {
 /// types in which the compiler cannot see through associated-type projections.
 ///
 /// The macro accepts a list of types whose covariance is verified by calling
-/// [`__check_type_covariance`] on each, mirroring what the derive macro does
-/// for structs and enums.
+/// [`__check_covariance`] on each, mirroring what the derive macro does for
+/// structs and enums.
 ///
 /// # Safety
 ///
@@ -1424,11 +1424,11 @@ pub trait Deser: Sized {
     ///
     /// For structures where the compiler cannot see through associated-type
     /// projections, the body must be `unsafe { core::mem::transmute(proof) }`
-    /// with a safety comment justifying covariance compositionally. The method
-    /// [`__check_type_covariance`] should be called when relying on the
-    /// covariance of field types, as the call will detect at runtime
-    /// non-returning implementations (`todo!()`, `panic!()`,
-    /// `unimplemented!()`, `loop {}`, etc.).
+    /// with a safety comment justifying covariance compositionally. When relying
+    /// on the covariance of field types, use [`unsafe_assume_covariance!`],
+    /// passing it those types: the resulting implementation invokes this method
+    /// on each of them, which detects at runtime non-returning implementations
+    /// (`todo!()`, `panic!()`, `unimplemented!()`, `loop {}`, etc.).
     ///
     /// All implementations must be `#[inline(always)]` to ensure that the
     /// covariance check has no cost.
@@ -1440,6 +1440,7 @@ pub trait Deser: Sized {
     ///   generic containers that are compositionally covariant.
     ///
     /// [`MemCase::uncase`]: crate::deser::MemCase::uncase
+    /// [`unsafe_assume_covariance!`]: crate::unsafe_assume_covariance
     /// [`CovariantProof<T>`]: crate::deser::CovariantProof
     /// [`PhantomData`]: core::marker::PhantomData
     fn __check_covariance<'__long: '__short, '__short>(

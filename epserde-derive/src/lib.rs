@@ -363,6 +363,7 @@ mod utils;
 /// [lifetime parameter]: #lifetime-parameters
 /// [kind of deserialization]: #the-deser-type-level-attribute
 /// [`CopyType`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html
+/// [`Copy`]: core::marker::Copy
 /// [`ZeroCopy`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html
 /// [`TypeHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.TypeHash.html
 /// [`AlignHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.AlignHash.html
