@@ -199,6 +199,24 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 /// underlying type, as that will be the type of the reference returned by
 /// [`uncase`].
 ///
+/// # Why no [`AsRef`] or [`Deref`] to the deserialization type?
+///
+/// The reference returned by [`uncase`] has type `&'a DeserType<'a, S>`, where
+/// `'a` is the lifetime of the borrow of the [`MemCase`]. The traits [`AsRef`]
+/// and [`Deref`] cannot express this type: the parameter of [`AsRef`] and the
+/// associated type [`Deref::Target`] are fixed by the implementation, so they
+/// cannot depend on the lifetime of the borrow of `self`, which is different at
+/// each call. An implementation of `AsRef<DeserType<'a, S>>` for all lifetimes
+/// `'a` would be unsound, as it would be possible to choose `'static`, copy a
+/// reference out of the deserialization type, and use it after the [`MemCase`]
+/// has been dropped.
+///
+/// The delegations of [`AsRef`] and [`Deref`] work because their target does
+/// not depend on the lifetime: for example, the deserialization type of
+/// `Vec<T>`, where `T` is zero-copy, is `&'a [T]`, which implements
+/// `AsRef<[T]>` for all lifetimes `'a`, so `MemCase<Vec<T>>` implements
+/// `AsRef<[T]>`.
+///
 /// # Why not the [`yoke`] crate?
 ///
 /// A [`MemCase`] is structurally a [`Yoke`]. We do not wrap a [`Yoke`] for
@@ -236,6 +254,7 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 /// [`Yokeable`]: https://docs.rs/yoke/latest/yoke/trait.Yokeable.html
 /// [`CovariantProof`]: super::CovariantProof
 /// [`Deref`]: core::ops::Deref
+/// [`Deref::Target`]: core::ops::Deref::Target
 /// [`DeserType<'static, S>`]: DeserType
 /// [`uncase`]: MemCase::uncase
 /// [convenient implementation]: #impl-From<T>-for-MemCase<Owned<T>>
