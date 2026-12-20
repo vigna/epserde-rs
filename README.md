@@ -124,7 +124,7 @@ memory an on-disk data structure, making it available instantly. It also makes
 it possible to load the data structure in a memory region with particular
 attributes, such as transparent huge pages on Linux. Even when using standard
 memory, load and deserialization happen much faster as the entire structure can
-be loaded with a single read operation.
+be loaded with a single sequential read.
 
 ε-serde has the same goals as the zero-copy frameworks above, but what you get
 back is your own type.
@@ -550,9 +550,9 @@ struct MyStructParam<A> {
 ```
 
 The error reports that the type parameter `A` must be deep-copy, as it occurs as
-an element of a vector, and that `A` does not implement `CopyType`: the derive
-can substitute `A` consistently in both fields only when it knows whether `A` is
-deep-copy or zero-copy, because `Vec<A>`'s deserialization type depends on that.
+an element of a vector: the derive can substitute `A` consistently in both fields
+only when it knows whether `A` is deep-copy or zero-copy, because `Vec<A>`'s
+deserialization type depends on that.
 
 Adding a bound on `A` resolves the issue:
 

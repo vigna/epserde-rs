@@ -1,0 +1,72 @@
+error[E0277]: type parameter `A` must be deep-copy: it occurs as an element of a vector, boxed slice, or array in an ε-copy field
+  --> tests/fail/seq_params_not_deep.rs:12:8
+   |
+12 |     a: Vec<A>,
+   |        ^^^ if `A` were zero-copy, this field would ε-copy deserialize to a slice reference, a type not expressible in the source
+   |
+   = note: consider restricting type parameter `A` with trait `DeepCopy` (more targeted)
+   = note: alternatively, mark the field with `#[epserde(force_full_copy)]`
+   = note: alternatively, pin `A` to full-copy with `#[epserde(full_copy(A))]` on the type, which makes `A` full-copy in every field
+note: required by a bound in `__epserde__check`
+  --> tests/fail/seq_params_not_deep.rs:10:10
+   |
+10 | #[derive(Epserde)]
+   |          ^^^^^^^ required by this bound in `__epserde__check`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: type parameter `A` must be deep-copy: it occurs as an element of a vector, boxed slice, or array in an ε-copy field
+  --> tests/fail/seq_params_not_deep.rs:13:8
+   |
+13 |     b: Box<[A]>,
+   |        ^^^ if `A` were zero-copy, this field would ε-copy deserialize to a slice reference, a type not expressible in the source
+   |
+   = note: consider restricting type parameter `A` with trait `DeepCopy` (more targeted)
+   = note: alternatively, mark the field with `#[epserde(force_full_copy)]`
+   = note: alternatively, pin `A` to full-copy with `#[epserde(full_copy(A))]` on the type, which makes `A` full-copy in every field
+note: required by a bound in `__epserde__check`
+  --> tests/fail/seq_params_not_deep.rs:10:10
+   |
+10 | #[derive(Epserde)]
+   |          ^^^^^^^ required by this bound in `__epserde__check`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: type parameter `B` must be deep-copy: it occurs as an element of a vector, boxed slice, or array in an ε-copy field
+  --> tests/fail/seq_params_not_deep.rs:14:8
+   |
+14 |     c: [B; 4],
+   |        ^^^^^^ if `B` were zero-copy, this field would ε-copy deserialize to a slice reference, a type not expressible in the source
+   |
+   = note: consider restricting type parameter `B` with trait `DeepCopy` (more targeted)
+   = note: alternatively, mark the field with `#[epserde(force_full_copy)]`
+   = note: alternatively, pin `B` to full-copy with `#[epserde(full_copy(B))]` on the type, which makes `B` full-copy in every field
+note: required by a bound in `__epserde__check`
+  --> tests/fail/seq_params_not_deep.rs:10:10
+   |
+10 | #[derive(Epserde)]
+   |          ^^^^^^^ required by this bound in `__epserde__check`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0308]: `?` operator has incompatible types
+  --> tests/fail/seq_params_not_deep.rs:10:10
+   |
+10 | #[derive(Epserde)]
+   |          ^^^^^^^ expected `[<B as Deser>::Type<'_>; 4]`, found `&[B; 4]`
+   |
+   = note: `?` operator cannot convert from `&[B; 4]` to `[<B as Deser>::Type<'__epserde__deser__eps>; 4]`
+   = note:  expected array `[<B as Deser>::Type<'__epserde__deser__eps>; 4]`
+           found reference `&[B; 4]`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0277]: the type of a field in the deserialization type is `[<B as Deser>::Type<'__epserde__long>; 4]`, but it should be `&'__epserde__long [B; 4]`
+  --> tests/fail/seq_params_not_deep.rs:14:8
+   |
+14 |     c: [B; 4],
+   |        ^^^^^^ this field has type `[<B as Deser>::Type<'__epserde__long>; 4]` in the deserialization type
+   |
+   = help: the trait `epserde::deser::SlotConsistent<&'__epserde__long [B; 4]>` is not implemented for `[<B as Deser>::Type<'__epserde__long>; 4]`
+   = note: the type of a full-copy field must be the same in the deserialization type: if it contains an associated type of a type parameter, consider adding a bound with `#[epserde(bound(deser = "..."))]` on its deserialization type
+note: required by a bound in `epserde::deser::__check_slot`
+  --> src/deser/mod.rs
+   |
+   | pub fn __check_slot<Slot: SlotConsistent<Expected>, Expected>(
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `__check_slot`

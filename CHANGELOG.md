@@ -258,6 +258,10 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 - Serialization of small zero-copy values, and in particular of those with
   padding, is up to twice as fast.
 
+- If the bound `DeepCopy` on a type parameter is missing, the compiler reports
+  just one error for each field requiring it. Previously, many other errors
+  followed, and one of them suggested a bound on a hidden trait.
+
 ### Fixed
 
 - ε-copy deserialization of zero-copy data tests the alignment of the address

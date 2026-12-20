@@ -254,11 +254,11 @@ pub(crate) struct WhereClauses {
 /// (`Box<T>`, `Rc<T>`, `Arc<T>`, `Option<T>`, `Range<T>`).
 ///
 /// For types whose `Deser::Type<'_>` does depend on it (`Vec<T>`, `Box<[T]>`,
-/// `[T; N]`), the user must additionally bound `T: ZeroCopy` or `T: DeepCopy`;
-/// the derive does not emit those bounds because the choice is not derivable
-/// from the field type alone.
+/// `[T; N]`), the user must additionally bound `T: DeepCopy`, as required by the
+/// ε-copy stability assertion (see [`gen_seq_deep_check`]).
 ///
 /// [`classify_field`]: crate::epserde::classify::FieldClassification::classify_field
+/// [`gen_seq_deep_check`]: crate::epserde::checks::gen_seq_deep_check
 /// [Rust issue #152409]: https://github.com/rust-lang/rust/issues/152409
 pub(crate) fn gen_ser_deser_where_clauses(
     field_types: &[&syn::Type],
