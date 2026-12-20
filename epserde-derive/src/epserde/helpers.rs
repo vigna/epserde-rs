@@ -17,9 +17,7 @@ use super::bounds::{
     gen_ser_deser_where_clauses,
 };
 use super::checked::gen_assertion_constants;
-use super::checks::{
-    gen_fixed_point_check, gen_full_copy_consistency_check, gen_seq_deep_check, gen_zero_copy_exprs,
-};
+use super::checks::{gen_fixed_point_check, gen_full_copy_consistency_check, gen_seq_deep_check};
 use super::classify::{FieldClassification, push_conflict_idents};
 use super::padding::gen_padding_items;
 use super::valid_bits::gen_valid_bits_items;
@@ -44,11 +42,9 @@ pub(crate) struct EpserdeParts {
     pub(crate) full_copy_consistency_check: proc_macro2::TokenStream,
     /// The ε-copy stability assertion (see [`gen_seq_deep_check`]).
     pub(crate) seq_deep_check: proc_macro2::TokenStream,
-    /// The `IS_ZERO_COPY` associated-constant expression (see
-    /// [`gen_zero_copy_exprs`]).
-    pub(crate) is_zero_copy_expr: proc_macro2::TokenStream,
-    /// The operand of the could-be-zero-copy assertion (see
-    /// [`gen_zero_copy_exprs`]).
+    /// The operand of the could-be-zero-copy assertion: whether all fields are
+    /// zero-copy. It does not depend on `repr(C)`, so the assertion concerns
+    /// also the types that are only missing it.
     pub(crate) could_be_zero_copy: proc_macro2::TokenStream,
     /// The where clause of the `SerInner` implementation.
     pub(crate) ser_where_clause: WhereClause,
@@ -117,12 +113,12 @@ pub(crate) fn gen_epserde_parts(
     } else {
         quote!()
     };
-    let (is_zero_copy_expr, could_be_zero_copy) = if ctx.lifetime_params.is_empty() {
-        gen_zero_copy_exprs(ctx.attrs.is_repr_c, field_types)
+    // A type with lifetime parameters cannot be zero-copy, so there is nothing
+    // to suggest
+    let could_be_zero_copy = if ctx.lifetime_params.is_empty() {
+        quote!(true #(&& <#field_types as ::epserde::ser::SerInner>::IS_ZERO_COPY)*)
     } else {
-        // A type with lifetime parameters cannot be zero-copy, so there is
-        // nothing to suggest
-        (quote!(false), quote!(false))
+        quote!(false)
     };
     let WhereClauses {
         mut ser,
@@ -234,7 +230,6 @@ pub(crate) fn gen_epserde_parts(
         fixed_point_check,
         full_copy_consistency_check,
         seq_deep_check,
-        is_zero_copy_expr,
         could_be_zero_copy,
         ser_where_clause: ser,
         deser_where_clause: deser,
@@ -277,7 +272,6 @@ pub(crate) fn gen_zero_copy_impl(
     parts: &EpserdeParts,
 ) -> proc_macro2::TokenStream {
     let EpserdeParts {
-        is_zero_copy_expr,
         ser_where_clause,
         deser_where_clause,
         deser_full_where_clause,
@@ -334,8 +328,7 @@ pub(crate) fn gen_zero_copy_impl(
         #[automatically_derived]
         impl #generics_for_impl ::epserde::ser::SerInner for #name #generics_for_type #ser_where_clause {
             type SerType = Self;
-            // Whether the type is repr(C) and all its fields are zero-copy
-            const IS_ZERO_COPY: bool = #is_zero_copy_expr;
+            const IS_ZERO_COPY: bool = true;
 
             #assertion_constants
 
@@ -525,7 +518,6 @@ pub(crate) fn gen_deep_copy_impl(
         fixed_point_check,
         full_copy_consistency_check,
         seq_deep_check,
-        is_zero_copy_expr,
         could_be_zero_copy,
         ser_where_clause,
         deser_where_clause,
@@ -644,9 +636,6 @@ pub(crate) fn gen_deep_copy_impl(
         #[automatically_derived]
         impl #generics_for_impl ::epserde::ser::SerInner for #name #generics_for_type #ser_where_clause {
             type SerType = #name<#(#generics_for_ser_type,)*>;
-            // Whether the type is repr(C), has no lifetime parameters, and
-            // all its fields are zero-copy
-            const IS_ZERO_COPY: bool = #is_zero_copy_expr;
 
             #assertion_constants
 

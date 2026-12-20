@@ -395,7 +395,6 @@ macro_rules! impl_enum {
 
         impl<$($p: SerInner),+> SerInner for $ty<$($p),+> {
             type SerType = $ty<$($p::SerType),+>;
-            const IS_ZERO_COPY: bool = false;
             // Tags are validated in both modes
             crate::chain_constants!($($p),+);
 

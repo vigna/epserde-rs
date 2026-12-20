@@ -104,7 +104,6 @@ macro_rules! impl_ser {
             type SerType = T::SerType;
             // Wrappers and references are never zero-copy, regardless of T:
             // they carry a pointer and do not implement CopyType.
-            const IS_ZERO_COPY: bool = false;
             crate::chain_constants!(T);
 
             #[inline(always)]

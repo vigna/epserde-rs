@@ -12,31 +12,6 @@ use std::collections::HashSet;
 
 use crate::utils::type_diag_span;
 
-/// Generates the `IS_ZERO_COPY` associated-constant expression and the
-/// operand of the could-be-zero-copy assertion emitted in deep-copy
-/// `_ser_inner`, expanding the per-field conjunction only once.
-///
-/// The two expressions differ: `IS_ZERO_COPY` is `is_repr_c` AND-ed with the
-/// conjunction of the fields `IS_ZERO_COPY`, while the assertion operand is
-/// the fields conjunction alone, so that the could-be-zero-copy hint also
-/// fires for types that are only missing `repr(C)`. When `is_repr_c` is true
-/// the two coincide, so the assertion can reference the just-defined
-/// constant; when it is false the constant is simply `false`.
-pub(crate) fn gen_zero_copy_exprs(
-    is_repr_c: bool,
-    field_types: &[&syn::Type],
-) -> (proc_macro2::TokenStream, proc_macro2::TokenStream) {
-    let fields_conj = quote!(true #(&& <#field_types>::IS_ZERO_COPY)*);
-    if is_repr_c {
-        (
-            fields_conj,
-            quote!(<Self as ::epserde::ser::SerInner>::IS_ZERO_COPY),
-        )
-    } else {
-        (quote!(false), fields_conj)
-    }
-}
-
 /// Generates the fixed-point assertion injected at the top of
 /// `_deser_eps_inner` when one or more type parameters are ε-copy yet are also
 /// [replaceable] parameters of a field marked `#[epserde(force_full_copy)]`.

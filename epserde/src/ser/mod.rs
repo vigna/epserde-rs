@@ -270,13 +270,12 @@ pub trait SerInner {
     /// file. It is defined so that this type hash only depends on the
     /// serialization type.
     type SerType;
-    /// Inner constant used by the derive macros to keep track recursively of
-    /// whether the type satisfies the conditions for being zero-copy. It is
-    /// checked at runtime against the trait implemented by the type, and if a
-    /// [`ZeroCopy`] type has this constant set to `false` serialization will
-    /// panic. It is also used by the derive macros to report at compile time
-    /// types that could be zero-copy, but have not been declared as such.
-    const IS_ZERO_COPY: bool;
+    /// Whether the type is zero-copy.
+    ///
+    /// The derive macros use this constant to report at compile time types that
+    /// could be zero-copy, as all their fields are, but have not been declared
+    /// as such. It has no other effect.
+    const IS_ZERO_COPY: bool = false;
 
     /// Whether the zero-copy types involved have no padding, so that
     /// serialization writes their values directly, without copying them to

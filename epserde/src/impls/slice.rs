@@ -85,7 +85,6 @@ macro_rules! impl_slice_ref {
             [T]: SerHelper<<T as CopyType>::Copy>,
         {
             type SerType = Box<[T::SerType]>;
-            const IS_ZERO_COPY: bool = false;
             helper_constants!([T], <T as CopyType>::Copy);
 
             fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {

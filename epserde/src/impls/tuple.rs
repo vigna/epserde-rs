@@ -142,10 +142,7 @@ macro_rules! impl_tuples {
 
         impl<T: ZeroCopy> SerInner for ($($t,)*) {
             type SerType = Self;
-            // Forwarded, not hardcoded: if the constant is false for an element
-            // type with a hand-written implementation, serialization of the
-            // tuple panics, too (see check_zero_copy).
-            const IS_ZERO_COPY: bool = T::IS_ZERO_COPY;
+            const IS_ZERO_COPY: bool = true;
             // The elements fill the tuple without padding (an assumption on
             // the layout chosen by the compiler, which is checked), so the
             // tuple has no padding if its elements have none.

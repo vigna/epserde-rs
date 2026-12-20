@@ -49,7 +49,6 @@ impl AlignHash for S<'_> {
 
 impl<'a> SerInner for S<'a> {
     type SerType = S<'a>;
-    const IS_ZERO_COPY: bool = false;
     // The constants are those of the type of the field
     epserde::chain_constants!(&[u8]);
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {

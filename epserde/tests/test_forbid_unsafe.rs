@@ -45,7 +45,6 @@ impl<T: AlignHash> AlignHash for Holder<T> {
 
 impl<T: SerInner> SerInner for Holder<T> {
     type SerType = Holder<T::SerType>;
-    const IS_ZERO_COPY: bool = false;
     epserde::chain_constants!(T);
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         WriteWithNames::write(backend, "0", &self.0)

@@ -87,7 +87,6 @@ macro_rules! impl_range {
 
         impl<Idx: SerInner> SerInner for $ty<Idx> {
             type SerType = $ty<Idx::SerType>;
-            const IS_ZERO_COPY: bool = false;
             crate::chain_constants!(Idx);
 
             #[inline(always)]

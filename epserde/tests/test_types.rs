@@ -389,6 +389,40 @@ fn test_box_box_generic_compiles() -> anyhow::Result<()> {
     Ok(())
 }
 
+// A structure containing a type declared as deep-copy cannot be zero-copy, so
+// the derive macro must not suggest it, also if the fields of the inner type
+// are zero-copy.
+#[derive(Epserde, Debug, PartialEq, Eq)]
+#[repr(C)]
+#[epserde(deep_copy)]
+struct DeclaredDeep {
+    a: u64,
+}
+
+#[derive(Epserde, Debug, PartialEq, Eq)]
+#[repr(C)]
+struct ContainsDeclaredDeep {
+    inner: DeclaredDeep,
+    array: [DeclaredDeep; 2],
+}
+
+#[test]
+fn test_contains_declared_deep() -> anyhow::Result<()> {
+    let value = ContainsDeclaredDeep {
+        inner: DeclaredDeep { a: 1 },
+        array: [DeclaredDeep { a: 2 }, DeclaredDeep { a: 3 }],
+    };
+    let mut cursor = <AlignedCursor<Aligned16>>::new();
+    value.serialize(&mut cursor)?;
+    let bytes = cursor.as_bytes();
+    assert_eq!(
+        ContainsDeclaredDeep::deserialize_full(&mut &bytes[..])?,
+        value
+    );
+    assert_eq!(ContainsDeclaredDeep::deserialize_eps(bytes)?, value);
+    Ok(())
+}
+
 /// Field names that are raw identifiers must not break the generated
 /// serialization code (the derive rebinds named-variant fields).
 #[test]

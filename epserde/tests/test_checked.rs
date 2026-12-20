@@ -318,7 +318,6 @@ macro_rules! impl_ser_inner {
     ($ty:ty; $($args:tt)*) => {
         impl SerInner for $ty {
             type SerType = Self;
-            const IS_ZERO_COPY: bool = false;
             epserde::chain_constants!($($args)*);
 
             fn _ser_inner(
@@ -1595,7 +1594,6 @@ impl AlignHash for WaitThenWrite {
 
 impl SerInner for WaitThenWrite {
     type SerType = Self;
-    const IS_ZERO_COPY: bool = false;
     epserde::chain_constants!();
 
     fn _ser_inner(
@@ -1670,7 +1668,6 @@ mod framed {
 
     impl SerInner for Framed {
         type SerType = Self;
-        const IS_ZERO_COPY: bool = false;
         epserde::chain_constants!(Vec<u8>, Vec<bool>);
         fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
             let mut blob = Vec::new();

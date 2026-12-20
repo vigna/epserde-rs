@@ -28,7 +28,6 @@ impl AlignHash for FullOnly {
 
 impl SerInner for FullOnly {
     type SerType = Self;
-    const IS_ZERO_COPY: bool = false;
     epserde::chain_constants!(Vec<u8>);
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         WriteWithNames::write(backend, "0", &self.0)

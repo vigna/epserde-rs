@@ -49,7 +49,6 @@ macro_rules! impl_ser_string {
             type SerType = Box<str>;
             // The bytes of a string are written as a zero-copy slice, but
             // strings themselves are not zero-copy.
-            const IS_ZERO_COPY: bool = false;
             // Checked to be valid UTF-8 in checked mode, in linear time
             crate::chain_constants!(; no_utf8_scan = false);
 

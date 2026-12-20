@@ -89,16 +89,9 @@ pub trait WriteWithNames: WriteWithPos + Sized {
     /// to a buffer, and calls [`write_bytes`] on consecutive pieces of their
     /// memory representation, which might end inside a value.
     ///
-    /// # Panics
-    ///
-    /// Panics if the type is declared as zero-copy, but it is not (see
-    /// [`check_zero_copy`]).
-    ///
     /// [`write_bytes`]: WriteWithNames::write_bytes
     /// [`ZeroCopy::NO_PADDING_BYTES`]: crate::traits::ZeroCopy::NO_PADDING_BYTES
-    /// [`check_zero_copy`]: helpers::check_zero_copy
     fn write_values<V: ZeroCopy>(&mut self, values: &[V]) -> Result<()> {
-        helpers::check_zero_copy::<V>();
         helpers::check_no_padding::<V>();
         if V::NO_PADDING_BYTES {
             self.write_bytes::<V>(helpers::bytes_of(values))
@@ -324,7 +317,6 @@ impl<W: WriteWithPos> WriteWithNames for SchemaWriter<'_, W> {
     }
 
     fn write_values<V: ZeroCopy>(&mut self, values: &[V]) -> Result<()> {
-        helpers::check_zero_copy::<V>();
         helpers::check_no_padding::<V>();
         // A single row, also if the values are written in pieces
         self.push_zero::<V>(core::mem::size_of_val(values));

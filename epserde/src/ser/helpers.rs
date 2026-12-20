@@ -15,24 +15,6 @@ use core::mem::{ManuallyDrop, MaybeUninit, size_of, size_of_val};
 #[cfg(not(feature = "std"))]
 use alloc::{vec, vec::Vec};
 
-/// Checks that the type is [zero-copy at runtime], panicking otherwise.
-///
-/// # Panics
-///
-/// Panics if `V` is declared as zero-copy but its [`SerInner::IS_ZERO_COPY`]
-/// constant is false.
-///
-/// [zero-copy at runtime]: SerInner::IS_ZERO_COPY
-#[inline]
-pub fn check_zero_copy<V: SerInner>() {
-    if !V::IS_ZERO_COPY {
-        panic!(
-            "Cannot serialize type {} declared as zero-copy as it is not zero-copy",
-            core::any::type_name::<V>()
-        );
-    }
-}
-
 /// Checks at compile time that the constants [`SerInner::NO_PADDING`] and
 /// [`ZeroCopy::NO_PADDING_BYTES`] of a zero-copy type are equal.
 #[inline(always)]
@@ -45,17 +27,14 @@ pub(crate) fn check_no_padding<V: ZeroCopy>() {
     };
 }
 
-/// Serializes a zero-copy structure checking [that the type is actually
-/// zero-copy] and [aligning the stream beforehand].
+/// Serializes a zero-copy structure, [aligning the stream beforehand].
 ///
 /// The structure is written by [`WriteWithNames::write_values`]: padding bytes
 /// are written as zeros.
 ///
-/// [that the type is actually zero-copy]: SerInner::IS_ZERO_COPY
 /// [aligning the stream beforehand]: WriteWithNames::align
 #[inline]
 pub fn ser_zero<V: ZeroCopy>(backend: &mut impl WriteWithNames, value: &V) -> ser::Result<()> {
-    check_zero_copy::<V>();
     backend.align::<V>()?;
     backend.write_values(core::slice::from_ref(value))
 }
@@ -67,17 +46,12 @@ pub fn ser_zero<V: ZeroCopy>(backend: &mut impl WriteWithNames, value: &V) -> se
 /// padding, the entire slice is written with a single call; otherwise, it is
 /// copied to a buffer, in chunks, and its padding bytes are written as zeros.
 ///
-/// Here we check [that the type is actually zero-copy].
-///
 /// [aligned]: WriteWithNames::align
-/// [that the type is actually zero-copy]: SerInner::IS_ZERO_COPY
 #[inline]
 pub fn ser_slice_zero<V: ZeroCopy>(
     backend: &mut impl WriteWithNames,
     data: &[V],
 ) -> ser::Result<()> {
-    check_zero_copy::<V>();
-
     let len = data.len();
     backend.write("len", &len)?;
     backend.align::<V>()?;

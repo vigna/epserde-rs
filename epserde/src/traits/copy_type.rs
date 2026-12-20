@@ -25,25 +25,18 @@ use sealed::sealed;
 /// to memory as a sequence of bytes; in the second case, one has to
 /// (de)serialize the type field by field.
 #[sealed]
-pub trait CopySelector {
-    /// `true` for [`Zero`], `false` for [`Deep`].
-    const IS_ZERO_COPY: bool;
-}
+pub trait CopySelector {}
 /// An implementation of [`CopySelector`] specifying that a type is zero-copy.
 pub struct Zero {}
 
 #[sealed]
-impl CopySelector for Zero {
-    const IS_ZERO_COPY: bool = true;
-}
+impl CopySelector for Zero {}
 
 /// An implementation of [`CopySelector`] specifying that a type is deep-copy.
 pub struct Deep {}
 
 #[sealed]
-impl CopySelector for Deep {
-    const IS_ZERO_COPY: bool = false;
-}
+impl CopySelector for Deep {}
 
 /// Trait specifying whether a type is zero-copy or deep-copy.
 ///
@@ -104,9 +97,7 @@ pub trait CopyType: Sized {
 ///
 /// You should not implement this trait manually, but rather use the provided
 /// [derive macro] with the attribute `#[epserde(zero_copy)]`, which checks at
-/// compile time the conditions above; for manual implementations, they are
-/// tracked by the constant [`SerInner::IS_ZERO_COPY`], and serialization will
-/// panic if it is false for a zero-copy type.
+/// compile time the conditions above.
 ///
 /// Note that we require `SerInner<SerType = Self>` but just `DeserEpsInner` and
 /// not, say, `Deser<Type<'_> = &Self>`, which would be natural for
@@ -141,7 +132,6 @@ pub trait CopyType: Sized {
 /// [`is_valid_bits`]: ZeroCopy::is_valid_bits
 /// [`NO_PADDING_BYTES`]: ZeroCopy::NO_PADDING_BYTES
 /// [`clear_padding_bytes`]: ZeroCopy::clear_padding_bytes
-/// [`SerInner::IS_ZERO_COPY`]: crate::ser::SerInner::IS_ZERO_COPY
 /// [derive macro]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [copy type]: Copy
 #[diagnostic::on_unimplemented(

@@ -29,7 +29,6 @@ impl AlignHash for EpsOnly<'_> {
 
 impl SerInner for EpsOnly<'_> {
     type SerType = Self;
-    const IS_ZERO_COPY: bool = false;
     epserde::chain_constants!(&[u8]);
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
         WriteWithNames::write(backend, "0", &self.0)

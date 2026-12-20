@@ -412,7 +412,6 @@ pub const fn __chain_assertions<T: SerInner + ?Sized>() {
 ///
 /// impl SerInner for Data<'_> {
 ///     type SerType = Self;
-///     const IS_ZERO_COPY: bool = false;
 ///     epserde::chain_constants!(&[u8], String);
 ///
 ///     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
@@ -436,7 +435,6 @@ pub const fn __chain_assertions<T: SerInner + ?Sized>() {
 ///
 /// impl SerInner for Name {
 ///     type SerType = Self;
-///     const IS_ZERO_COPY: bool = false;
 ///     epserde::chain_constants!(Vec<u8>; no_utf8_scan = false);
 ///
 ///     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
@@ -1213,7 +1211,6 @@ macro_rules! assert_no_utf8_scan {
 /// }
 /// impl SerInner for HandWritten {
 ///     type SerType = Self;
-///     const IS_ZERO_COPY: bool = false;
 ///     epserde::chain_constants!();
 ///     fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
 ///         Ok(())
@@ -1251,7 +1248,6 @@ macro_rules! assert_no_utf8_scan {
 /// }
 /// impl SerInner for HandWritten {
 ///     type SerType = Self;
-///     const IS_ZERO_COPY: bool = false;
 ///     epserde::chain_constants!();
 ///     fn _ser_inner(&self, _backend: &mut impl WriteWithNames) -> ser::Result<()> {
 ///         Ok(())
@@ -1396,6 +1392,28 @@ macro_rules! assert_no_utf8_scan {
 /// }
 ///
 /// let _ = HandWritten(0).serialize(&mut <AlignedCursor>::new());
+/// ```
+///
+/// A type whose fields are all zero-copy must be declared as zero-copy or
+/// deep-copy:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde)]
+/// #[epserde(deep_copy)]
+/// struct Pair { a: u64, b: [u32; 2] }
+///
+/// let _ = Pair { a: 0, b: [1, 2] }.serialize(&mut <AlignedCursor>::new());
+/// ```
+///
+/// ```compile_fail,E0080
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde)]
+/// struct Pair { a: u64, b: [u32; 2] }
+///
+/// let _ = Pair { a: 0, b: [1, 2] }.serialize(&mut <AlignedCursor>::new());
 /// ```
 ///
 /// [`assert_no_padding!`]: crate::assert_no_padding
