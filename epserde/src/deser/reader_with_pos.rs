@@ -9,8 +9,8 @@
 
 use crate::prelude::*;
 
-use super::ReadNoStd;
-use super::read::sealed;
+use super::{ReadNoStd, read};
+use sealed::sealed;
 
 /// A wrapper for a [`ReadNoStd`] that implements [`ReadWithPos`]
 /// by keeping track of the current position.
@@ -108,9 +108,8 @@ impl<F: ReadNoStd, const CHECKED: bool> ReadNoStd for ReaderWithPos<'_, F, CHECK
     }
 }
 
-impl<F: ReadNoStd, const CHECKED: bool> sealed::SealedBackend for ReaderWithPos<'_, F, CHECKED> {}
-
-impl<F: ReadNoStd, const CHECKED: bool> ReadWithPos for ReaderWithPos<'_, F, CHECKED> {
+#[sealed]
+impl<F: ReadNoStd, const CHECKED: bool> read::ReadWithPos for ReaderWithPos<'_, F, CHECKED> {
     const CHECKED: bool = CHECKED;
     type SliceBackend<'b> = SliceWithPos<'b, CHECKED>;
     type ReaderBackend<'b, G: ReadNoStd + 'b> = ReaderWithPos<'b, G, CHECKED>;

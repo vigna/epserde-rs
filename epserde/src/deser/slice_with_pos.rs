@@ -9,7 +9,7 @@
 
 use super::*;
 use crate::prelude::*;
-use read::sealed;
+use sealed::sealed;
 
 /// `std::io::Cursor`-like structure for deserialization that does not
 /// depend on [`std`].
@@ -122,9 +122,8 @@ impl<const CHECKED: bool> ReadNoStd for SliceWithPos<'_, CHECKED> {
     }
 }
 
-impl<const CHECKED: bool> sealed::SealedBackend for SliceWithPos<'_, CHECKED> {}
-
-impl<const CHECKED: bool> ReadWithPos for SliceWithPos<'_, CHECKED> {
+#[sealed]
+impl<const CHECKED: bool> read::ReadWithPos for SliceWithPos<'_, CHECKED> {
     const CHECKED: bool = CHECKED;
     type SliceBackend<'b> = SliceWithPos<'b, CHECKED>;
     type ReaderBackend<'b, F: ReadNoStd + 'b> = ReaderWithPos<'b, F, CHECKED>;

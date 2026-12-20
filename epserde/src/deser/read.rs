@@ -8,13 +8,7 @@
 //! No-std support for reading while keeping track of the current position.
 
 use crate::prelude::*;
-
-/// The trait sealing [`ReadWithPos`], which is implemented by the types of this
-/// crate only.
-pub(crate) mod sealed {
-    /// Seals [`ReadWithPos`](super::ReadWithPos).
-    pub trait SealedBackend {}
-}
+use sealed::sealed;
 
 /// [`std::io::Read`]-like trait for deserialization that does not depend on
 /// [`std`].
@@ -95,7 +89,8 @@ impl ReadNoStd for &[u8] {
 /// [`ReaderWithPos`]: super::ReaderWithPos
 /// [`Read`]: https://doc.rust-lang.org/std/io/trait.Read.html
 /// [`std::io::Seek`]: https://doc.rust-lang.org/std/io/trait.Seek.html
-pub trait ReadWithPos: ReadNoStd + Sized + sealed::SealedBackend {
+#[sealed(pub(crate))]
+pub trait ReadWithPos: ReadNoStd + Sized {
     /// The mode of the backend: `true` for checked mode, `false` for unchecked
     /// mode.
     ///
