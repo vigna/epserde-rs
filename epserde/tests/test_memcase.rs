@@ -212,3 +212,91 @@ fn test_deref() -> anyhow::Result<()> {
     let _uncase: &Vec<i32> = mem_case.uncase();
     Ok(())
 }
+
+/// A reader recording the length of the buffers passed to `read_exact`.
+#[cfg(feature = "std")]
+struct Recorder<'a> {
+    data: &'a [u8],
+    lens: &'a mut Vec<usize>,
+}
+
+#[cfg(feature = "std")]
+impl std::io::Read for Recorder<'_> {
+    fn read(&mut self, buf: &mut [u8]) -> std::io::Result<usize> {
+        self.data.read(buf)
+    }
+
+    fn read_exact(&mut self, buf: &mut [u8]) -> std::io::Result<()> {
+        self.lens.push(buf.len());
+        self.data.read_exact(buf)
+    }
+}
+
+/// Unchecked methods read all data with a single call, as documented.
+#[cfg(feature = "std")]
+#[test]
+fn test_unchecked_single_read() -> anyhow::Result<()> {
+    // Longer than the chunks read by read_mem_checked
+    let data = vec![1_u64; 300_000];
+    let mut bytes = Vec::new();
+    // SAFETY: Vec<u64> has no padding
+    unsafe { data.serialize_unchecked(&mut bytes)? };
+
+    let mut lens = vec![];
+    let reader = Recorder {
+        data: &bytes,
+        lens: &mut lens,
+    };
+    // SAFETY: the data comes from a serialization, and the reader does not
+    // read the buffer it receives
+    let case = unsafe { <Vec<u64>>::read_mem_unchecked(reader, bytes.len())? };
+    assert_eq!(**case.uncase(), data);
+    assert_eq!(lens, [bytes.len()]);
+
+    #[cfg(feature = "mmap")]
+    {
+        let mut lens = vec![];
+        let reader = Recorder {
+            data: &bytes,
+            lens: &mut lens,
+        };
+        // SAFETY: as above
+        let case = unsafe { <Vec<u64>>::read_mmap_unchecked(reader, bytes.len(), Flags::empty())? };
+        assert_eq!(**case.uncase(), data);
+        assert_eq!(lens, [bytes.len()]);
+    }
+    Ok(())
+}
+
+/// Of the safe methods, read_mem_checked reads the data in chunks of 1 MiB, and
+/// read_mmap_checked with a single call, as documented.
+#[cfg(all(feature = "checked", feature = "std"))]
+#[test]
+fn test_checked_reads() -> anyhow::Result<()> {
+    const MIB: usize = 1 << 20;
+    let data = vec![1_u64; 300_000];
+    let mut bytes = Vec::new();
+    data.serialize_checked(&mut bytes)?;
+
+    let mut lens = vec![];
+    let reader = Recorder {
+        data: &bytes,
+        lens: &mut lens,
+    };
+    let case = <Vec<u64>>::read_mem_checked(reader, bytes.len())?;
+    assert_eq!(**case.uncase(), data);
+    assert_eq!(lens, [MIB, MIB, bytes.len() - 2 * MIB]);
+
+    #[cfg(feature = "mmap")]
+    {
+        let mut lens = vec![];
+        let reader = Recorder {
+            data: &bytes,
+            lens: &mut lens,
+        };
+        let case = <Vec<u64>>::read_mmap_checked(reader, bytes.len(), Flags::empty())?;
+        assert_eq!(**case.uncase(), data);
+        assert_eq!(lens, [bytes.len()]);
+    }
+    Ok(())
+}

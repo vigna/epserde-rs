@@ -177,6 +177,16 @@
 //! which is slower: to deserialize the content of a file, use
 //! [`Deserialize::load_full_checked`].
 //!
+//! [`Deserialize::read_mem_checked`] and [`Deserialize::load_mem_checked`] read
+//! the data in chunks of 1 MiB, zeroing each chunk before reading it, as safe
+//! code cannot pass uninitialized memory to a reader. The unsafe methods
+//! [`Deserialize::read_mem_unchecked`] and [`Deserialize::load_mem_unchecked`]
+//! read all data with a single operation and do not zero the memory, but they
+//! do not validate the data, either; the safe methods
+//! [`Deserialize::read_mmap_checked`] and [`Deserialize::load_mmap_checked`]
+//! read all data with a single operation into memory zeroed by the operating
+//! system.
+//!
 //! # Structures with padding
 //!
 //! The padding bytes of a zero-copy structure (e.g., the three bytes after a
@@ -320,6 +330,12 @@
 //! [`Serialize`]: crate::ser::Serialize
 //! [`Deserialize`]: crate::deser::Deserialize
 //! [`Deserialize::mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.mmap_checked
+//! [`Deserialize::read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_checked
+//! [`Deserialize::load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
+//! [`Deserialize::read_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_unchecked
+//! [`Deserialize::load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_unchecked
+//! [`Deserialize::read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_checked
+//! [`Deserialize::load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
 //! [`Deserialize::load_full_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_full_checked
 //! [`Deserialize::deserialize_full_checked`]: crate::deser::Deserialize::deserialize_full_checked
 //! [`MemCase`]: crate::deser::MemCase

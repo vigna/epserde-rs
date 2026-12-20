@@ -815,6 +815,13 @@ pub trait Deserialize: DeserInner {
     /// The data is stored with a [sufficient alignment] for this type, and it
     /// is validated as in [`deserialize_eps_checked`].
     ///
+    /// The data is read in chunks of 1 MiB, each of which is zeroed just before
+    /// being read, as safe code cannot pass uninitialized memory to a reader.
+    /// If you need the data to be read with a single operation, without zeroing
+    /// the memory first, use [`read_mem_unchecked`], which is unsafe and does
+    /// not validate the data; [`read_mmap_checked`] is safe, and reads the data
+    /// with a single operation into memory zeroed by the operating system.
+    ///
     /// For a version using a file path, see [`load_mem_checked`].
     ///
     /// # Examples
@@ -833,6 +840,8 @@ pub trait Deserialize: DeserInner {
     /// [sufficient alignment]: Deserialize#alignment
     /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
     /// [`load_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mem_checked
+    /// [`read_mem_unchecked`]: Self::read_mem_unchecked
+    /// [`read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_checked
     #[cfg(feature = "checked")]
     fn read_mem_checked(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>>
     where
@@ -850,6 +859,13 @@ pub trait Deserialize: DeserInner {
     /// The data is stored with a [sufficient alignment] for this type, and it
     /// is validated as in [`deserialize_eps_checked`].
     ///
+    /// The content of a regular file is read in chunks of 1 MiB, as in
+    /// [`read_mem_checked`]. If you need it to be read with a single operation,
+    /// without zeroing the memory first, use [`load_mem_unchecked`], which is
+    /// unsafe and does not validate the data; [`load_mmap_checked`] is safe, and
+    /// reads the content with a single operation into memory zeroed by the
+    /// operating system.
+    ///
     /// For a version using a generic [`std::io::Read`], see
     /// [`read_mem_checked`].
     ///
@@ -862,6 +878,8 @@ pub trait Deserialize: DeserInner {
     /// [sufficient alignment]: Deserialize#alignment
     /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
     /// [`read_mem_checked`]: Self::read_mem_checked
+    /// [`load_mem_unchecked`]: Self::load_mem_unchecked
+    /// [`load_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.load_mmap_checked
     #[cfg(all(feature = "checked", feature = "std"))]
     fn load_mem_checked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>>
     where
@@ -881,6 +899,9 @@ pub trait Deserialize: DeserInner {
     ///
     /// The behavior of `mmap()` can be modified by passing some [`Flags`];
     /// otherwise, just pass `Flags::empty()`.
+    ///
+    /// The data is read directly into its final position with a single call to
+    /// [`read_exact`].
     ///
     /// For a version using a file path, see [`load_mmap_checked`].
     ///
@@ -903,6 +924,7 @@ pub trait Deserialize: DeserInner {
     /// [sufficient alignment]: Deserialize#alignment
     /// [`deserialize_eps_checked`]: Self::deserialize_eps_checked
     /// [`load_mmap_checked`]: Self::load_mmap_checked
+    /// [`read_exact`]: ReadNoStd::read_exact
     #[cfg(all(feature = "checked", feature = "mmap"))]
     fn read_mmap_checked(
         read: impl ReadNoStd,
@@ -926,6 +948,10 @@ pub trait Deserialize: DeserInner {
     ///
     /// The behavior of `mmap()` can be modified by passing some [`Flags`];
     /// otherwise, just pass `Flags::empty()`.
+    ///
+    /// The content of a regular file is read directly into its final position
+    /// with a single read operation (or with as few as possible, if the
+    /// operating system limits the number of bytes read by an operation).
     ///
     /// For a version using a generic [`std::io::Read`], see
     /// [`read_mmap_checked`].
@@ -1047,11 +1073,15 @@ pub trait Deserialize: DeserInner {
     /// faster, but it must be used only on data coming from a correct
     /// serialization.
     ///
+    /// The data is read directly into its final position with a single call to
+    /// [`read_exact`].
+    ///
     /// # Safety
     ///
     /// See the [trait documentation].
     ///
     /// [`read_mem_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mem_checked
+    /// [`read_exact`]: ReadNoStd::read_exact
     /// [trait documentation]: Deserialize#safety
     #[allow(deprecated)]
     unsafe fn read_mem_unchecked(
@@ -1067,6 +1097,10 @@ pub trait Deserialize: DeserInner {
     /// This method does not validate the deserialized values, so it can be
     /// faster, but it must be used only on data coming from a correct
     /// serialization.
+    ///
+    /// The content of a regular file is read directly into its final position
+    /// with a single read operation (or with as few as possible, if the
+    /// operating system limits the number of bytes read by an operation).
     ///
     /// # Safety
     ///
@@ -1087,11 +1121,15 @@ pub trait Deserialize: DeserInner {
     /// faster, but it must be used only on data coming from a correct
     /// serialization.
     ///
+    /// The data is read directly into its final position with a single call to
+    /// [`read_exact`].
+    ///
     /// # Safety
     ///
     /// See the [trait documentation].
     ///
     /// [`read_mmap_checked`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#method.read_mmap_checked
+    /// [`read_exact`]: ReadNoStd::read_exact
     /// [trait documentation]: Deserialize#safety
     #[cfg(feature = "mmap")]
     #[allow(deprecated)]
@@ -1109,6 +1147,10 @@ pub trait Deserialize: DeserInner {
     /// This method does not validate the deserialized values, so it can be
     /// faster, but it must be used only on data coming from a correct
     /// serialization.
+    ///
+    /// The content of a regular file is read directly into its final position
+    /// with a single read operation (or with as few as possible, if the
+    /// operating system limits the number of bytes read by an operation).
     ///
     /// # Safety
     ///
