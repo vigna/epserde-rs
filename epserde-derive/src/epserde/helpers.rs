@@ -20,7 +20,7 @@ use super::checked::gen_assertion_constants;
 use super::checks::{gen_fixed_point_check, gen_full_copy_consistency_check, gen_seq_deep_check};
 use super::classify::{FieldClassification, push_conflict_idents};
 use super::padding::gen_padding_items;
-use super::valid_bits::gen_valid_bits_items;
+use super::valid_bits::{gen_tag_def, gen_valid_bits_items};
 use crate::utils::{get_field_name, type_diag_span, unique_field_types};
 
 /// The parts of the derived `SerInner` and deserialization implementations that
@@ -289,6 +289,11 @@ pub(crate) fn gen_zero_copy_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         .push(syn::parse_quote!(Self: ::core::marker::Copy + 'static));
     let valid_bits_items = gen_valid_bits_items(ctx);
     let padding_items = gen_padding_items(ctx);
+    // The mirror of the tag of an enum, used by the items of ZeroCopy
+    let tag_def = match &ctx.derive_input.data {
+        Data::Enum(e) => gen_tag_def(ctx, e),
+        _ => quote!(),
+    };
     let assertion_constants = gen_assertion_constants(ctx);
 
     quote! {
@@ -301,12 +306,16 @@ pub(crate) fn gen_zero_copy_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         // error, so its layout is fixed, and the types of its fields are
         // zero-copy, by the where clause; the items are computed from the
         // layout of the type and from the items of the types of the fields
-        #[automatically_derived]
-        unsafe impl #generics_for_impl ::epserde::traits::ZeroCopy for #name #generics_for_type #zero_copy_where_clause {
-            #valid_bits_items
+        const _: () = {
+            #tag_def
 
-            #padding_items
-        }
+            #[automatically_derived]
+            unsafe impl #generics_for_impl ::epserde::traits::ZeroCopy for #name #generics_for_type #zero_copy_where_clause {
+                #valid_bits_items
+
+                #padding_items
+            }
+        };
 
         #[automatically_derived]
         impl #generics_for_impl ::epserde::ser::SerInner for #name #generics_for_type #fields_where_clause {

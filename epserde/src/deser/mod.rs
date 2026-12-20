@@ -16,8 +16,8 @@
 //! based on [`DeserEpsInner`] and [`DeserFullInner`], which are automatically
 //! derived with `#[derive(Epserde)]`.
 //!
-//! [`deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
-//! [`deserialize_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full
+//! [`deserialize_eps`]: crate::deser::DeserializeEps::deserialize_eps
+//! [`deserialize_full`]: crate::deser::DeserializeFull::deserialize_full
 //! [unchecked version]: Deserialize#unchecked-deserialization
 
 use crate::ser::SerInner;
@@ -90,7 +90,7 @@ pub enum Error {
     /// A convenience method (e.g., [`DeserializeFull::load_full`]) could
     /// not open the provided file or read its metadata.
     ///
-    /// [`DeserializeFull::load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
+    /// [`DeserializeFull::load_full`]: crate::deser::DeserializeFull::load_full
     #[cfg(feature = "std")]
     #[error("Error opening or inspecting file during ε-serde deserialization: {0}")]
     FileOpenError(#[source] std::io::Error),
@@ -188,9 +188,9 @@ You are trying to deserialize a file with the wrong type."#
         /// The [`TypeHash`] of the type that was serialized.
         ser_type_hash: Box<Hash256>,
         /// The name of the type on which the deserialization method was called.
-        self_type_name: String,
+        self_type_name: &'static str,
         /// The name of the serialization type of `self_type_name`.
-        self_ser_type_name: String,
+        self_ser_type_name: &'static str,
         /// The [`TypeHash`] of the type on which the deserialization method was
         /// called.
         self_type_hash: Box<Hash256>,
@@ -219,9 +219,9 @@ architecture with incompatible alignment requirements."#
         /// The [`AlignHash`] of the type that was serialized.
         ser_align_hash: Box<Hash256>,
         /// The name of the type on which the deserialization method was called.
-        self_type_name: String,
+        self_type_name: &'static str,
         /// The name of the serialization type of `self_type_name`.
-        self_ser_type_name: String,
+        self_ser_type_name: &'static str,
         /// The [`AlignHash`] of the type on which the deserialization method
         /// was called.
         self_align_hash: Box<Hash256>,
@@ -690,19 +690,19 @@ unsafe fn mmap_in_mode<
 /// that is in the eye of the beholder.
 ///
 /// [unchecked mode]: ReadWithPos::CHECKED
-/// [`deserialize_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full
-/// [`deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
+/// [`deserialize_full`]: crate::deser::DeserializeFull::deserialize_full
+/// [`deserialize_eps`]: crate::deser::DeserializeEps::deserialize_eps
 /// [`load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
-/// [`read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem
+/// [`read_mem`]: crate::deser::DeserializeEps::read_mem
 /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
 /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
 /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
 /// [`mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap
 /// [`deserialize_eps_unchecked`]: DeserializeEps::deserialize_eps_unchecked
-/// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
-/// [assertions]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
-/// [linear time]: https://docs.rs/epserde/latest/epserde/checked/index.html#linear-time-validation
-/// [memory usage]: https://docs.rs/epserde/latest/epserde/checked/index.html#memory-usage
+/// [`checked`]: crate::checked
+/// [assertions]: crate::checked#assertions
+/// [linear time]: crate::checked#linear-time-validation
+/// [memory usage]: crate::checked#memory-usage
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [standard types]: crate::impls
 /// [complete list]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#attributes
@@ -714,7 +714,7 @@ unsafe fn mmap_in_mode<
 /// [kind of deserialization]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-deser-type-level-attribute
 /// [`DeserEpsInner::EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
 /// [`AlignedCursor`]: crate::utils::AlignedCursor
-/// [example]: https://docs.rs/epserde/latest/epserde/index.html#several-structures-in-the-same-file
+/// [example]: crate#several-structures-in-the-same-file
 /// [`NonZeroUsize`]: core::num::NonZeroUsize
 /// [`read_exact`]: ReadNoStd::read_exact
 /// [`MaybeUninit`]: core::mem::MaybeUninit
@@ -792,7 +792,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     ///
     /// See the [trait documentation].
     ///
-    /// [`deserialize_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.deserialize_full
+    /// [`deserialize_full`]: crate::deser::DeserializeFull::deserialize_full
     /// [trait documentation]: Deserialize#safety
     unsafe fn deserialize_full_unchecked(backend: &mut impl ReadNoStd) -> anyhow::Result<Self> {
         // SAFETY: the caller makes the promise of unchecked mode (see the
@@ -812,7 +812,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     ///
     /// See the [trait documentation].
     ///
-    /// [`load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
+    /// [`load_full`]: crate::deser::DeserializeFull::load_full
     /// [trait documentation]: Deserialize#safety
     #[cfg(feature = "std")]
     unsafe fn load_full_unchecked(path: impl AsRef<Path>) -> anyhow::Result<Self> {
@@ -1056,7 +1056,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [sufficient alignment]: Deserialize#alignment
     /// [`deserialize_eps`]: Self::deserialize_eps
     /// [`read_mmap`]: Self::read_mmap
-    #[cfg(all(feature = "mmap", feature = "std"))]
+    #[cfg(feature = "mmap")]
     fn load_mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
         let (mut content, len) = open_content(path)?;
         Self::read_mmap(&mut content, len, flags)
@@ -1086,7 +1086,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`load_mmap`]: Self::load_mmap
     /// [`load_mem`]: Self::load_mem
     /// [mmap's `with_file`'s documentation]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapOptions.html#method.with_file
-    #[cfg(all(feature = "mmap", feature = "std"))]
+    #[cfg(feature = "mmap")]
     unsafe fn mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
         const { <Self as SerInner>::ASSERTIONS };
         // SAFETY: the caller guarantees that the file is not modified or
@@ -1105,7 +1105,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// See the [trait documentation].
     ///
-    /// [`deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
+    /// [`deserialize_eps`]: crate::deser::DeserializeEps::deserialize_eps
     /// [trait documentation]: Deserialize#safety
     unsafe fn deserialize_eps_unchecked(backend: &'_ [u8]) -> anyhow::Result<DeserType<'_, Self>> {
         // SAFETY: the caller makes the promise of unchecked mode (see the
@@ -1128,7 +1128,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// See the [trait documentation].
     ///
-    /// [`read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem
+    /// [`read_mem`]: crate::deser::DeserializeEps::read_mem
     /// [`read_exact`]: ReadNoStd::read_exact
     /// [trait documentation]: Deserialize#safety
     unsafe fn read_mem_unchecked(
@@ -1153,7 +1153,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// See the [trait documentation].
     ///
-    /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
+    /// [`load_mem`]: crate::deser::DeserializeEps::load_mem
     /// [trait documentation]: Deserialize#safety
     #[cfg(feature = "std")]
     unsafe fn load_mem_unchecked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
@@ -1175,7 +1175,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// See the [trait documentation].
     ///
-    /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
+    /// [`read_mmap`]: crate::deser::DeserializeEps::read_mmap
     /// [`read_exact`]: ReadNoStd::read_exact
     /// [trait documentation]: Deserialize#safety
     #[cfg(feature = "mmap")]
@@ -1202,9 +1202,9 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// See the [trait documentation].
     ///
-    /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
+    /// [`load_mmap`]: crate::deser::DeserializeEps::load_mmap
     /// [trait documentation]: Deserialize#safety
-    #[cfg(all(feature = "mmap", feature = "std"))]
+    #[cfg(feature = "mmap")]
     unsafe fn load_mmap_unchecked(
         path: impl AsRef<Path>,
         flags: Flags,
@@ -1224,10 +1224,10 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// See the [trait documentation] and [mmap's `with_file`'s documentation].
     ///
-    /// [`mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap
+    /// [`mmap`]: crate::deser::DeserializeEps::mmap
     /// [trait documentation]: Deserialize#safety
     /// [mmap's `with_file`'s documentation]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapOptions.html#method.with_file
-    #[cfg(all(feature = "mmap", feature = "std"))]
+    #[cfg(feature = "mmap")]
     unsafe fn mmap_unchecked(
         path: impl AsRef<Path>,
         flags: Flags,
@@ -1494,7 +1494,7 @@ pub trait DeserEpsInner: Deser {
     /// ```
     ///
     /// [alignment error]: Error::AlignmentError
-    /// [`deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
+    /// [`deserialize_eps`]: crate::deser::DeserializeEps::deserialize_eps
     /// [`align_of`]: core::mem::align_of
     /// [`PadTo::PAD_TO`]: crate::traits::PadTo::PAD_TO
     /// [`_deser_eps_inner`]: DeserEpsInner::_deser_eps_inner
@@ -1650,8 +1650,8 @@ fn check_header_with(
     backend: &mut impl ReadWithPos,
     self_type_hash: [u8; 32],
     self_align_hash: [u8; 32],
-    self_type_name: &str,
-    self_ser_type_name: &str,
+    self_type_name: &'static str,
+    self_ser_type_name: &'static str,
 ) -> Result<()> {
     /// Reads the serialized type name, which is diagnostic data possibly
     /// coming from a foreign file, without assuming it is valid UTF-8 and
@@ -1706,8 +1706,8 @@ fn check_header_with(
         return Err(Error::TypeHashMismatch {
             ser_type_name,
             ser_type_hash: Box::new(Hash256(ser_type_hash)),
-            self_type_name: self_type_name.to_string(),
-            self_ser_type_name: self_ser_type_name.to_string(),
+            self_type_name,
+            self_ser_type_name,
             self_type_hash: Box::new(Hash256(self_type_hash)),
         });
     }
@@ -1717,8 +1717,8 @@ fn check_header_with(
         return Err(Error::AlignHashMismatch {
             ser_type_name,
             ser_align_hash: Box::new(Hash256(ser_align_hash)),
-            self_type_name: self_type_name.to_string(),
-            self_ser_type_name: self_ser_type_name.to_string(),
+            self_type_name,
+            self_ser_type_name,
             self_align_hash: Box::new(Hash256(self_align_hash)),
         });
     }

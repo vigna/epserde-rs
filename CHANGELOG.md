@@ -168,6 +168,13 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   a mutable reference to the reader, as `deserialize_full` does, so the reader
   can be used again after the call, also without the standard library.
 
+- The fields `self_type_name` and `self_ser_type_name` of the variants
+  `TypeHashMismatch` and `AlignHashMismatch` of `deser::Error` have type
+  `&'static str` in place of `String`.
+
+- `BuildHasherDefault` does not implement `PadTo`, which concerns zero-copy types
+  only.
+
 - The feature `mem_dbg` is not enabled by default: the features `std` and
   `mem_dbg` are independent, so `mem_dbg` is a dependency only if you enable
   its feature, which is available also without the standard library. The

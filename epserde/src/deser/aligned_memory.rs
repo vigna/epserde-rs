@@ -29,6 +29,11 @@ pub(crate) struct AlignedMemory {
     layout: Layout,
 }
 
+// SAFETY: an instance owns its memory, which is made of plain bytes
+unsafe impl Send for AlignedMemory {}
+// SAFETY: the memory is never modified after the creation of the instance
+unsafe impl Sync for AlignedMemory {}
+
 impl AlignedMemory {
     /// Reads `size` bytes from a reader into newly allocated memory, aligned to
     /// `align`, with a single call to [`ReadNoStd::read_exact`].

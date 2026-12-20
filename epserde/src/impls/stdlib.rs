@@ -40,10 +40,6 @@ impl<H> CopyType for BuildHasherDefault<H> {
     type Copy = Deep;
 }
 
-impl<H> PadTo for BuildHasherDefault<H> {
-    const PAD_TO: usize = 1;
-}
-
 impl<H: TypeHash> TypeHash for BuildHasherDefault<H> {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
         "core::hash::BuildHasherDefault".hash(hasher);

@@ -14,8 +14,8 @@
 //! implementation of this trait is based on [`SerInner`], which is
 //! automatically derived with `#[derive(Epserde)]`.
 //!
-//! [`serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize
-//! [`serialize_with_schema`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema
+//! [`serialize`]: crate::ser::Serialize::serialize
+//! [`serialize_with_schema`]: crate::ser::Serialize::serialize_with_schema
 
 use crate::traits::*;
 use crate::*;
@@ -44,7 +44,7 @@ pub enum Error {
     /// A convenience method (e.g., [`Serialize::store`]) could not open
     /// the provided file.
     ///
-    /// [`Serialize::store`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store
+    /// [`Serialize::store`]: crate::ser::Serialize::store
     #[cfg(feature = "std")]
     #[error("Error opening file during ε-serde serialization: {0}")]
     FileOpenError(#[source] std::io::Error),
@@ -196,9 +196,9 @@ pub enum Error {
 /// [`serialize`]: Self::serialize
 /// [`store`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store
 /// [`serialize_with_schema`]: Self::serialize_with_schema
-/// [`checked`]: https://docs.rs/epserde/latest/epserde/checked/index.html
-/// [assertions]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
-/// [padding]: https://docs.rs/epserde/latest/epserde/checked/index.html#structures-with-padding
+/// [`checked`]: crate::checked
+/// [assertions]: crate::checked#assertions
+/// [padding]: crate::checked#structures-with-padding
 /// [standard types]: crate::impls
 /// [complete list]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#attributes
 /// [zero-copy]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#zero-copy-and-deep-copy-types
@@ -206,7 +206,7 @@ pub enum Error {
 /// [phantom]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-phantom-type-level-attribute
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [`EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
-/// [example]: https://docs.rs/epserde/latest/epserde/index.html#several-structures-in-the-same-file
+/// [example]: crate#several-structures-in-the-same-file
 /// [backtraces are enabled]: https://doc.rust-lang.org/std/backtrace/index.html#environment-variables
 /// [`downcast_ref`]: anyhow::Error::downcast_ref
 pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
@@ -245,10 +245,9 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
     fn store(&self, path: impl AsRef<Path>) -> anyhow::Result<()> {
         let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
         let mut buf_writer = BufWriter::new(file);
+        // The method flushes the writer, so no error is ignored when dropping it
         self.serialize(&mut buf_writer)?;
-        // The errors of the last write would be ignored when dropping the
-        // writer
-        Ok(WriteNoStd::flush(&mut buf_writer)?)
+        Ok(())
     }
 }
 

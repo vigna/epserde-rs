@@ -93,12 +93,7 @@ impl DeserEpsInner for String {
         // SAFETY: the backend is in unchecked mode, as in checked mode we
         // returned above after validating the bytes; the promise of the
         // unchecked backend is that the bytes are valid UTF-8.
-        Ok({
-            unsafe {
-                #[allow(clippy::transmute_bytes_to_str)]
-                core::mem::transmute::<&'_ [u8], &'_ str>(slice)
-            }
-        })
+        Ok(unsafe { core::str::from_utf8_unchecked(slice) })
     }
 }
 

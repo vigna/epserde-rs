@@ -10,6 +10,7 @@
 
 use super::EpserdeContext;
 use super::padding::gen_layout_padding;
+use super::valid_bits::gen_tag_def;
 use crate::utils::{mentions_any, mentions_self, respan, type_string, unique_field_types};
 use quote::{quote, quote_spanned};
 use syn::{Data, fold::Fold, spanned::Spanned};
@@ -274,7 +275,14 @@ pub(crate) fn gen_attribute_assertions(ctx: &EpserdeContext) -> proc_macro2::Tok
             )
         };
         let layout_padding = gen_layout_padding(ctx, &quote!(#name));
-        let check = respan(quote!(assert!(!#layout_padding, #msg);), name.span());
+        let tag_def = match &input.data {
+            Data::Enum(e) => gen_tag_def(ctx, e),
+            _ => quote!(),
+        };
+        let check = respan(
+            quote!(#tag_def assert!(!#layout_padding, #msg);),
+            name.span(),
+        );
         if field_types.iter().any(|ty| mentions_self(quote!(#ty))) {
             self_asserts.extend(check);
         } else {

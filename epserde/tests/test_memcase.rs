@@ -353,3 +353,30 @@ fn test_single_read() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+// A MemCase can be sent to, or shared with, other threads if the deserialized
+// instance can
+#[test]
+fn test_send_sync() {
+    /// The inherent constants take precedence, if their bounds are satisfied,
+    /// over those of the trait.
+    struct Probe<T>(core::marker::PhantomData<T>);
+    trait Fallback {
+        const SEND: bool = false;
+        const SYNC: bool = false;
+    }
+    impl<T> Fallback for Probe<T> {}
+    impl<T: Send> Probe<T> {
+        const SEND: bool = true;
+    }
+    impl<T: Sync> Probe<T> {
+        const SYNC: bool = true;
+    }
+
+    type Loaded = Probe<MemCase<Vec<u64>>>;
+    assert_eq!((Loaded::SEND, Loaded::SYNC), (true, true));
+    type OwnedCell = Probe<epserde::deser::MemOwned<core::cell::Cell<u8>>>;
+    assert_eq!((OwnedCell::SEND, OwnedCell::SYNC), (true, false));
+    type OwnedRc = Probe<epserde::deser::MemOwned<std::rc::Rc<u8>>>;
+    assert_eq!((OwnedRc::SEND, OwnedRc::SYNC), (false, false));
+}

@@ -12,7 +12,7 @@
 //! [`valid_bits`]: super::valid_bits
 
 use super::EpserdeContext;
-use super::valid_bits::{field_names, gen_tag_def, gen_union_align, tag_name};
+use super::valid_bits::{field_names, gen_union_align, tag_name};
 use crate::attrs::repr_hints;
 use quote::{format_ident, quote};
 use syn::Data;
@@ -41,7 +41,6 @@ pub(crate) fn gen_layout_padding(
         }
         Data::Enum(e) => {
             let tag = tag_name();
-            let tag_def = gen_tag_def(ctx, e);
             let union_align = gen_union_align(e);
             let variants = e.variants.iter().map(|v| {
                 let tys = v.fields.iter().map(|f| &f.ty);
@@ -57,7 +56,6 @@ pub(crate) fn gen_layout_padding(
             });
             quote! {
                 {
-                    #tag_def
                     let tag_size = ::core::mem::size_of::<#tag>();
                     let mut padding = tag_size.next_multiple_of(#union_align) != tag_size;
                     #({ #variants })*
@@ -220,7 +218,6 @@ pub(crate) fn gen_padding_items(ctx: &EpserdeContext) -> proc_macro2::TokenStrea
                 }
             };
             let tag = tag_name();
-            let tag_def = gen_tag_def(ctx, e);
             let union_align = gen_union_align(e);
             let mut arms = vec![];
             let mut kind_arms = vec![];
@@ -269,7 +266,6 @@ pub(crate) fn gen_padding_items(ctx: &EpserdeContext) -> proc_macro2::TokenStrea
                 kind_arms.push(quote!(#index => #kind_block));
             }
             let start = quote! {
-                #tag_def
                 end = ::core::mem::size_of::<#tag>();
                 let payload = end.next_multiple_of(#union_align);
             };

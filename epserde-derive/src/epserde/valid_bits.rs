@@ -173,7 +173,6 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
         // repr(C) (E0084), so there is at least one variant
         Data::Enum(e) => {
             let tag = tag_name();
-            let tag_def = gen_tag_def(ctx, e);
             let union_align = gen_union_align(e);
             let arms = e.variants.iter().enumerate().map(|(i, v)| {
                 let tys = v.fields.iter().map(|f| &f.ty);
@@ -199,7 +198,6 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
                 const ANY_BITS: bool = false;
 
                 fn is_valid_bits(bytes: &[u8]) -> bool {
-                    #tag_def
                     let tag_size = ::core::mem::size_of::<#tag>();
                     // Validates a single value
                     let valid = |bytes: &[u8]| -> bool {

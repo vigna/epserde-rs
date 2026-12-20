@@ -54,12 +54,6 @@ impl AlignmentBlock for Aligned64 {}
 impl<T: AlignmentBlock> AlignedCursor<T> {
     /// Returns a new empty [`AlignedCursor`].
     pub const fn new() -> Self {
-        const {
-            assert!(
-                core::mem::size_of::<T>() != 0,
-                "AlignedCursor cannot be used with a zero-sized alignment type"
-            )
-        }
         Self {
             vec: Vec::new(),
             pos: 0,
@@ -69,12 +63,6 @@ impl<T: AlignmentBlock> AlignedCursor<T> {
 
     /// Returns a new empty [`AlignedCursor`] with a specified capacity.
     pub fn with_capacity(capacity: usize) -> Self {
-        const {
-            assert!(
-                core::mem::size_of::<T>() != 0,
-                "AlignedCursor cannot be used with a zero-sized alignment type"
-            )
-        }
         Self {
             vec: Vec::with_capacity(capacity.div_ceil(core::mem::size_of::<T>())),
             pos: 0,

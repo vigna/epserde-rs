@@ -323,11 +323,11 @@
 //!
 //! [`Serialize`]: crate::ser::Serialize
 //! [`Deserialize`]: crate::deser::Deserialize
-//! [`DeserializeEps::deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
+//! [`DeserializeEps::deserialize_eps`]: crate::deser::DeserializeEps::deserialize_eps
 //! [`DeserializeEps::mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap
-//! [`DeserializeEps::read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem
+//! [`DeserializeEps::read_mem`]: crate::deser::DeserializeEps::read_mem
 //! [`DeserializeEps::load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
-//! [`DeserializeEps::read_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem_unchecked
+//! [`DeserializeEps::read_mem_unchecked`]: crate::deser::DeserializeEps::read_mem_unchecked
 //! [`DeserializeEps::load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_unchecked
 //! [`DeserializeFull::load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
 //! [`DeserializeFull::deserialize_full`]: crate::deser::DeserializeFull::deserialize_full

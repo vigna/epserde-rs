@@ -50,7 +50,6 @@ pub mod prelude {
     pub use crate::ser::SerInner;
     pub use crate::ser::Serialize;
     pub use crate::traits::*;
-    #[allow(unused_imports)] // with some features utils is empty
     pub use crate::utils::*;
     #[cfg(feature = "derive")]
     pub use epserde_derive::Epserde;

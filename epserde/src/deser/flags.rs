@@ -12,10 +12,10 @@ bitflags! {
     /// Flags for [`mmap`], [`load_mmap`],
     /// [`read_mmap`], and their unchecked versions.
     ///
-    /// [`mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap
-    /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
-    /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
-    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    /// [`mmap`]: crate::deser::DeserializeEps::mmap
+    /// [`load_mmap`]: crate::deser::DeserializeEps::load_mmap
+    /// [`read_mmap`]: crate::deser::DeserializeEps::read_mmap
+    #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct Flags: u32 {
         /// Suggest to map a region using transparent huge pages. This flag
         /// is only a suggestion, and it is ignored if the kernel does not
@@ -52,12 +52,5 @@ impl Flags {
         }
 
         flags
-    }
-}
-
-/// Empty flags.
-impl core::default::Default for Flags {
-    fn default() -> Self {
-        Flags::empty()
     }
 }

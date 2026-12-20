@@ -9,7 +9,7 @@
 //!
 //! Please refer to the documentation of [`MemCase`] for details.
 //!
-//! [ε-copy deserialized]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
+//! [ε-copy deserialized]: crate::deser::DeserializeEps::deserialize_eps
 
 use crate::deser::{Deser, DeserType, aligned_memory::AlignedMemory};
 use core::fmt;
@@ -34,16 +34,16 @@ pub(crate) enum MemBackend {
     /// needed by the deserialized type. This variant is returned by
     /// [`load_mem`], [`read_mem`], and their unchecked versions.
     ///
-    /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
-    /// [`read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem
+    /// [`load_mem`]: crate::deser::DeserializeEps::load_mem
+    /// [`read_mem`]: crate::deser::DeserializeEps::read_mem
     Memory(AlignedMemory),
     /// The backend is the result of a call to `mmap()`. This variant is
     /// returned by [`load_mmap`], [`read_mmap`],
     /// [`mmap`], and their unchecked versions.
     ///
-    /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
-    /// [`mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap
-    /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
+    /// [`load_mmap`]: crate::deser::DeserializeEps::load_mmap
+    /// [`mmap`]: crate::deser::DeserializeEps::mmap
+    /// [`read_mmap`]: crate::deser::DeserializeEps::read_mmap
     #[cfg(feature = "mmap")]
     Mmap(mmap_rs::Mmap),
 }
@@ -188,7 +188,7 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 ///    backend supports any `T` directly.
 ///
 /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
-/// [`read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem
+/// [`read_mem`]: crate::deser::DeserializeEps::read_mem
 /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
 /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
 /// [`mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap
@@ -415,15 +415,6 @@ impl<T> From<T> for MemCase<Owned<T>> {
         <MemOwned<T>>::encase(t)
     }
 }
-
-// SAFETY: a MemCase is the deserialized value plus its MemBackend. These impls
-// assert that every backend variant is Send/Sync: None trivially, Memory
-// because it owns a region of immutable plain bytes, and Mmap because
-// mmap_rs::Mmap implements Send and Sync (in mmap-rs 0.7 all platform mapping
-// types implement them explicitly). The deserialized value is covered by the
-// where clauses, which require the deserialization type of S to be Send/Sync.
-unsafe impl<S: Deser> Send for MemCase<S> where DeserType<'static, S>: Send {}
-unsafe impl<S: Deser> Sync for MemCase<S> where DeserType<'static, S>: Sync {}
 
 impl<A: ?Sized, S: Deser> AsRef<A> for MemCase<S>
 where
