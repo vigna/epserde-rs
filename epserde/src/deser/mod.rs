@@ -1131,11 +1131,15 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// faster, but it must be used only on data coming from a correct
     /// serialization.
     ///
+    /// The data is read directly into its final position with a single call to
+    /// [`read_exact`].
+    ///
     /// # Safety
     ///
     /// See the [trait documentation].
     ///
     /// [`read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem
+    /// [`read_exact`]: ReadNoStd::read_exact
     /// [trait documentation]: Deserialize#safety
     unsafe fn read_mem_unchecked(
         read: impl ReadNoStd,
@@ -1154,6 +1158,10 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// This method does not validate the deserialized values, so it can be
     /// faster, but it must be used only on data coming from a correct
     /// serialization.
+    ///
+    /// The content of a regular file is read directly into its final position
+    /// with a single read operation (or with as few as possible, if the
+    /// operating system limits the number of bytes read by an operation).
     ///
     /// # Safety
     ///
@@ -1174,11 +1182,15 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// faster, but it must be used only on data coming from a correct
     /// serialization.
     ///
+    /// The data is read directly into its final position with a single call to
+    /// [`read_exact`].
+    ///
     /// # Safety
     ///
     /// See the [trait documentation].
     ///
     /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
+    /// [`read_exact`]: ReadNoStd::read_exact
     /// [trait documentation]: Deserialize#safety
     #[cfg(feature = "mmap")]
     unsafe fn read_mmap_unchecked(
@@ -1199,6 +1211,10 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// This method does not validate the deserialized values, so it can be
     /// faster, but it must be used only on data coming from a correct
     /// serialization.
+    ///
+    /// The content of a regular file is read directly into its final position
+    /// with a single read operation (or with as few as possible, if the
+    /// operating system limits the number of bytes read by an operation).
     ///
     /// # Safety
     ///
