@@ -52,9 +52,9 @@ impl MemBackend {
     /// Returns the bytes of the backing memory region, or [`None`] for the
     /// [`None`][owned] (owned) variant.
     ///
-    /// The serialized data might be followed by zeros. If the deserialized type
-    /// needs an alignment larger than the size of a page, in the [`Mmap`]
-    /// variant it might be also preceded by zeros.
+    /// If the deserialized type needs an alignment larger than the size of a
+    /// page, in the [`Mmap`] variant the serialized data might be preceded and
+    /// followed by other bytes.
     ///
     /// [`Mmap`]: MemBackend::Mmap
     /// [owned]: MemBackend::None

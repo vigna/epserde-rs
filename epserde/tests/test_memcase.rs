@@ -238,7 +238,7 @@ fn test_mem_size() -> anyhow::Result<()> {
     let mut data = Vec::new();
     let len = Pair {
         a: vec![1_u64; 1000],
-        v: vec![2; 10],
+        v: vec![2; 9],
     }
     .serialize(&mut data)?;
     let case = <Pair<Vec<u64>>>::read_mem(&mut data.as_slice(), len)?;
@@ -246,13 +246,15 @@ fn test_mem_size() -> anyhow::Result<()> {
     let flags = SizeFlags::default();
     let instance = case.uncase();
     assert_eq!(instance.a.len(), 1000);
-    assert_eq!(instance.v.len(), 10);
+    assert_eq!(instance.v.len(), 9);
     // The data of a is owned by the backend, that of v by the instance
     let owned_by_instance = instance.mem_size(flags) - size_of_val(instance);
-    assert_eq!(owned_by_instance, 20);
+    assert_eq!(owned_by_instance, 18);
+    // The memory has exactly the length of the data, which is not a multiple of
+    // the alignment
+    assert_ne!(len % 8, 0);
     let size = case.mem_size(flags);
-    assert!(size >= size_of_val(&case) + owned_by_instance + len);
-    assert!(size <= size_of_val(&case) + owned_by_instance + len + 128);
+    assert_eq!(size, size_of_val(&case) + owned_by_instance + len);
 
     let mut out = String::new();
     case.mem_dbg_on(&mut out, DbgFlags::default())?;

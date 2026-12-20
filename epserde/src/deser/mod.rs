@@ -346,28 +346,31 @@ macro_rules! unsafe_assume_covariance {
     };
 }
 
-/// Deserializes a data structure from the bytes of a backend using `deser`,
-/// returning a [`MemCase`] containing the data structure and the backend.
+/// ε-copy deserializes a data structure from the bytes of a backend, returning a
+/// [`MemCase`] containing the data structure and the backend.
 ///
 /// The serialized data is given by the bytes of the backend in the given range.
-/// The bytes outside of the range are not part of the data (e.g., they follow
-/// it in the allocated memory), so they are not passed to `deser`.
+/// The other bytes are not part of the data, so they are not passed to the
+/// deserialization code.
+///
+/// If `CHECKED` is true, deserialization is in checked mode; the assertions on
+/// the type must be evaluated by the caller.
 ///
 /// # Safety
 ///
-/// - `deser` must be sound on the bytes of `backend`, which must not be
-///   [`MemBackend::None`];
+/// - If `CHECKED` is false, the bytes in the given range must satisfy the
+///   [safety requirements of unchecked deserialization].
 ///
-/// - `deser` must not store the reference it receives, or references obtained
-///   from it, anywhere but in its result, as the lifetime `'static` is
-///   fictitious: the bytes exist as long as the returned [`MemCase`];
+/// - `backend` must not be [`MemBackend::None`], and its bytes must not change
+///   while the returned [`MemCase`] exists.
 ///
-/// - the bytes of `backend` must not change while the returned [`MemCase`]
-///   exists.
-unsafe fn deser_from_backend<S: DeserEpsInner>(
+/// [safety requirements of unchecked deserialization]: Deserialize#safety
+unsafe fn deser_from_backend<
+    S: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash>,
+    const CHECKED: bool,
+>(
     backend: MemBackend,
     range: core::ops::Range<usize>,
-    deser: impl FnOnce(&'static [u8]) -> anyhow::Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
     let mem = backend.as_bytes().unwrap();
     // SAFETY: the bytes are owned by the backend, and they do not move with it;
@@ -375,34 +378,31 @@ unsafe fn deser_from_backend<S: DeserEpsInner>(
     // this function if there is an error or a panic, or, in a MemCase, after
     // the data structure, which is the first field
     let mem: &'static [u8] = unsafe { core::mem::transmute::<&[u8], &'static [u8]>(mem) };
-    let s = deser(&mem[range])?;
+    // In unchecked mode, the caller makes the promise of unchecked mode
+    let mut slice = SliceWithPos::<CHECKED>::in_mode(&mem[range]);
+    check_header::<S>(&mut slice)?;
+    let s = S::_deser_eps_inner(&mut slice)?;
     Ok(MemCase(MaybeDangling::new(s), backend))
 }
 
-/// Reads data from a reader into heap-allocated memory and deserializes a
-/// data structure from it using `deser`, returning a [`MemCase`] containing
-/// the data structure and the memory.
+/// Common implementation of [`DeserializeEps::read_mem`] and
+/// [`DeserializeEps::read_mem_unchecked`].
 ///
-/// The data is read with a single call to [`ReadNoStd::read_exact`] (see
-/// [`AlignedMemory::read`], to which `zeroed` is passed), and it is stored at
-/// an address that is a multiple of [`DeserEpsInner::EPS_ALIGN_OF`].
-///
-/// See [`DeserializeEps::read_mem_unchecked`].
+/// The data is read by [`AlignedMemory::read`], and it is stored at an address
+/// that is a multiple of [`DeserEpsInner::EPS_ALIGN_OF`].
 ///
 /// # Safety
 ///
-/// - `deser` must be sound on the bytes read from `read`, and it must not store
-///   the reference it receives, or references obtained from it, anywhere but in
-///   its result (see [`deser_from_backend`]);
+/// If `CHECKED` is false, the data and the reader must satisfy the [safety
+/// requirements of unchecked deserialization].
 ///
-/// - if `zeroed` is false, [`ReadNoStd::read_exact`] must not read the buffer it
-///   receives, which is uninitialized, and must fill it entirely when it returns
-///   without errors.
-pub(crate) unsafe fn read_mem_with<S: DeserEpsInner>(
+/// [safety requirements of unchecked deserialization]: Deserialize#safety
+unsafe fn read_mem_in_mode<
+    S: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash>,
+    const CHECKED: bool,
+>(
     read: impl ReadNoStd,
     size: usize,
-    zeroed: bool,
-    deser: impl FnOnce(&'static [u8]) -> anyhow::Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
     const {
         assert!(
@@ -410,28 +410,34 @@ pub(crate) unsafe fn read_mem_with<S: DeserEpsInner>(
             "EPS_ALIGN_OF must be a power of two"
         )
     };
-    // SAFETY: the caller guarantees the behavior of read_exact if zeroed is false
-    let memory = unsafe { AlignedMemory::read(read, size, S::EPS_ALIGN_OF, zeroed)? };
+    // SAFETY: in unchecked mode, the caller guarantees the behavior of the reader
+    let memory = unsafe { AlignedMemory::read::<CHECKED>(read, size, S::EPS_ALIGN_OF)? };
 
-    // SAFETY: the caller guarantees that deser is sound on the bytes read
-    unsafe { deser_from_backend(MemBackend::Memory(memory), 0..size, deser) }
+    // SAFETY: in unchecked mode, the caller guarantees the correctness of the
+    // data; the memory is immutable
+    unsafe { deser_from_backend::<S, CHECKED>(MemBackend::Memory(memory), 0..size) }
 }
 
-/// Reads data from a reader into `mmap()`-allocated memory and deserializes
-/// a data structure from it using `deser`, returning a [`MemCase`] containing
-/// the data structure and the memory.
+/// Common implementation of [`DeserializeEps::read_mmap`] and
+/// [`DeserializeEps::read_mmap_unchecked`].
 ///
-/// See [`DeserializeEps::read_mmap_unchecked`].
+/// The data is read with a single call to [`ReadNoStd::read_exact`], and it is
+/// stored at an address that is a multiple of [`DeserEpsInner::EPS_ALIGN_OF`].
 ///
 /// # Safety
 ///
-/// `deser` must be sound on the bytes read from `read`.
+/// If `CHECKED` is false, the data must satisfy the [safety requirements of
+/// unchecked deserialization].
+///
+/// [safety requirements of unchecked deserialization]: Deserialize#safety
 #[cfg(feature = "mmap")]
-pub(crate) unsafe fn read_mmap_with<S: DeserEpsInner>(
+unsafe fn read_mmap_in_mode<
+    S: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash>,
+    const CHECKED: bool,
+>(
     mut read: impl ReadNoStd,
     size: usize,
     flags: Flags,
-    deser: impl FnOnce(&'static [u8]) -> anyhow::Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
     // The computations below are correct only for powers of two
     const {
@@ -444,45 +450,44 @@ pub(crate) unsafe fn read_mmap_with<S: DeserEpsInner>(
     // alignment, we allocate enough memory to be able to store the data at a
     // suitable offset.
     let align = S::EPS_ALIGN_OF;
-    // The maximum with 16 guarantees a nonzero mapping size even when
-    // size is zero.
     let capacity = size
         .checked_add(align.saturating_sub(mmap_rs::MmapOptions::page_size()))
-        .and_then(|len| len.checked_add(crate::pad_align_to(len, 16)))
-        .ok_or_else(|| anyhow::anyhow!("Size too large: adding alignment padding overflows usize"))?
-        .max(16);
+        .ok_or(Error::CapacityOverflow)?
+        // A mapping cannot be empty
+        .max(1);
 
     let mut mmap = mmap_rs::MmapOptions::new(capacity)?
         .with_flags(flags.mmap_flags())
         .map_mut()?;
     let offset = crate::pad_align_to(mmap.as_ptr() as usize, align);
     let range = offset..offset + size;
+    // Anonymous memory mappings are zero-initialized
     read.read_exact(&mut mmap[range.clone()])?;
-    // Fixes the last few bytes to guarantee zero-extension semantics
-    // for bit vectors.
-    mmap[range.end..].fill(0);
 
     let backend = MemBackend::Mmap(mmap.make_read_only().map_err(|(_, err)| err)?);
 
-    // SAFETY: the caller guarantees that deser is sound on the bytes read
-    unsafe { deser_from_backend(backend, range, deser) }
+    // SAFETY: in unchecked mode, the caller guarantees the correctness of the
+    // data; the memory is private, and not writable
+    unsafe { deser_from_backend::<S, CHECKED>(backend, range) }
 }
 
-/// Memory maps a file and deserializes a data structure from it using
-/// `deser`, returning a [`MemCase`] containing the data structure and the
-/// memory mapping.
-///
-/// See [`DeserializeEps::mmap_unchecked`].
+/// Common implementation of [`DeserializeEps::mmap`] and
+/// [`DeserializeEps::mmap_unchecked`].
 ///
 /// # Safety
 ///
-/// `deser` must be sound on the content of the file, and the file must not
-/// be modified while it is mapped.
-#[cfg(all(feature = "mmap", feature = "std"))]
-pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
+/// The file must not be modified or truncated while it is mapped; moreover, if
+/// `CHECKED` is false, its content must satisfy the [safety requirements of
+/// unchecked deserialization].
+///
+/// [safety requirements of unchecked deserialization]: Deserialize#safety
+#[cfg(feature = "mmap")]
+unsafe fn mmap_in_mode<
+    S: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash>,
+    const CHECKED: bool,
+>(
     path: impl AsRef<Path>,
     flags: Flags,
-    deser: impl FnOnce(&'static [u8]) -> anyhow::Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
     let (file, file_len) = open_with_len(path)?;
 
@@ -495,9 +500,9 @@ pub(crate) unsafe fn mmap_with<S: DeserEpsInner>(
             .map()?
     };
 
-    // SAFETY: the caller guarantees that deser is sound on the content of the
-    // file, and that the file is not modified
-    unsafe { deser_from_backend(MemBackend::Mmap(mmap), 0..file_len, deser) }
+    // SAFETY: the caller guarantees that the file is not modified and, in
+    // unchecked mode, the correctness of its content
+    unsafe { deser_from_backend::<S, CHECKED>(MemBackend::Mmap(mmap), 0..file_len) }
 }
 
 /// Main deserialization trait, implemented by the types supporting both
@@ -906,8 +911,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
 
     /// Reads data from a reader into heap-allocated memory and ε-copy
     /// deserializes a data structure from it, returning a [`MemCase`]
-    /// containing the data structure and the memory. Excess bytes are zeroed
-    /// out.
+    /// containing the data structure and the memory.
     ///
     /// The data is stored with a [sufficient alignment] for this type, and it
     /// is validated as in [`deserialize_eps`].
@@ -941,14 +945,14 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`read_mem_unchecked`]: Self::read_mem_unchecked
     /// [`read_exact`]: ReadNoStd::read_exact
     fn read_mem(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
-        // SAFETY: the memory is zeroed before being passed to the reader, and
-        // checked deserialization is sound on every input
-        unsafe { read_mem_with(read, size, true, |mem| Self::deserialize_eps(mem)) }
+        const { <Self as SerInner>::ASSERTIONS };
+        // SAFETY: in checked mode there are no requirements
+        unsafe { read_mem_in_mode::<Self, true>(read, size) }
     }
 
     /// Loads a file into heap-allocated memory and ε-copy deserializes a data
     /// structure from it, returning a [`MemCase`] containing the data structure
-    /// and the memory. Excess bytes are zeroed out.
+    /// and the memory.
     ///
     /// The data is stored with a [sufficient alignment] for this type, and it
     /// is validated as in [`deserialize_eps`].
@@ -980,8 +984,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
 
     /// Reads data from a reader into `mmap()`-allocated memory and ε-copy
     /// deserializes a data structure from it, returning a [`MemCase`]
-    /// containing the data structure and the memory. Excess bytes are zeroed
-    /// out.
+    /// containing the data structure and the memory.
     ///
     /// The data is stored with a [sufficient alignment] for this type, and it
     /// is validated as in [`deserialize_eps`].
@@ -1016,14 +1019,14 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`read_exact`]: ReadNoStd::read_exact
     #[cfg(feature = "mmap")]
     fn read_mmap(read: impl ReadNoStd, size: usize, flags: Flags) -> anyhow::Result<MemCase<Self>> {
-        // SAFETY: anonymous memory mappings are zero-initialized, and checked
-        // deserialization is sound on every input
-        unsafe { read_mmap_with(read, size, flags, |mem| Self::deserialize_eps(mem)) }
+        const { <Self as SerInner>::ASSERTIONS };
+        // SAFETY: in checked mode there are no requirements
+        unsafe { read_mmap_in_mode::<Self, true>(read, size, flags) }
     }
 
     /// Loads a file into `mmap()`-allocated memory and ε-copy deserializes a
     /// data structure from it, returning a [`MemCase`] containing the data
-    /// structure and the memory. Excess bytes are zeroed out.
+    /// structure and the memory.
     ///
     /// The data is stored with a [sufficient alignment] for this type, and it
     /// is validated as in [`deserialize_eps`].
@@ -1081,10 +1084,10 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [mmap's `with_file`'s documentation]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapOptions.html#method.with_file
     #[cfg(all(feature = "mmap", feature = "std"))]
     unsafe fn mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
-        // SAFETY: checked deserialization is sound on every input, and the
-        // caller guarantees that the file is not modified or truncated while
-        // mapped
-        unsafe { mmap_with(path, flags, |mem| Self::deserialize_eps(mem)) }
+        const { <Self as SerInner>::ASSERTIONS };
+        // SAFETY: the caller guarantees that the file is not modified or
+        // truncated while mapped
+        unsafe { mmap_in_mode::<Self, true>(path, flags) }
     }
 
     /// Unchecked version of [`deserialize_eps`], whose documentation
@@ -1129,11 +1132,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
         size: usize,
     ) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: the caller guarantees the safety requirements
-        unsafe {
-            read_mem_with(read, size, false, |mem| {
-                Self::deserialize_eps_unchecked(mem)
-            })
-        }
+        unsafe { read_mem_in_mode::<Self, false>(read, size) }
     }
 
     /// Unchecked version of [`load_mem`].
@@ -1182,11 +1181,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
         flags: Flags,
     ) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: the caller guarantees the safety requirements
-        unsafe {
-            read_mmap_with(read, size, flags, |mem| {
-                Self::deserialize_eps_unchecked(mem)
-            })
-        }
+        unsafe { read_mmap_in_mode::<Self, false>(read, size, flags) }
     }
 
     /// Unchecked version of [`load_mmap`].
@@ -1235,7 +1230,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: the caller guarantees the safety requirements, and that
         // the file is not modified or truncated while mapped
-        unsafe { mmap_with(path, flags, |mem| Self::deserialize_eps_unchecked(mem)) }
+        unsafe { mmap_in_mode::<Self, false>(path, flags) }
     }
 }
 

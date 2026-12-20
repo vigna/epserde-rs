@@ -1190,6 +1190,62 @@ macro_rules! assert_no_utf8_scan {
 /// epserde::assert_no_utf8_scan!(Holder<u32>, Holder<String>);
 /// ```
 ///
+/// The checked methods loading or mapping data evaluate the assertions, and the
+/// unchecked ones do not:
+///
+/// ```
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde)]
+/// #[epserde(no_bit_scan)]
+/// struct Holder<T> { v: T }
+///
+/// // SAFETY: there is no data
+/// let _ = unsafe { <Holder<Vec<bool>>>::read_mem_unchecked(&[][..], 0) };
+/// let _ = <Holder<Vec<u8>>>::read_mem(&[][..], 0);
+/// #[cfg(feature = "mmap")]
+/// {
+///     let flags = Flags::empty();
+///     // SAFETY: there is no data
+///     let _ = unsafe { <Holder<Vec<bool>>>::read_mmap_unchecked(&[][..], 0, flags) };
+///     let _ = <Holder<Vec<u8>>>::read_mmap(&[][..], 0, flags);
+///     // SAFETY: the file does not exist
+///     let _ = unsafe { <Holder<Vec<bool>>>::mmap_unchecked("", flags) };
+///     // SAFETY: the file does not exist
+///     let _ = unsafe { <Holder<Vec<u8>>>::mmap("", flags) };
+/// }
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde)]
+/// #[epserde(no_bit_scan)]
+/// struct Holder<T> { v: T }
+///
+/// let _ = <Holder<Vec<bool>>>::read_mem(&[][..], 0);
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde)]
+/// #[epserde(no_bit_scan)]
+/// struct Holder<T> { v: T }
+///
+/// let _ = <Holder<Vec<bool>>>::read_mmap(&[][..], 0, Flags::empty());
+/// ```
+///
+/// ```compile_fail
+/// use epserde::prelude::*;
+///
+/// #[derive(Epserde)]
+/// #[epserde(no_bit_scan)]
+/// struct Holder<T> { v: T }
+///
+/// let _ = unsafe { <Holder<Vec<bool>>>::mmap("", Flags::empty()) };
+/// ```
+///
 /// The methods loading data into memory require the alignment of a type to
 /// be a power of two:
 ///

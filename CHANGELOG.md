@@ -153,6 +153,12 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   `#[epserde(bound(...))]` on a zero-copy type, which performs no
   substitution.
 
+- The methods loading data into memory (`read_mem`, `load_mem`, `read_mmap`,
+  `load_mmap`, and their unchecked versions) allocate exactly the memory that
+  the data needs. In 0.13 the data could be followed by a few zeros, which were
+  not part of any deserialized value, but unsafe code reading beyond the end of
+  a value might have relied on them.
+
 - The feature `mem_dbg` is not enabled by default: the features `std` and
   `mem_dbg` are independent, so `mem_dbg` is a dependency only if you enable
   its feature, which is available also without the standard library. The

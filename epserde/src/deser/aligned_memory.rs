@@ -33,35 +33,31 @@ impl AlignedMemory {
     /// Reads `size` bytes from a reader into newly allocated memory, aligned to
     /// `align`, with a single call to [`ReadNoStd::read_exact`].
     ///
-    /// The length of the memory is `size` rounded up to a nonzero multiple of 16,
-    /// and the additional bytes are zero.
+    /// The length of the memory is `size`, or one if `size` is zero.
     ///
-    /// If `zeroed` is true, the memory passed to the reader is zeroed. Zeroed
-    /// memory is requested to the allocator, as large allocations are usually
-    /// made of pages that have been already zeroed by the operating system, and
-    /// that are not resident until they are accessed.
+    /// In checked mode the memory passed to the reader is zeroed, as safe code
+    /// cannot pass uninitialized memory to it. Zeroed memory is requested to the
+    /// allocator, as large allocations are usually made of pages that have been
+    /// already zeroed by the operating system, and that are not resident until
+    /// they are accessed.
     ///
     /// # Safety
     ///
-    /// If `zeroed` is false, [`ReadNoStd::read_exact`] must not read the buffer it
+    /// If `CHECKED` is false, [`ReadNoStd::read_exact`] must not read the buffer it
     /// receives, which is uninitialized, and must fill it entirely when it
     /// returns without errors.
-    pub(crate) unsafe fn read(
+    pub(crate) unsafe fn read<const CHECKED: bool>(
         mut read: impl ReadNoStd,
         size: usize,
         align: usize,
-        zeroed: bool,
     ) -> anyhow::Result<Self> {
-        let len = size
-            .checked_add(crate::pad_align_to(size, 16))
-            .ok_or_else(|| {
-                anyhow::anyhow!("Size too large: adding alignment padding overflows usize")
-            })?
-            .max(16);
-        let layout = Layout::from_size_align(len, align).map_err(|_| Error::CapacityOverflow)?;
+        // An allocation cannot be empty
+        let layout =
+            Layout::from_size_align(size.max(1), align).map_err(|_| Error::CapacityOverflow)?;
+        // If size is zero the reader does not initialize the only byte
         // SAFETY: the size of the layout is not zero
         let start = unsafe {
-            if zeroed {
+            if CHECKED || size == 0 {
                 alloc_zeroed(layout)
             } else {
                 alloc(layout)
@@ -70,15 +66,11 @@ impl AlignedMemory {
         let start = NonNull::new(start).ok_or(Error::CapacityOverflow)?;
         // From now on the memory is freed also in case of error or panic
         let memory = Self { start, layout };
-        // SAFETY: the memory contains len bytes, and size is at most len. The
-        // bytes of the slice are initialized if zeroed is true; otherwise, the
-        // caller guarantees that read_exact does not read them, and that it
-        // fills them. The remaining bytes are initialized here, so when the
+        // SAFETY: the memory contains at least size bytes. In checked mode they
+        // are initialized; in unchecked mode the caller guarantees that
+        // read_exact does not read them, and that it fills them, so when the
         // instance is returned all bytes are initialized.
-        unsafe {
-            start.add(size).write_bytes(0, len - size);
-            read.read_exact(core::slice::from_raw_parts_mut(start.as_ptr(), size))?;
-        }
+        unsafe { read.read_exact(core::slice::from_raw_parts_mut(start.as_ptr(), size))? };
         Ok(memory)
     }
 

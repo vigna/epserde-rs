@@ -202,11 +202,37 @@ fn test_read_mem_error_no_leak() -> anyhow::Result<()> {
 }
 
 #[test]
-fn test_read_mem_empty() {
-    // read_mem with no data must report an error without allocating a
-    // zero-size layout.
-    let res = unsafe { <usize>::read_mem_unchecked(&b""[..], 0) };
-    assert!(res.is_err());
+fn test_read_empty() {
+    // Reading no data must report an error without allocating a zero-size
+    // layout, or mapping an empty region.
+    let empty = &b""[..];
+    let check = |result: anyhow::Result<MemCase<usize>>| {
+        assert!(matches!(
+            typed(result.map(|_| ())),
+            Err(deser::Error::ReadError)
+        ));
+    };
+    check(<usize>::read_mem(empty, 0));
+    check(unsafe { <usize>::read_mem_unchecked(empty, 0) });
+    #[cfg(feature = "mmap")]
+    {
+        check(<usize>::read_mmap(empty, 0, Flags::empty()));
+        check(unsafe { <usize>::read_mmap_unchecked(empty, 0, Flags::empty()) });
+    }
+}
+
+#[test]
+fn test_read_too_large() {
+    // A size that cannot be allocated must be reported as an error
+    let empty = &b""[..];
+    let check = |result: anyhow::Result<MemCase<usize>>| {
+        assert!(matches!(
+            typed(result.map(|_| ())),
+            Err(deser::Error::CapacityOverflow)
+        ));
+    };
+    check(<usize>::read_mem(empty, usize::MAX));
+    check(unsafe { <usize>::read_mem_unchecked(empty, usize::MAX) });
 }
 
 #[test]
