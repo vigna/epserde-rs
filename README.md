@@ -375,7 +375,8 @@ same would happen when serializing a boxed slice; in fact, vectors and boxed
 slices are interchangeable. The reference points inside `b`, so there is very
 little copy performed (in fact, just a pointer and the length of the slice). All
 this is because `usize` is a zero-copy type. Note also that we use the
-convenience method [`load_full`].
+convenience method [`load_full`]; to deserialize from a [`Read`] data whose size
+you know, use [`read_full`].
 
 If your code must work both with the original and the deserialized version,
 however, it must be written for a trait that is implemented by both types, such
@@ -2002,6 +2003,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`EPS_ALIGN_OF`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserEpsInner.html#associatedconstant.EPS_ALIGN_OF
 [sufficiently aligned]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html#alignment
 [`read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem
+[`read_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.read_full
 [`serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize
 [`deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
 [`deserialize_eps_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps_unchecked

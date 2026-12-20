@@ -65,6 +65,12 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 
 ### New
 
+- `DeserializeFull::read_full(&mut reader, size)` deserializes as
+  `deserialize_full`, but it knows the size of the serialized data, so it can
+  allocate large vectors of zero-copy values at once, which makes it up to
+  twice as fast on them. The size is used only to allocate memory: a wrong
+  one does not change the result.
+
 - References to slices of zero-copy values and to strings support ε-copy
   deserialization: `<&[T]>::deserialize_eps` and `<&str>::deserialize_eps`
   return a reference to the serialized data, and so do the types containing

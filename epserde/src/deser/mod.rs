@@ -526,6 +526,7 @@ unsafe fn mmap_in_mode<
 /// | Method                       | Deserialization | Source     | Memory              |
 /// | ---------------------------- | --------------- | ---------- | ------------------- |
 /// | [`deserialize_full`] | full-copy       | reader     |                     |
+/// | [`read_full`]        | full-copy       | reader     |                     |
 /// | [`load_full`]        | full-copy       | file       |                     |
 /// | [`deserialize_eps`]  | ε-copy          | byte slice | the slice           |
 /// | [`read_mem`]         | ε-copy          | reader     | heap                |
@@ -558,10 +559,11 @@ unsafe fn mmap_in_mode<
 ///
 /// Each checked method has an _unchecked_ version, whose name ends with
 /// `_unchecked` (e.g., [`deserialize_eps_unchecked`]), which performs no
-/// validation. The unchecked methods can be faster, and they are available for
-/// all types, but they are unsafe: they must be used only on data coming from a
-/// correct serialization (see [below](#safety)). On such data, a checked method
-/// and its unchecked version return the same value.
+/// validation (that of [`read_full`] is [`deserialize_full_unchecked`], which
+/// does not need the size). The unchecked methods can be faster, and they are
+/// available for all types, but they are unsafe: they must be used only on data
+/// coming from a correct serialization (see [below](#safety)). On such data, a
+/// checked method and its unchecked version return the same value.
 ///
 /// # Errors
 ///
@@ -692,6 +694,7 @@ unsafe fn mmap_in_mode<
 /// [unchecked mode]: ReadWithPos::CHECKED
 /// [`deserialize_full`]: crate::deser::DeserializeFull::deserialize_full
 /// [`deserialize_eps`]: crate::deser::DeserializeEps::deserialize_eps
+/// [`read_full`]: crate::deser::DeserializeFull::read_full
 /// [`load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
 /// [`read_mem`]: crate::deser::DeserializeEps::read_mem
 /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
@@ -699,6 +702,7 @@ unsafe fn mmap_in_mode<
 /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
 /// [`mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap
 /// [`deserialize_eps_unchecked`]: DeserializeEps::deserialize_eps_unchecked
+/// [`deserialize_full_unchecked`]: DeserializeFull::deserialize_full_unchecked
 /// [`checked`]: crate::checked
 /// [assertions]: crate::checked#assertions
 /// [linear time]: crate::checked#linear-time-validation
@@ -740,21 +744,66 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     /// input. Validation takes [linear time] on strings, and on sequences of
     /// zero-copy values whose type has invalid bit patterns (e.g., `bool`).
     /// Moreover, as the length of the input is not known, large vectors of
-    /// zero-copy values are read in chunks, to bound [memory usage]: to
-    /// deserialize the content of a file, [`load_full`] is faster. See
-    /// the [`checked`] module for more details.
+    /// zero-copy values are read in chunks, to bound [memory usage]: if you know
+    /// the length, [`read_full`] is faster, and so is [`load_full`] if the data
+    /// is the content of a file. See the [`checked`] module for more details.
     ///
     /// If the data comes from a correct serialization, you can avoid the cost
     /// of validation using the [unchecked version] of this method.
     ///
     /// [linear time]: crate::checked#linear-time-validation
     /// [memory usage]: crate::checked#memory-usage
+    /// [`read_full`]: Self::read_full
     /// [`load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
     /// [`checked`]: crate::checked
     /// [unchecked version]: Self::deserialize_full_unchecked
     fn deserialize_full(backend: &mut impl ReadNoStd) -> anyhow::Result<Self> {
         const { <Self as SerInner>::ASSERTIONS };
         let mut backend = ReaderWithPos::new(backend);
+        check_header::<Self>(&mut backend)?;
+        Ok(Self::_deser_full_inner(&mut backend)?)
+    }
+
+    /// Fully deserializes a structure of this type from the given reader, given
+    /// the size in bytes of the serialized data.
+    ///
+    /// This method returns the same value as [`deserialize_full`], but it is
+    /// faster on large vectors of zero-copy values: a vector that fits in the
+    /// given size is allocated at once, and read with a single operation.
+    ///
+    /// The size is used only to allocate memory, and the data is validated as in
+    /// [`deserialize_full`], so a wrong size does not change the result. If the
+    /// data contains a corrupted length, however, the memory allocated is
+    /// proportional to the size (see the section about [memory usage] of the
+    /// [`checked`] module), so the size should come from a trusted source.
+    ///
+    /// If the data comes from a correct serialization, you can avoid the cost of
+    /// validation using [`deserialize_full_unchecked`], which does not need the
+    /// size.
+    ///
+    /// For a version using a file path, see [`load_full`].
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use epserde::prelude::*;
+    /// let data = vec![1, 2, 3, 4, 5];
+    /// let mut buffer = Vec::new();
+    /// data.serialize(&mut buffer)?;
+    ///
+    /// let full = <Vec<i32>>::read_full(&mut buffer.as_slice(), buffer.len())?;
+    /// assert_eq!(full, data);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
+    /// [`deserialize_full`]: Self::deserialize_full
+    /// [`deserialize_full_unchecked`]: Self::deserialize_full_unchecked
+    /// [`load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
+    /// [memory usage]: crate::checked#memory-usage
+    /// [`checked`]: crate::checked
+    fn read_full(read: &mut impl ReadNoStd, size: usize) -> anyhow::Result<Self> {
+        const { <Self as SerInner>::ASSERTIONS };
+        let mut backend = ReaderWithPos::<_, true>::in_mode(read, Some(size));
         check_header::<Self>(&mut backend)?;
         Ok(Self::_deser_full_inner(&mut backend)?)
     }
@@ -766,20 +815,17 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     /// [`deserialize_full`]: Self::deserialize_full
     #[cfg(feature = "std")]
     fn load_full(path: impl AsRef<Path>) -> anyhow::Result<Self> {
-        const { <Self as SerInner>::ASSERTIONS };
         let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
-        // The length of the file is a hint bounding the memory allocated at
-        // once (pipes and some special files report a length of zero), so it
-        // is never a reason to reject the file, even if it is unavailable or
-        // it does not fit the current architecture
-        let hint = file
+        // The length of the file is used only to allocate memory (pipes and
+        // some special files report a length of zero), so it is never a reason
+        // to reject the file, even if it is unavailable or it does not fit the
+        // current architecture
+        let size = file
             .metadata()
             .ok()
-            .and_then(|metadata| usize::try_from(metadata.len()).ok());
-        let mut buf_reader = BufReader::new(file);
-        let mut backend = ReaderWithPos::<_, true>::in_mode(&mut buf_reader, hint);
-        check_header::<Self>(&mut backend)?;
-        Ok(Self::_deser_full_inner(&mut backend)?)
+            .and_then(|metadata| usize::try_from(metadata.len()).ok())
+            .unwrap_or(0);
+        Self::read_full(&mut BufReader::new(file), size)
     }
 
     /// Unchecked version of [`deserialize_full`].

@@ -159,8 +159,9 @@
 //! is. Avoid such types if the input is not trusted.
 //!
 //! The length of the input is available to ε-copy deserialization (and thus
-//! to the methods returning a [`MemCase`]) and to
-//! [`DeserializeFull::load_full`] (as the length of the file). In these
+//! to the methods returning a [`MemCase`]), to [`DeserializeFull::load_full`]
+//! (as the length of the file), and to [`DeserializeFull::read_full`] (as the
+//! size passed by the caller, so a wrong one gives a different bound). In these
 //! cases, a vector of zero-copy values is allocated at once, and read with a
 //! single operation, so its checked full-copy deserialization is about as fast
 //! as the unchecked one, if its values are not validated. A vector of deep-copy
@@ -171,8 +172,9 @@
 //!
 //! [`DeserializeFull::deserialize_full`] reads from a generic reader, whose
 //! length is not available, so it reads vectors of zero-copy values in chunks,
-//! which is slower: to deserialize the content of a file, use
-//! [`DeserializeFull::load_full`].
+//! which is slower: if you know the length of the input, use
+//! [`DeserializeFull::read_full`], or [`DeserializeFull::load_full`] for the
+//! content of a file.
 //!
 //! [`DeserializeEps::read_mem`] and [`DeserializeEps::load_mem`] read the data
 //! with a single operation into zeroed memory, as safe code cannot pass
@@ -330,6 +332,7 @@
 //! [`DeserializeEps::read_mem_unchecked`]: crate::deser::DeserializeEps::read_mem_unchecked
 //! [`DeserializeEps::load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_unchecked
 //! [`DeserializeFull::load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
+//! [`DeserializeFull::read_full`]: crate::deser::DeserializeFull::read_full
 //! [`DeserializeFull::deserialize_full`]: crate::deser::DeserializeFull::deserialize_full
 //! [`MemCase`]: crate::deser::MemCase
 //! [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
