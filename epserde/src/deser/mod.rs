@@ -27,15 +27,18 @@ use maybe_dangling::MaybeDangling;
 
 mod aligned_memory;
 use aligned_memory::AlignedMemory;
+#[cfg(feature = "mmap")]
+mod flags;
+#[cfg(feature = "mmap")]
+pub use flags::Flags;
 pub mod helpers;
-pub use helpers::*;
-pub mod mem_case;
+mod mem_case;
 pub use mem_case::*;
-pub mod read;
+mod read;
 pub use read::*;
-pub mod reader_with_pos;
+mod reader_with_pos;
 pub use reader_with_pos::*;
-pub mod slice_with_pos;
+mod slice_with_pos;
 pub use slice_with_pos::*;
 
 #[cfg(not(feature = "std"))]

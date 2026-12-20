@@ -1,15 +1,15 @@
-error[E0277]: the trait bound `Liar: read::sealed::SealedBackend` is not satisfied
+error[E0277]: the trait bound `Liar: deser::read::sealed::SealedBackend` is not satisfied
   --> tests/fail/read_with_pos_sealed.rs:21:22
    |
 21 | impl ReadWithPos for Liar {
    |                      ^^^^ unsatisfied trait bound
    |
-help: the trait `read::sealed::SealedBackend` is not implemented for `Liar`
+help: the trait `deser::read::sealed::SealedBackend` is not implemented for `Liar`
   --> tests/fail/read_with_pos_sealed.rs:13:1
    |
 13 | struct Liar;
    | ^^^^^^^^^^^
-help: the following other types implement trait `read::sealed::SealedBackend`
+help: the following other types implement trait `deser::read::sealed::SealedBackend`
   --> src/deser/reader_with_pos.rs
    |
    | impl<F: ReadNoStd, const CHECKED: bool> sealed::SealedBackend for ReaderWithPos<'_, F, CHECKED> {}

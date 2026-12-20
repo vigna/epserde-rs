@@ -179,6 +179,7 @@ The speed of this code depends on inlining, and it has been tuned by benchmarkin
 
 This project follows https://github.com/vigna/rust-dev-guidelines. Key conventions:
 
+- Each public item has a single path, besides those in the prelude: the submodules of `ser`, `deser`, and `traits` are private and re-exported with a glob, except for `ser::helpers` and `deser::helpers`, which are public and not re-exported; those of `impls` are public, as they contain documentation
 - Modules use directories with `mod.rs`; plural names for countables (`traits`, `impls`)
 - Source file order: declaration → derivable trait impls → macros → inherent impls → crate trait impls → external crate impls → stdlib impls
 - Tests return `anyhow::Result<()>` with `?`; avoid `unwrap`/`expect`; actual value first in asserts
@@ -191,7 +192,8 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
 - `derive`: Procedural macros
 - `std`: Standard library support (crate supports `no_std` with `alloc`); also
   enables the `std` features of `anyhow`, `thiserror`, and, if enabled, `mem_dbg`
-- `mmap`: Memory-mapped file support (implies `std`)
+- `mmap`: Memory-mapped file support (implies `std`); `Flags` (`deser/flags.rs`)
+  exists only with this feature
 - `mem_dbg`: `MemDbg`/`MemSize` implementations; it is not a default feature,
   and no other feature enables it (`std` and `mmap` use `mem_dbg?/...`), so
   users do not depend on a 0.x crate unless they ask for it

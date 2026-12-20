@@ -26,8 +26,8 @@
 use crate::check_covariance;
 use crate::prelude::*;
 use core::hash::Hash;
-use deser::*;
-use ser::*;
+use deser::{helpers::*, *};
+use ser::{helpers::*, *};
 
 macro_rules! impl_type_hash {
     ($($t:ident),*) => {

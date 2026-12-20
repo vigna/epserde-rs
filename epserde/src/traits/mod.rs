@@ -12,8 +12,8 @@
 //!
 //! [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 
-pub mod type_info;
+mod type_info;
 pub use type_info::*;
 
-pub mod copy_type;
+mod copy_type;
 pub use copy_type::*;

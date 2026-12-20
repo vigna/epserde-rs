@@ -39,6 +39,7 @@ pub mod prelude {
     pub use crate::deser::Deserialize;
     pub use crate::deser::DeserializeEps;
     pub use crate::deser::DeserializeFull;
+    #[cfg(feature = "mmap")]
     pub use crate::deser::Flags;
     pub use crate::deser::MemCase;
     pub use crate::deser::ReadWithPos;

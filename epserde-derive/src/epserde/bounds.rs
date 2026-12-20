@@ -284,11 +284,11 @@ pub(crate) fn gen_ser_deser_where_clauses(
     for (ty, &is_full) in field_types.iter().zip(full_deser_fields) {
         if is_zero_copy {
             ser.predicates.push(syn::parse_quote!(
-                #ty: ::epserde::traits::copy_type::ZeroCopy
+                #ty: ::epserde::traits::ZeroCopy
             ));
             for where_clause in [&mut deser, &mut deser_full, &mut deser_eps] {
                 where_clause.predicates.push(syn::parse_quote!(
-                    #ty: ::epserde::traits::copy_type::ZeroCopy
+                    #ty: ::epserde::traits::ZeroCopy
                 ));
             }
             continue;

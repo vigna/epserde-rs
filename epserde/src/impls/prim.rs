@@ -21,7 +21,7 @@ use ser::*;
 
 macro_rules! impl_prim_type_hash {
     (@valid_bits) => {
-        crate::traits::copy_type::any_bits!();
+        crate::traits::any_bits!();
     };
     (@valid_bits $is_valid:expr) => {
         const ANY_BITS: bool = false;
@@ -42,7 +42,7 @@ macro_rules! impl_prim_type_hash {
         // every bit pattern is a valid value
         unsafe impl ZeroCopy for $ty {
             impl_prim_type_hash!(@valid_bits $($is_valid)?);
-            crate::traits::copy_type::no_padding_bytes!();
+            crate::traits::no_padding_bytes!();
         }
 
         impl TypeHash for $ty {
@@ -311,8 +311,8 @@ impl<T: ?Sized> CopyType for PhantomData<T> {
 
 // SAFETY: the type is zero-sized
 unsafe impl<T: ?Sized + TypeHash + 'static> ZeroCopy for PhantomData<T> {
-    crate::traits::copy_type::any_bits!();
-    crate::traits::copy_type::no_padding_bytes!();
+    crate::traits::any_bits!();
+    crate::traits::no_padding_bytes!();
 }
 
 impl<T: ?Sized> PadTo for PhantomData<T> {

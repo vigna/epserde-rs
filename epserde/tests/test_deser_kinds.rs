@@ -14,7 +14,7 @@ use alloc::{boxed::Box, vec, vec::Vec};
 
 use anyhow::Result;
 use core::hash::Hash;
-use epserde::deser::deser_eps_slice_zero;
+use epserde::deser::helpers::deser_eps_slice_zero;
 use epserde::prelude::*;
 use epserde::ser::WriteWithNames;
 

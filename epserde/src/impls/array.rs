@@ -10,8 +10,8 @@
 use crate::prelude::*;
 use core::hash::Hash;
 use core::mem::MaybeUninit;
-use deser::*;
-use ser::*;
+use deser::{helpers::*, *};
+use ser::{helpers::*, *};
 
 impl<T: CopyType, const N: usize> CopyType for [T; N] {
     type Copy = T::Copy;

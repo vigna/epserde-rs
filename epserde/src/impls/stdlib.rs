@@ -152,8 +152,8 @@ impl CopyType for RangeFull {
 
 // SAFETY: the type is zero-sized
 unsafe impl ZeroCopy for RangeFull {
-    crate::traits::copy_type::any_bits!();
-    crate::traits::copy_type::no_padding_bytes!();
+    crate::traits::any_bits!();
+    crate::traits::no_padding_bytes!();
 }
 
 impl TypeHash for RangeFull {

@@ -23,7 +23,9 @@
 //! Please compile with the "schema" feature to see the schema output.
 
 use core::hash::Hash;
-use epserde::{deser::deser_eps_slice_zero, prelude::*, ser::SerType, ser::WriteWithNames};
+use epserde::{
+    deser::helpers::deser_eps_slice_zero, prelude::*, ser::SerType, ser::WriteWithNames,
+};
 
 #[derive(Debug)]
 struct S<'a>(&'a [u8]);

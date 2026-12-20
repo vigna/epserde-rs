@@ -1899,22 +1899,22 @@ Views and opinions expressed are however those of the authors only and do not
 necessarily reflect those of the European Union or the Italian MUR. Neither the
 European Union nor the Italian MUR can be held responsible for them.
 
-[`MemCase`]: https://docs.rs/epserde/latest/epserde/deser/mem_case/struct.MemCase.html
+[`MemCase`]: https://docs.rs/epserde/latest/epserde/deser/struct.MemCase.html
 [`store`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store
-[`Flags`]: https://docs.rs/epserde/latest/epserde/deser/mem_case/struct.Flags.html
+[`Flags`]: https://docs.rs/epserde/latest/epserde/deser/struct.Flags.html
 [`AlignedCursor`]: https://docs.rs/epserde/latest/epserde/utils/struct.AlignedCursor.html
 [`check_covariance!`]: https://docs.rs/epserde/latest/epserde/macro.check_covariance.html
 [list of all attributes]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#attributes
 [`examples` directory]: https://github.com/vigna/epserde-rs/tree/main/epserde/examples
-[`uncase`]: https://docs.rs/epserde/latest/epserde/deser/mem_case/struct.MemCase.html#method.uncase
-[`ZeroCopy`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html
-[`DeepCopy`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.DeepCopy.html
-[`CopyType`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html
-[`PadTo`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.PadTo.html
-[alignment hash]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.AlignHash.html
-[`TypeHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.TypeHash.html
-[`AlignHash`]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.AlignHash.html
-[type hash]: https://docs.rs/epserde/latest/epserde/traits/type_info/trait.TypeHash.html
+[`uncase`]: https://docs.rs/epserde/latest/epserde/deser/struct.MemCase.html#method.uncase
+[`ZeroCopy`]: https://docs.rs/epserde/latest/epserde/traits/trait.ZeroCopy.html
+[`DeepCopy`]: https://docs.rs/epserde/latest/epserde/traits/trait.DeepCopy.html
+[`CopyType`]: https://docs.rs/epserde/latest/epserde/traits/trait.CopyType.html
+[`PadTo`]: https://docs.rs/epserde/latest/epserde/traits/trait.PadTo.html
+[alignment hash]: https://docs.rs/epserde/latest/epserde/traits/trait.AlignHash.html
+[`TypeHash`]: https://docs.rs/epserde/latest/epserde/traits/trait.TypeHash.html
+[`AlignHash`]: https://docs.rs/epserde/latest/epserde/traits/trait.AlignHash.html
+[type hash]: https://docs.rs/epserde/latest/epserde/traits/trait.TypeHash.html
 [`DeserFullInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserFullInner.html
 [`DeserEpsInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserEpsInner.html
 [`DeserializeFull`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html
@@ -1931,7 +1931,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`DeserializeEps::load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
 [`DeserializeEps::read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem
 [`DeserializeEps::read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
-[a few prerequisites]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html
+[a few prerequisites]: https://docs.rs/epserde/latest/epserde/traits/trait.ZeroCopy.html
 [kinds of deserialization]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-deser-type-level-attribute
 [deserialization type]: https://docs.rs/epserde/latest/epserde/deser/trait.Deser.html#associatedtype.Type
 [`Deser::Type<'_>`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deser.html#associatedtype.Type
@@ -1944,7 +1944,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [rkyv]: https://crates.io/crates/rkyv/
 [zerovec]: https://crates.io/crates/zerovec
 [mmap_rs]: https://crates.io/crates/mmap-rs
-[schema]: https://docs.rs/epserde/latest/epserde/ser/write_with_names/struct.Schema.html
+[schema]: https://docs.rs/epserde/latest/epserde/ser/struct.Schema.html
 [`MemDbg`]: https://docs.rs/mem_dbg/latest/mem_dbg/trait.MemDbg.html
 [`MemSize`]: https://docs.rs/mem_dbg/latest/mem_dbg/trait.MemSize.html
 [`PhantomData`]: https://doc.rust-lang.org/std/marker/struct.PhantomData.html
@@ -1964,25 +1964,25 @@ European Union nor the Italian MUR can be held responsible for them.
 [`DeserType<'_, D>`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deser.html#associatedtype.Type
 [`Read`]: https://doc.rust-lang.org/std/io/trait.Read.html
 [`read_exact`]: https://doc.rust-lang.org/std/io/trait.Read.html#method.read_exact
-[_deep-copy_]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.DeepCopy.html
-[_zero-copy_]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html
-[`Deep`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/struct.Deep.html
-[`Zero`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/struct.Zero.html
+[_deep-copy_]: https://docs.rs/epserde/latest/epserde/traits/trait.DeepCopy.html
+[_zero-copy_]: https://docs.rs/epserde/latest/epserde/traits/trait.ZeroCopy.html
+[`Deep`]: https://docs.rs/epserde/latest/epserde/traits/struct.Deep.html
+[`Zero`]: https://docs.rs/epserde/latest/epserde/traits/struct.Zero.html
 [newtypes]: https://docs.rs/epserde/latest/epserde/impls/tuple/index.html
 [`Copy`]: https://doc.rust-lang.org/std/marker/trait.Copy.html
 [`SerInner::SerType`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedtype.SerType
 [`<S as SerInner>::SerType`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedtype.SerType
 [`sux-rs`]: https://crates.io/crates/sux
-[`CopyType::Copy`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.CopyType.html#associatedtype.Copy
+[`CopyType::Copy`]: https://docs.rs/epserde/latest/epserde/traits/trait.CopyType.html#associatedtype.Copy
 [`String`]: https://doc.rust-lang.org/std/string/struct.String.html
 [this example]: #structures-containing-references
 [`SerInner::NO_PADDING`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedconstant.NO_PADDING
 [`SerInner::NO_BIT_SCAN`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedconstant.NO_BIT_SCAN
 [`SerInner::NO_UTF8_SCAN`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html#associatedconstant.NO_UTF8_SCAN
-[`ZeroCopy::is_valid_bits`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html#tymethod.is_valid_bits
-[`ZeroCopy::ANY_BITS`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html#associatedconstant.ANY_BITS
-[`ZeroCopy::NO_PADDING_BYTES`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html#associatedconstant.NO_PADDING_BYTES
-[`ZeroCopy::clear_padding_bytes`]: https://docs.rs/epserde/latest/epserde/traits/copy_type/trait.ZeroCopy.html#tymethod.clear_padding_bytes
+[`ZeroCopy::is_valid_bits`]: https://docs.rs/epserde/latest/epserde/traits/trait.ZeroCopy.html#tymethod.is_valid_bits
+[`ZeroCopy::ANY_BITS`]: https://docs.rs/epserde/latest/epserde/traits/trait.ZeroCopy.html#associatedconstant.ANY_BITS
+[`ZeroCopy::NO_PADDING_BYTES`]: https://docs.rs/epserde/latest/epserde/traits/trait.ZeroCopy.html#associatedconstant.NO_PADDING_BYTES
+[`ZeroCopy::clear_padding_bytes`]: https://docs.rs/epserde/latest/epserde/traits/trait.ZeroCopy.html#tymethod.clear_padding_bytes
 [`AnyBitPattern`]: https://docs.rs/bytemuck/latest/bytemuck/trait.AnyBitPattern.html
 [`bytemuck`]: https://docs.rs/bytemuck/latest/bytemuck/
 [`DeserializeEps::mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap

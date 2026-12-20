@@ -11,7 +11,7 @@
 //! be deserialized both as a vector and as a boxed slice.
 
 use crate::deser;
-use crate::deser::*;
+use crate::deser::{helpers::*, *};
 use crate::ser;
 use crate::ser::*;
 use crate::traits::*;

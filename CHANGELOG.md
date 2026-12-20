@@ -31,6 +31,9 @@ what 0.13 serialized, with the exception of types containing
 | `PhantomDeserData<T>` | `PhantomData<T>`; the type hash changes |
 | `value.type_hash_val(&mut hasher)`, `value.align_hash_val(&mut hasher, &mut offset_of)` | `T::type_hash(&mut hasher)`, `T::align_hash(&mut hasher, &mut offset_of)`, where `T` is the type of `value` |
 | `WriteWithNames::write_bytes` | `WriteWithNames::write_values`, which receives the values in place of their bytes |
+| `deser::read::ReadNoStd`, `traits::copy_type::ZeroCopy`, ... | `deser::ReadNoStd`, `traits::ZeroCopy`, ...: the items of `ser`, `deser`, and `traits` have the short path only |
+| `ser::ser_zero`, `deser::deser_eps_zero`, ... | `ser::helpers::ser_zero`, `deser::helpers::deser_eps_zero`, ... |
+| `Flags` exists without the feature `mmap` | It requires the feature `mmap`, as the methods using it |
 | The feature `std` enables `mem_dbg` | Enable `mem_dbg` if you use `MemDbg` or `MemSize` on the structures of ε-serde |
 | `serialize`, `serialize_with_schema`, `store`, `deserialize_full`, and `deserialize_eps` return `ser::Result` or `deser::Result` | They return `anyhow::Result`, as the loading methods: to match on the error, use `error.downcast_ref::<deser::Error>()` (or `ser::Error`) |
 
@@ -132,6 +135,16 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   `WriteWithNames::write_bytes` do not exist: the first two invoked the
   associated function of the type of a value, and the last one was used by
   `write_values` only.
+
+- Each item has a single path, besides those in the prelude. The modules
+  `ser::write`, `ser::write_with_names`, `deser::mem_case`, `deser::read`,
+  `deser::reader_with_pos`, `deser::slice_with_pos`, `traits::copy_type`, and
+  `traits::type_info` are private, and their items are in `ser`, `deser`, and
+  `traits`. The functions for hand-written implementations are in
+  `ser::helpers` and `deser::helpers` only.
+
+- `Flags` requires the feature `mmap`, so `bitflags` is an optional
+  dependency.
 
 - The feature `mem_dbg` is not enabled by default: the features `std` and
   `mem_dbg` are independent, so `mem_dbg` is a dependency only if you enable
