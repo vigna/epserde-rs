@@ -1,0 +1,11 @@
+error: bound(...) cannot be used on a zero-copy type, as it performs no substitution: write the bound in the declaration of the type
+  --> tests/fail/zero_copy_bound.rs:11:34
+   |
+11 | #[epserde(zero_copy, bound(ser = "T: Clone"))]
+   |                                  ^^^^^^^^^^
+
+error: bound(...) cannot be used on a zero-copy type, as it performs no substitution: write the bound in the declaration of the type
+  --> tests/fail/zero_copy_bound.rs:18:36
+   |
+18 | #[epserde(zero_copy, bound(deser = "T: Clone"))]
+   |                                    ^^^^^^^^^^

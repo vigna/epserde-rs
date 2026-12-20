@@ -13,9 +13,7 @@ use quote::quote;
 
 use super::EpserdeContext;
 use super::classify::FieldClassification;
-use super::helpers::{
-    gen_deep_copy_impl, gen_eps_deser_method_call, gen_epserde_parts, gen_zero_copy_impl,
-};
+use super::helpers::{gen_deep_copy_impl, gen_eps_deser_method_call, gen_epserde_parts};
 use crate::attrs::is_force_full_copy;
 use crate::utils::get_field_name;
 
@@ -35,9 +33,8 @@ pub(crate) fn gen_epserde_struct_impl(
     for (field_idx, field) in s.fields.iter().enumerate() {
         let field_name = get_field_name(field, field_idx);
         let field_type = &field.ty;
-        let force_full_copy = is_force_full_copy(field);
 
-        let deser_full = cls.classify_field(ctx, &field_name, field_type, force_full_copy);
+        let deser_full = cls.classify_field(ctx, field_type, is_force_full_copy(field));
 
         method_calls.push(gen_eps_deser_method_call(
             &field_name,
@@ -52,9 +49,6 @@ pub(crate) fn gen_epserde_struct_impl(
 
     cls.check_lifetimes()?;
     let parts = gen_epserde_parts(ctx, &cls, &field_types, &full_deser_fields);
-    if ctx.attrs.is_zero_copy {
-        return Ok(gen_zero_copy_impl(ctx, &parts));
-    }
 
     let name = &ctx.derive_input.ident;
     Ok(gen_deep_copy_impl(

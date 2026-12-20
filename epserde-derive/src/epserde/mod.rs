@@ -19,14 +19,19 @@ pub(crate) mod padding;
 pub(crate) mod structs;
 pub(crate) mod valid_bits;
 
+use quote::quote;
 use std::collections::HashSet;
 use syn::{Data, DeriveInput, ImplGenerics, TypeGenerics, WhereClause};
 
 use crate::attrs::{EpserdeAttrs, parse_epserde_attrs, reject_epserde_attrs};
 use crate::type_info::type_info_derive_impl;
-use crate::utils::{check_zero_copy_lifetimes, get_type_const_params, prepare_where_clause};
+use crate::utils::{
+    check_zero_copy_lifetimes, get_type_const_params, lifetimes_in, prepare_where_clause,
+};
 use checked::gen_attribute_assertions;
+use classify::has_repl_param;
 use enums::gen_epserde_enum_impl;
+use helpers::gen_zero_copy_impl;
 use structs::gen_epserde_struct_impl;
 
 /// Context structure for the [`Epserde`] derive macro.
@@ -124,59 +129,6 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
         get_type_const_params(&derive_input);
     check_zero_copy_lifetimes(&lifetime_params, attrs.is_zero_copy)?;
 
-    // Validate per-field epserde attributes: the only valid field-level key is
-    // force_full_copy.
-    let validate_field = |field: &syn::Field| -> Result<(), syn::Error> {
-        for attr in &field.attrs {
-            if !attr.meta.path().is_ident("epserde") {
-                continue;
-            }
-            attr.parse_nested_meta(|meta| {
-                if meta.path.is_ident("force_full_copy") {
-                    if meta.input.peek(syn::token::Paren) {
-                        return Err(meta.error(
-                            "\"force_full_copy\" is a field-level marker and takes no arguments; \
-                             use #[epserde(force_full_copy)]",
-                        ));
-                    }
-                    if attrs.is_zero_copy {
-                        return Err(
-                            meta.error("\"force_full_copy\" cannot appear inside a zero-copy type")
-                        );
-                    }
-                    if !attrs.deser_eps {
-                        return Err(meta.error(
-                            "\"force_full_copy\" has no effect with deser(full), as every field is read in full",
-                        ));
-                    }
-                    return Ok(());
-                }
-                Err(meta.error("expected \"force_full_copy\""))
-            })?;
-        }
-        Ok(())
-    };
-
-    let validate_fields = |fields: &syn::Fields| -> Result<(), syn::Error> {
-        for field in fields {
-            validate_field(field)?;
-        }
-        Ok(())
-    };
-
-    match &derive_input.data {
-        Data::Struct(s) => validate_fields(&s.fields),
-        Data::Enum(e) => e.variants.iter().try_for_each(|v| {
-            reject_epserde_attrs(
-                &v.attrs,
-                "#[epserde(...)] attributes are not supported on enum variants; \
-                 place field-level markers such as force_full_copy on the fields of the variant",
-            )?;
-            validate_fields(&v.fields)
-        }),
-        Data::Union(_) => Ok(()),
-    }?;
-
     // The attributes concerning ε-copy deserialization have no effect on a
     // type supporting full-copy deserialization only.
     if !attrs.deser_eps {
@@ -192,6 +144,17 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
                 "bound(deser = \"...\") has no effect with deser(full), as the type has no deserialization type",
             ));
         }
+    }
+
+    if let (true, Some(pred)) = (
+        attrs.is_zero_copy,
+        attrs.deser_bounds.first().or(attrs.ser_bounds.first()),
+    ) {
+        return Err(syn::Error::new_spanned(
+            pred,
+            "bound(...) cannot be used on a zero-copy type, as it performs no substitution: \
+             write the bound in the declaration of the type",
+        ));
     }
 
     // Validate the type-level #[epserde(full_copy(...))] attribute and build
@@ -231,6 +194,72 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
         repl_params.remove(decl);
     }
 
+    // Validate per-field epserde attributes: the only valid field-level key is
+    // force_full_copy, which must be on a field that is ε-copy without it, that
+    // is, whose type contains one of these parameters or a lifetime parameter.
+    let eps_candidates = &repl_params - &forced_params;
+    let validate_field = |field: &syn::Field| -> Result<(), syn::Error> {
+        for attr in &field.attrs {
+            if !attr.meta.path().is_ident("epserde") {
+                continue;
+            }
+            attr.parse_nested_meta(|meta| {
+                if meta.path.is_ident("force_full_copy") {
+                    if meta.input.peek(syn::token::Paren) {
+                        return Err(meta.error(
+                            "\"force_full_copy\" is a field-level marker and takes no arguments; \
+                             use #[epserde(force_full_copy)]",
+                        ));
+                    }
+                    if attrs.is_zero_copy {
+                        return Err(
+                            meta.error("\"force_full_copy\" cannot appear inside a zero-copy type")
+                        );
+                    }
+                    if !attrs.deser_eps {
+                        return Err(meta.error(
+                            "\"force_full_copy\" has no effect with deser(full), as every field is read in full",
+                        ));
+                    }
+                    let ty = &field.ty;
+                    if !has_repl_param(ty, &eps_candidates)
+                        && !lifetimes_in(quote!(#ty))
+                            .iter()
+                            .any(|lifetime| lifetime_params.contains(&lifetime))
+                    {
+                        return Err(meta.error(
+                            "\"force_full_copy\" has no effect, as the field is full-copy also without it: \
+                             its type contains no type or lifetime parameter to be replaced",
+                        ));
+                    }
+                    return Ok(());
+                }
+                Err(meta.error("expected \"force_full_copy\""))
+            })?;
+        }
+        Ok(())
+    };
+
+    let validate_fields = |fields: &syn::Fields| -> Result<(), syn::Error> {
+        for field in fields {
+            validate_field(field)?;
+        }
+        Ok(())
+    };
+
+    match &derive_input.data {
+        Data::Struct(s) => validate_fields(&s.fields),
+        Data::Enum(e) => e.variants.iter().try_for_each(|v| {
+            reject_epserde_attrs(
+                &v.attrs,
+                "#[epserde(...)] attributes are not supported on enum variants; \
+                 place field-level markers such as force_full_copy on the fields of the variant",
+            )?;
+            validate_fields(&v.fields)
+        }),
+        Data::Union(_) => Ok(()),
+    }?;
+
     let ctx = EpserdeContext {
         derive_input: &derive_input,
         type_const_params,
@@ -244,14 +273,15 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
     };
 
     let mut out = match &derive_input.data {
-        Data::Struct(s) => gen_epserde_struct_impl(&ctx, s)?,
-        Data::Enum(e) => gen_epserde_enum_impl(&ctx, e)?,
         Data::Union(_) => {
             return Err(syn::Error::new_spanned(
                 &derive_input.ident,
                 "Union types are not supported",
             ));
         }
+        _ if ctx.attrs.is_zero_copy => gen_zero_copy_impl(&ctx),
+        Data::Struct(s) => gen_epserde_struct_impl(&ctx, s)?,
+        Data::Enum(e) => gen_epserde_enum_impl(&ctx, e)?,
     };
 
     out.extend(gen_attribute_assertions(&ctx));

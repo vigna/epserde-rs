@@ -227,12 +227,6 @@ pub(crate) struct WhereClauses {
 /// `full_deser_fields[i]` is `true` when field `i` is full-copy (see
 /// [`classify_field`]).
 ///
-/// For a zero-copy type every field type is bound by `ZeroCopy` in the
-/// `SerInner` implementation (all fields of a zero-copy type must be
-/// zero-copy) and in the three deserialization implementations.
-///
-/// For a deep-copy type:
-///
 /// - full-copy deserialization reads every field in full, so the
 ///   `DeserFullInner` implementation bounds the type of every field with
 ///   `DeserFullInner`; as the implementation mentions no deserialization type,
@@ -262,12 +256,11 @@ pub(crate) struct WhereClauses {
 /// [Rust issue #152409]: https://github.com/rust-lang/rust/issues/152409
 pub(crate) fn gen_ser_deser_where_clauses(
     field_types: &[&syn::Type],
-    is_zero_copy: bool,
     full_deser_fields: &[bool],
 ) -> WhereClauses {
     debug_assert_eq!(field_types.len(), full_deser_fields.len());
     let mut ser = empty_where_clause();
-    let mut deser = empty_where_clause();
+    let deser = empty_where_clause();
     let mut deser_full = empty_where_clause();
     let mut deser_eps = empty_where_clause();
 
@@ -282,18 +275,6 @@ pub(crate) fn gen_ser_deser_where_clauses(
     // is defined, and the types of the fields, possibly private, would be part
     // of the public where clause.
     for (ty, &is_full) in field_types.iter().zip(full_deser_fields) {
-        if is_zero_copy {
-            ser.predicates.push(syn::parse_quote!(
-                #ty: ::epserde::traits::ZeroCopy
-            ));
-            for where_clause in [&mut deser, &mut deser_full, &mut deser_eps] {
-                where_clause.predicates.push(syn::parse_quote!(
-                    #ty: ::epserde::traits::ZeroCopy
-                ));
-            }
-            continue;
-        }
-
         // The deserialization bounds are located at the type of the field,
         // so that an error on a type that mentions no parameter, which is
         // reported where the type is defined, points at the field.

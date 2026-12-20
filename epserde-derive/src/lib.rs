@@ -210,8 +210,9 @@ mod utils;
 /// of an ε-copy type parameter, as the associated type needs to be pinned
 /// to remain the same after replacement. The bounds of `deser` concern
 /// deserialization types, so they are added to the implementations of
-/// [`Deser`] and [`DeserEpsInner`] (for a zero-copy type, to the
-/// implementation of [`DeserFullInner`], too). For example:
+/// [`Deser`] and [`DeserEpsInner`]. The attribute is rejected on zero-copy
+/// types, as they perform no substitution: write the bounds in the declaration
+/// of the type. For example:
 ///
 /// ```ignore
 /// #[derive(Epserde)]
@@ -257,9 +258,9 @@ mod utils;
 /// `#[epserde(zero_copy)]`: zero-copy structs are (de)serialized as a
 /// sequence of raw bytes with no field-level choice between
 /// `_deser_full_inner` and `_deser_eps_inner`, so the marker has no
-/// operational meaning there. On a deep-copy field whose type mentions no type
-/// or lifetime parameter the marker has no effect, as the field is already
-/// full-copy by default, and a warning is printed during compilation.
+/// operational meaning there. It is rejected also on a field that is full-copy
+/// by default, that is, whose type mentions no type or lifetime parameter to
+/// be substituted, as it has no effect.
 ///
 /// Example:
 ///

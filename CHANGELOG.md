@@ -34,6 +34,7 @@ what 0.13 serialized, with the exception of types containing
 | `deser::read::ReadNoStd`, `traits::copy_type::ZeroCopy`, ... | `deser::ReadNoStd`, `traits::ZeroCopy`, ...: the items of `ser`, `deser`, and `traits` have the short path only |
 | `ser::ser_zero`, `deser::deser_eps_zero`, ... | `ser::helpers::ser_zero`, `deser::helpers::deser_eps_zero`, ... |
 | `Flags` exists without the feature `mmap` | It requires the feature `mmap`, as the methods using it |
+| A useless `#[epserde(force_full_copy)]` causes a warning; `#[epserde(bound(...))]` on a zero-copy type is accepted | They are errors: remove the former, and write the bounds of the latter in the declaration of the type |
 | The feature `std` enables `mem_dbg` | Enable `mem_dbg` if you use `MemDbg` or `MemSize` on the structures of ε-serde |
 | `serialize`, `serialize_with_schema`, `store`, `deserialize_full`, and `deserialize_eps` return `ser::Result` or `deser::Result` | They return `anyhow::Result`, as the loading methods: to match on the error, use `error.downcast_ref::<deser::Error>()` (or `ser::Error`) |
 
@@ -145,6 +146,12 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 
 - `Flags` requires the feature `mmap`, so `bitflags` is an optional
   dependency.
+
+- Attributes of the derive macro that have no purpose are errors:
+  `#[epserde(force_full_copy)]` on a field that is full-copy also without it
+  (in 0.13, a warning was printed at each build), and
+  `#[epserde(bound(...))]` on a zero-copy type, which performs no
+  substitution.
 
 - The feature `mem_dbg` is not enabled by default: the features `std` and
   `mem_dbg` are independent, so `mem_dbg` is a dependency only if you enable

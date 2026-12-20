@@ -956,9 +956,8 @@ assert_eq!(s.0.0, t.0.0);
 
 `force_full_copy` takes no arguments and affects only deserialization. It is
 rejected if it appears anywhere inside a type marked `#[epserde(zero_copy)]`, as
-the marker has no meaning there. On a field whose type contains no type or
-lifetime parameter the marker has no effect, and a warning is printed during
-compilation.
+the marker has no meaning there, or on a field whose type contains no type or
+lifetime parameter to be replaced, as the field is full-copy also without it.
 
 Marking a field whose type contains a parameter that also appears in another
 unmarked field is inconsistent: we use a helper trait and the `#[diagnostic]`
@@ -1868,8 +1867,8 @@ controlled by a [number of attributes][list of all attributes]. The attribute
 must satisfy [a few prerequisites].
 
 The macro provides also an `#[epserde(bound(ser = ..., deser = ...))]` attribute,
-which can be used to add trait bounds to the generated code (see the example
-above on pinning associated types).
+which can be used to add trait bounds to the generated code of a deep-copy type
+(see the example above on pinning associated types).
 
 The type-level attributes `#[epserde(deser(full))]` and `#[epserde(deser(eps))]`
 select the [kinds of deserialization] that the macro implements (by default,

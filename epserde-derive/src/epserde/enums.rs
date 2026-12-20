@@ -13,9 +13,7 @@ use quote::{format_ident, quote};
 
 use super::EpserdeContext;
 use super::classify::FieldClassification;
-use super::helpers::{
-    gen_deep_copy_impl, gen_eps_deser_method_call, gen_epserde_parts, gen_zero_copy_impl,
-};
+use super::helpers::{gen_deep_copy_impl, gen_eps_deser_method_call, gen_epserde_parts};
 use crate::attrs::is_force_full_copy;
 use crate::utils::get_field_name;
 
@@ -52,12 +50,7 @@ pub(crate) fn gen_epserde_enum_impl(
         for (field_idx, field) in variant.fields.iter().enumerate() {
             // This syntax works also for unnamed fields, using their index
             let field_name = get_field_name(field, field_idx);
-            let deser_full = cls.classify_field(
-                ctx,
-                &format_args!("{ident}::{field_name}"),
-                &field.ty,
-                is_force_full_copy(field),
-            );
+            let deser_full = cls.classify_field(ctx, &field.ty, is_force_full_copy(field));
             method_calls.push(gen_eps_deser_method_call(
                 &field_name,
                 &field.ty,
@@ -99,9 +92,6 @@ pub(crate) fn gen_epserde_enum_impl(
 
     cls.check_lifetimes()?;
     let mut parts = gen_epserde_parts(ctx, &cls, &all_fields_types, &all_full_deser_fields);
-    if ctx.attrs.is_zero_copy {
-        return Ok(gen_zero_copy_impl(ctx, &parts));
-    }
 
     let tag = 0..variant_arm.len();
     let ser_body = if variant_arm.is_empty() {

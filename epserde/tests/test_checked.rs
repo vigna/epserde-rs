@@ -246,7 +246,7 @@ impl SelfFields {
 // The copy type of the field is bounded only in the generated where clauses
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C)]
-#[epserde(zero_copy, no_padding, no_bit_scan, bound(deser = "T: ZeroCopy"))]
+#[epserde(zero_copy, no_padding, no_bit_scan)]
 struct BoundWrapper<T: Copy + 'static> {
     a: T,
 }

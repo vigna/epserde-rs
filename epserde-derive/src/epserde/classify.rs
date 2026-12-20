@@ -172,11 +172,6 @@ impl<'a> FieldClassification<'a> {
     /// carrying `#[epserde(force_full_copy)]` in
     /// [`full_lifetime_occs`](Self::full_lifetime_occs).
     ///
-    /// When `force_full_copy_field` is true but the field has no [replaceable]
-    /// parameter and mentions no lifetime parameter, the marker has no effect
-    /// and a warning naming the field as `field_label` is printed on standard
-    /// error.
-    ///
     /// The walk matches against the type parameters in [`repl_params`], which
     /// excludes const parameters (never [replaceable]: a bare occurrence of a
     /// const parameter in a field type, e.g. as a forwarded generic argument,
@@ -193,7 +188,6 @@ impl<'a> FieldClassification<'a> {
     pub(crate) fn classify_field(
         &mut self,
         ctx: &EpserdeContext<'a>,
-        field_label: &dyn std::fmt::Display,
         field_type: &'a syn::Type,
         force_full_copy_field: bool,
     ) -> bool {
@@ -206,16 +200,6 @@ impl<'a> FieldClassification<'a> {
                     Some((*decl, occ))
                 })
                 .collect();
-
-        if force_full_copy_field
-            && field_lifetimes.is_empty()
-            && !has_repl_param(field_type, &ctx.repl_params)
-        {
-            let type_name = &ctx.derive_input.ident;
-            eprintln!(
-                "warning: #[epserde(force_full_copy)] on field {field_label} of type {type_name} has no effect; consider removing the marker"
-            );
-        }
 
         let mut field_occ = HashSet::new();
         collect_repl_param_occs(field_type, &ctx.repl_params, &mut field_occ, false);
