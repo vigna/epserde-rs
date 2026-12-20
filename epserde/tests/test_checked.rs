@@ -776,11 +776,11 @@ fn test_mem_case() -> Result<()> {
     let v = vec!["a".to_string(), "bc".to_string()];
     let cursor = ser(&v)?;
     let bytes = cursor.as_bytes();
-    let mem_case = <Vec<String>>::read_mem(bytes, bytes.len())?;
+    let mem_case = <Vec<String>>::read_mem(&mut &bytes[..], bytes.len())?;
     assert_eq!(*mem_case.uncase(), v);
     #[cfg(feature = "mmap")]
     {
-        let mmap_case = <Vec<String>>::read_mmap(bytes, bytes.len(), Flags::empty())?;
+        let mmap_case = <Vec<String>>::read_mmap(&mut &bytes[..], bytes.len(), Flags::empty())?;
         assert_eq!(*mmap_case.uncase(), v);
     }
     Ok(())
@@ -799,9 +799,9 @@ fn assert_truncated<T: Serialize + Deserialize>(value: &T) -> Result<()> {
         let prefix = &bytes[..len];
         assert!(T::deserialize_full(&mut &*prefix).is_err());
         assert!(T::deserialize_eps(prefix).is_err());
-        assert!(T::read_mem(prefix, len).is_err());
+        assert!(T::read_mem(&mut &prefix[..], len).is_err());
         #[cfg(feature = "mmap")]
-        assert!(T::read_mmap(prefix, len, Flags::empty()).is_err());
+        assert!(T::read_mmap(&mut &prefix[..], len, Flags::empty()).is_err());
         // Files are slower, so we test just the last few prefixes
         if len + 20 > bytes.len() {
             std::fs::write(&path, prefix)?;

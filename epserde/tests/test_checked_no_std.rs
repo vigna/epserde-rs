@@ -9,7 +9,7 @@
 #![cfg(feature = "derive")]
 
 use anyhow::Result;
-use epserde::deser::Error;
+use epserde::deser::{self, Error, ReadNoStd};
 use epserde::prelude::*;
 
 #[path = "common/errors.rs"]
@@ -59,7 +59,7 @@ fn test_round_trip() -> Result<()> {
     assert_eq!(eps.name, data.name);
     assert_eq!(eps.flagged, data.flagged);
 
-    let mem_case = <Data<Vec<Flagged>>>::read_mem(bytes, bytes.len())?;
+    let mem_case = <Data<Vec<Flagged>>>::read_mem(&mut &bytes[..], bytes.len())?;
     assert_eq!(mem_case.uncase().flagged, data.flagged);
 
     // The last byte is the flag of the last element
@@ -74,5 +74,40 @@ fn test_round_trip() -> Result<()> {
         typed(<Data<Vec<Flagged>>>::deserialize_eps(bytes)),
         Err(Error::InvalidValue(_))
     ));
+    Ok(())
+}
+
+/// A reader that does not implement `std::io::Read`.
+struct Source<'a> {
+    data: &'a [u8],
+}
+
+impl ReadNoStd for Source<'_> {
+    fn read_exact(&mut self, buf: &mut [u8]) -> deser::Result<()> {
+        ReadNoStd::read_exact(&mut self.data, buf)
+    }
+}
+
+// The reader is available after reading, with and without std
+#[test]
+fn test_read_mem_consecutive() -> Result<()> {
+    let mut first = <AlignedCursor<Aligned16>>::new();
+    let first_len = vec![1_u32, 2, 3].serialize(&mut first)?;
+    let mut second = <AlignedCursor<Aligned16>>::new();
+    let second_len = String::from("abc").serialize(&mut second)?;
+    let data = [first.as_bytes(), second.as_bytes()].concat();
+
+    let mut source = Source { data: &data };
+    let case = <Vec<u32>>::read_mem(&mut source, first_len)?;
+    assert_eq!(*case.uncase(), [1, 2, 3]);
+    let case = String::read_mem(&mut source, second_len)?;
+    assert_eq!(*case.uncase(), "abc");
+    assert!(source.data.is_empty());
+
+    // Byte slices are readers with and without std
+    let mut slice = data.as_slice();
+    let case = <Vec<u32>>::read_mem(&mut slice, first_len)?;
+    assert_eq!(*case.uncase(), [1, 2, 3]);
+    assert_eq!(slice, second.as_bytes());
     Ok(())
 }

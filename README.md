@@ -192,21 +192,21 @@ instances.
 These are the main limitations you should be aware of before choosing to use
 ε-serde:
 
-- Your types cannot contain references, and they cannot be recursive. For
-  example, you cannot use ε-serde on a tree, whether its children are references
-  or boxes. (You can actually have some references to zero-copy data though—see
-  [this example].)
+- Your types cannot be recursive. For example, you cannot use ε-serde on a tree,
+  whether its children are references or boxes. Moreover, types containing
+  references support ε-copy deserialization only, and the references must be to
+  zero-copy values, to slices of them, or to strings (see [this example]).
 
 - While we provide procedural macros that implement serialization and
   deserialization, they require that your type is written and used in a specific
   way for ε-copy deserialization to work properly; in particular, the fields you
-  want to ε-copy must contain type parameters implementing [`Deser`], to
-  which a [deserialization type] is associated, and that will be replaced by
-  such a type. For example, we provide implementations for `Vec<T>`/`Box<[T]>`,
-  where `T` is zero-copy, or `String`/`Box<str>`, which have deserialization
-  associated type `&[T]` or `&str`, respectively. Vectors and boxed slices whose
-  elements are not zero-copy will be deserialized recursively in memory
-  instead.
+  want to ε-copy must contain type parameters, or be references. The type
+  parameters must implement [`Deser`], which associates with them a
+  [deserialization type] that will replace them. For example, we provide
+  implementations for `Vec<T>`/`Box<[T]>`, where `T` is zero-copy, or
+  `String`/`Box<str>`, which have deserialization associated type `&[T]` or
+  `&str`, respectively. Vectors and boxed slices whose elements are not
+  zero-copy will be deserialized recursively in memory instead.
 
 - After deserialization of an instance of type `T`, you will obtain an instance
   of a deserialization associated type [`DeserType<'_,T>`], which is just an

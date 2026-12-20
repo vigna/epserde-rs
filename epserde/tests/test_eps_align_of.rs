@@ -362,13 +362,13 @@ where
         unsafe {
             cases.push(T::load_mem_unchecked(&file)?);
             spacers.push(vec![0_u8; 64 * i + 1]);
-            cases.push(T::read_mem_unchecked(data.as_slice(), data.len())?);
+            cases.push(T::read_mem_unchecked(&mut data.as_slice(), data.len())?);
             #[cfg(feature = "mmap")]
             {
                 cases.push(T::load_mmap_unchecked(&file, Flags::empty())?);
                 let len = data.len();
                 cases.push(T::read_mmap_unchecked(
-                    data.as_slice(),
+                    &mut data.as_slice(),
                     len,
                     Flags::empty(),
                 )?);

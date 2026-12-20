@@ -126,8 +126,8 @@ fn test_read_mem() -> anyhow::Result<()> {
 
     let mut buffer = Vec::new();
     data.serialize(&mut buffer)?;
-    let cursor = <AlignedCursor>::from_slice(&buffer);
-    let mem_case = unsafe { TestData::read_mem_unchecked(cursor, buffer.len())? };
+    let mut cursor = <AlignedCursor>::from_slice(&buffer);
+    let mem_case = unsafe { TestData::read_mem_unchecked(&mut cursor, buffer.len())? };
     let deserialized = mem_case.uncase();
 
     assert_eq!(deserialized.values, data.values);
@@ -147,8 +147,9 @@ fn test_read_mmap() -> anyhow::Result<()> {
 
     let mut buffer = Vec::new();
     data.serialize(&mut buffer)?;
-    let cursor = <AlignedCursor>::from_slice(&buffer);
-    let mmap_case = unsafe { TestData::read_mmap_unchecked(cursor, buffer.len(), Flags::empty())? };
+    let mut cursor = <AlignedCursor>::from_slice(&buffer);
+    let mmap_case =
+        unsafe { TestData::read_mmap_unchecked(&mut cursor, buffer.len(), Flags::empty())? };
     let deserialized = mmap_case.uncase();
 
     assert_eq!(deserialized.values, data.values);
@@ -164,9 +165,11 @@ fn test_truncated() -> anyhow::Result<()> {
     u64::MAX.serialize(&mut buffer)?;
     for len in buffer.len() - 8..buffer.len() {
         let prefix = &buffer[..len];
-        assert!(unsafe { u64::read_mem_unchecked(prefix, len) }.is_err());
+        assert!(unsafe { u64::read_mem_unchecked(&mut &prefix[..], len) }.is_err());
         #[cfg(feature = "mmap")]
-        assert!(unsafe { u64::read_mmap_unchecked(prefix, len, Flags::empty()) }.is_err());
+        assert!(
+            unsafe { u64::read_mmap_unchecked(&mut &prefix[..], len, Flags::empty()) }.is_err()
+        );
     }
     Ok(())
 }
@@ -177,8 +180,8 @@ fn test_into_iter() -> anyhow::Result<()> {
 
     let mut buffer = Vec::new();
     data.serialize(&mut buffer)?;
-    let cursor = <AlignedCursor>::from_slice(&buffer);
-    let mem_case = unsafe { Vec::<i32>::read_mem_unchecked(cursor, buffer.len())? };
+    let mut cursor = <AlignedCursor>::from_slice(&buffer);
+    let mem_case = unsafe { Vec::<i32>::read_mem_unchecked(&mut cursor, buffer.len())? };
     let deserialized = *mem_case.uncase();
 
     zip(data.iter(), deserialized).for_each(|(v, w)| {
@@ -193,9 +196,9 @@ fn test_deref() -> anyhow::Result<()> {
 
     let mut buffer = Vec::new();
     data.serialize(&mut buffer)?;
-    let cursor = <AlignedCursor>::from_slice(&buffer);
+    let mut cursor = <AlignedCursor>::from_slice(&buffer);
     let mem_case: MemCase<Vec<i32>> =
-        unsafe { Vec::<i32>::read_mem_unchecked(cursor, buffer.len())? };
+        unsafe { Vec::<i32>::read_mem_unchecked(&mut cursor, buffer.len())? };
 
     assert_eq!(&*mem_case, &data[..]);
     for (d, m) in data.iter().zip(mem_case.iter()) {
@@ -294,25 +297,26 @@ fn test_unchecked_single_read() -> anyhow::Result<()> {
     data.serialize(&mut bytes)?;
 
     let mut lens = vec![];
-    let reader = Recorder {
+    let mut reader = Recorder {
         data: &bytes,
         lens: &mut lens,
     };
     // SAFETY: the data comes from a serialization, and the reader does not
     // read the buffer it receives
-    let case = unsafe { <Vec<u64>>::read_mem_unchecked(reader, bytes.len())? };
+    let case = unsafe { <Vec<u64>>::read_mem_unchecked(&mut reader, bytes.len())? };
     assert_eq!(**case.uncase(), data);
     assert_eq!(lens, [bytes.len()]);
 
     #[cfg(feature = "mmap")]
     {
         let mut lens = vec![];
-        let reader = Recorder {
+        let mut reader = Recorder {
             data: &bytes,
             lens: &mut lens,
         };
         // SAFETY: as above
-        let case = unsafe { <Vec<u64>>::read_mmap_unchecked(reader, bytes.len(), Flags::empty())? };
+        let case =
+            unsafe { <Vec<u64>>::read_mmap_unchecked(&mut reader, bytes.len(), Flags::empty())? };
         assert_eq!(**case.uncase(), data);
         assert_eq!(lens, [bytes.len()]);
     }
@@ -328,22 +332,22 @@ fn test_single_read() -> anyhow::Result<()> {
     data.serialize(&mut bytes)?;
 
     let mut lens = vec![];
-    let reader = Recorder {
+    let mut reader = Recorder {
         data: &bytes,
         lens: &mut lens,
     };
-    let case = <Vec<u64>>::read_mem(reader, bytes.len())?;
+    let case = <Vec<u64>>::read_mem(&mut reader, bytes.len())?;
     assert_eq!(**case.uncase(), data);
     assert_eq!(lens, [bytes.len()]);
 
     #[cfg(feature = "mmap")]
     {
         let mut lens = vec![];
-        let reader = Recorder {
+        let mut reader = Recorder {
             data: &bytes,
             lens: &mut lens,
         };
-        let case = <Vec<u64>>::read_mmap(reader, bytes.len(), Flags::empty())?;
+        let case = <Vec<u64>>::read_mmap(&mut reader, bytes.len(), Flags::empty())?;
         assert_eq!(**case.uncase(), data);
         assert_eq!(lens, [bytes.len()]);
     }

@@ -27,6 +27,7 @@ what 0.13 serialized, with the exception of types containing
 | One hand-written `impl DeserInner` with both methods | Up to three implementations (`Deser`, `DeserFullInner`, `DeserEpsInner`); `EPS_ALIGN_OF` is required |
 | A method that panics or returns `FullCopyUnsupported` | The trait is not implemented |
 | `SliceWithPos::new` and `ReaderWithPos::new` create a backend in unchecked mode, `new_checked` in checked mode | `new` creates a backend in checked mode, the unsafe `new_unchecked` in unchecked mode |
+| `read_mem(reader, size)`, `read_mmap(reader, size, flags)` | `read_mem(&mut reader, size)`, `read_mmap(&mut reader, size, flags)`; the same for the unchecked versions |
 | `ReadWithPos` can be implemented, and has the run-time method `is_checked` | It is sealed; the mode is the associated constant `CHECKED`, written `B::CHECKED` in `_deser_full_inner` |
 | `PhantomDeserData<T>` | `PhantomData<T>`; the type hash changes |
 | `value.type_hash_val(&mut hasher)`, `value.align_hash_val(&mut hasher, &mut offset_of)` | `T::type_hash(&mut hasher)`, `T::align_hash(&mut hasher, &mut offset_of)`, where `T` is the type of `value` |
@@ -47,7 +48,7 @@ The methods are renamed as follows:
 | `deserialize_full_checked`, `load_full_checked` | `deserialize_full`, `load_full` |
 | `deserialize_eps_checked`, `read_mem_checked`, `load_mem_checked`, `read_mmap_checked`, `load_mmap_checked` | `deserialize_eps`, `read_mem`, `load_mem`, `read_mmap`, `load_mmap` |
 | `mmap_checked` | `mmap` (unsafe: the file must not be modified while it is mapped) |
-| the eight deserialization methods ending with `_unchecked` | unchanged |
+| the eight deserialization methods ending with `_unchecked` | the same names |
 
 The names ending with `_checked` do not exist. For such a name the compiler
 suggests the method with the most similar name, which is the unsafe one
@@ -162,6 +163,10 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   the data needs. In 0.13 the data could be followed by a few zeros, which were
   not part of any deserialized value, but unsafe code reading beyond the end of
   a value might have relied on them.
+
+- The methods `read_mem` and `read_mmap`, and their unchecked versions, receive
+  a mutable reference to the reader, as `deserialize_full` does, so the reader
+  can be used again after the call, also without the standard library.
 
 - The feature `mem_dbg` is not enabled by default: the features `std` and
   `mem_dbg` are independent, so `mem_dbg` is a dependency only if you enable

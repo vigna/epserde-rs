@@ -47,7 +47,7 @@ impl AlignedMemory {
     /// receives, which is uninitialized, and must fill it entirely when it
     /// returns without errors.
     pub(crate) unsafe fn read<const CHECKED: bool>(
-        mut read: impl ReadNoStd,
+        read: &mut impl ReadNoStd,
         size: usize,
         align: usize,
     ) -> anyhow::Result<Self> {

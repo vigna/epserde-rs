@@ -330,7 +330,7 @@ fn test_refs_to_values() -> Result<()> {
         value
     );
     let bytes = cursor.as_bytes();
-    let mem_case = WithHeader::read_mem(bytes, bytes.len())?;
+    let mem_case = WithHeader::read_mem(&mut &bytes[..], bytes.len())?;
     assert_eq!(*mem_case.uncase(), value);
     Ok(())
 }
@@ -421,11 +421,11 @@ fn test_vec_of_views() -> Result<()> {
 fn test_view_in_memory() -> Result<()> {
     let cursor = ser(&view())?;
     let bytes = cursor.as_bytes();
-    let mem_case = View::read_mem(bytes, bytes.len())?;
+    let mem_case = View::read_mem(&mut &bytes[..], bytes.len())?;
     assert_eq!(*mem_case.uncase(), view());
     #[cfg(feature = "mmap")]
     {
-        let mem_case = View::read_mmap(bytes, bytes.len(), Flags::empty())?;
+        let mem_case = View::read_mmap(&mut &bytes[..], bytes.len(), Flags::empty())?;
         assert_eq!(*mem_case.uncase(), view());
     }
     Ok(())

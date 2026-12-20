@@ -106,7 +106,7 @@ fn test_value_ref_in_memory() -> Result<()> {
     );
     let cursor = ser(&(1_u64, 2_u64))?;
     let bytes = cursor.as_bytes();
-    let mem_case = <&(u64, u64)>::read_mem(bytes, bytes.len())?;
+    let mem_case = <&(u64, u64)>::read_mem(&mut &bytes[..], bytes.len())?;
     assert_eq!(*mem_case.uncase(), &(1, 2));
     Ok(())
 }
@@ -156,7 +156,7 @@ fn test_refs_in_memory() -> Result<()> {
     let value = vec!["a".to_string(), "bc".to_string()];
     let cursor = ser(&value)?;
     let bytes = cursor.as_bytes();
-    let mem_case = <Vec<&str>>::read_mem(bytes, bytes.len())?;
+    let mem_case = <Vec<&str>>::read_mem(&mut &bytes[..], bytes.len())?;
     assert_eq!(*mem_case.uncase(), value);
 
     // The memory is aligned as for the owning type
@@ -168,7 +168,7 @@ fn test_refs_in_memory() -> Result<()> {
     let value = vec![1_u64, 2, 3];
     let cursor = ser(&value)?;
     let bytes = cursor.as_bytes();
-    let mem_case = <&[u64]>::read_mem(bytes, bytes.len())?;
+    let mem_case = <&[u64]>::read_mem(&mut &bytes[..], bytes.len())?;
     assert_eq!(*mem_case.uncase(), &value[..]);
     Ok(())
 }

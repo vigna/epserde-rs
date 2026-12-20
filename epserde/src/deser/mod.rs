@@ -401,7 +401,7 @@ unsafe fn read_mem_in_mode<
     S: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash>,
     const CHECKED: bool,
 >(
-    read: impl ReadNoStd,
+    read: &mut impl ReadNoStd,
     size: usize,
 ) -> anyhow::Result<MemCase<S>> {
     const {
@@ -435,7 +435,7 @@ unsafe fn read_mmap_in_mode<
     S: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash>,
     const CHECKED: bool,
 >(
-    mut read: impl ReadNoStd,
+    read: &mut impl ReadNoStd,
     size: usize,
     flags: Flags,
 ) -> anyhow::Result<MemCase<S>> {
@@ -882,7 +882,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// }
     ///
     /// // This method copies the bytes into memory with a sufficient alignment
-    /// let case = <Vec<u128>>::read_mem(bytes.as_slice(), bytes.len())?;
+    /// let case = <Vec<u128>>::read_mem(&mut bytes.as_slice(), bytes.len())?;
     /// assert_eq!(**case.uncase(), data);
     ///
     /// // The blocks of an AlignedCursor are by default aligned to 16 bytes
@@ -934,7 +934,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// let mut buffer = Vec::new();
     /// data.serialize(&mut buffer)?;
     ///
-    /// let mem_case = <Vec<i32>>::read_mem(buffer.as_slice(), buffer.len())?;
+    /// let mem_case = <Vec<i32>>::read_mem(&mut buffer.as_slice(), buffer.len())?;
     /// assert_eq!(**mem_case.uncase(), data);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -944,7 +944,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
     /// [`read_mem_unchecked`]: Self::read_mem_unchecked
     /// [`read_exact`]: ReadNoStd::read_exact
-    fn read_mem(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
+    fn read_mem(read: &mut impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
         const { <Self as SerInner>::ASSERTIONS };
         // SAFETY: in checked mode there are no requirements
         unsafe { read_mem_in_mode::<Self, true>(read, size) }
@@ -978,8 +978,8 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`load_mem_unchecked`]: Self::load_mem_unchecked
     #[cfg(feature = "std")]
     fn load_mem(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
-        let (content, len) = open_content(path)?;
-        Self::read_mem(content, len)
+        let (mut content, len) = open_content(path)?;
+        Self::read_mem(&mut content, len)
     }
 
     /// Reads data from a reader into `mmap()`-allocated memory and ε-copy
@@ -1008,7 +1008,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// data.serialize(&mut buffer)?;
     ///
     /// let mem_case =
-    ///     <Vec<i32>>::read_mmap(buffer.as_slice(), buffer.len(), Flags::empty())?;
+    ///     <Vec<i32>>::read_mmap(&mut buffer.as_slice(), buffer.len(), Flags::empty())?;
     /// assert_eq!(**mem_case.uncase(), data);
     /// # Ok::<(), Box<dyn std::error::Error>>(())
     /// ```
@@ -1018,7 +1018,11 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`load_mmap`]: Self::load_mmap
     /// [`read_exact`]: ReadNoStd::read_exact
     #[cfg(feature = "mmap")]
-    fn read_mmap(read: impl ReadNoStd, size: usize, flags: Flags) -> anyhow::Result<MemCase<Self>> {
+    fn read_mmap(
+        read: &mut impl ReadNoStd,
+        size: usize,
+        flags: Flags,
+    ) -> anyhow::Result<MemCase<Self>> {
         const { <Self as SerInner>::ASSERTIONS };
         // SAFETY: in checked mode there are no requirements
         unsafe { read_mmap_in_mode::<Self, true>(read, size, flags) }
@@ -1054,8 +1058,8 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`read_mmap`]: Self::read_mmap
     #[cfg(all(feature = "mmap", feature = "std"))]
     fn load_mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
-        let (content, len) = open_content(path)?;
-        Self::read_mmap(content, len, flags)
+        let (mut content, len) = open_content(path)?;
+        Self::read_mmap(&mut content, len, flags)
     }
 
     /// Memory maps a file and ε-copy deserializes a data structure from it,
@@ -1128,7 +1132,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`read_exact`]: ReadNoStd::read_exact
     /// [trait documentation]: Deserialize#safety
     unsafe fn read_mem_unchecked(
-        read: impl ReadNoStd,
+        read: &mut impl ReadNoStd,
         size: usize,
     ) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: the caller guarantees the safety requirements
@@ -1153,9 +1157,9 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [trait documentation]: Deserialize#safety
     #[cfg(feature = "std")]
     unsafe fn load_mem_unchecked(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
-        let (content, len) = open_content(path)?;
+        let (mut content, len) = open_content(path)?;
         // SAFETY: the caller guarantees the safety requirements
-        unsafe { Self::read_mem_unchecked(content, len) }
+        unsafe { Self::read_mem_unchecked(&mut content, len) }
     }
 
     /// Unchecked version of [`read_mmap`].
@@ -1176,7 +1180,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [trait documentation]: Deserialize#safety
     #[cfg(feature = "mmap")]
     unsafe fn read_mmap_unchecked(
-        read: impl ReadNoStd,
+        read: &mut impl ReadNoStd,
         size: usize,
         flags: Flags,
     ) -> anyhow::Result<MemCase<Self>> {
@@ -1205,9 +1209,9 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
         path: impl AsRef<Path>,
         flags: Flags,
     ) -> anyhow::Result<MemCase<Self>> {
-        let (content, len) = open_content(path)?;
+        let (mut content, len) = open_content(path)?;
         // SAFETY: the caller guarantees the safety requirements
-        unsafe { Self::read_mmap_unchecked(content, len, flags) }
+        unsafe { Self::read_mmap_unchecked(&mut content, len, flags) }
     }
 
     /// Unchecked version of [`mmap`].

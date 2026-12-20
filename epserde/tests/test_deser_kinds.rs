@@ -239,7 +239,7 @@ fn test_eps_only_in_memory() -> Result<()> {
     let value = vec![EpsOnly(&a), EpsOnly(&b)];
     let cursor = ser(&value)?;
     let data = cursor.as_bytes();
-    let case = <Vec<EpsOnly>>::read_mem(data, data.len())?;
+    let case = <Vec<EpsOnly>>::read_mem(&mut &data[..], data.len())?;
     assert_eq!(case.uncase(), &value);
     Ok(())
 }

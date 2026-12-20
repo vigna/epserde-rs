@@ -1201,14 +1201,14 @@ macro_rules! assert_no_utf8_scan {
 /// struct Holder<T> { v: T }
 ///
 /// // SAFETY: there is no data
-/// let _ = unsafe { <Holder<Vec<bool>>>::read_mem_unchecked(&[][..], 0) };
-/// let _ = <Holder<Vec<u8>>>::read_mem(&[][..], 0);
+/// let _ = unsafe { <Holder<Vec<bool>>>::read_mem_unchecked(&mut &[][..], 0) };
+/// let _ = <Holder<Vec<u8>>>::read_mem(&mut &[][..], 0);
 /// #[cfg(feature = "mmap")]
 /// {
 ///     let flags = Flags::empty();
 ///     // SAFETY: there is no data
-///     let _ = unsafe { <Holder<Vec<bool>>>::read_mmap_unchecked(&[][..], 0, flags) };
-///     let _ = <Holder<Vec<u8>>>::read_mmap(&[][..], 0, flags);
+///     let _ = unsafe { <Holder<Vec<bool>>>::read_mmap_unchecked(&mut &[][..], 0, flags) };
+///     let _ = <Holder<Vec<u8>>>::read_mmap(&mut &[][..], 0, flags);
 ///     // SAFETY: the file does not exist
 ///     let _ = unsafe { <Holder<Vec<bool>>>::mmap_unchecked("", flags) };
 ///     // SAFETY: the file does not exist
@@ -1223,7 +1223,7 @@ macro_rules! assert_no_utf8_scan {
 /// #[epserde(no_bit_scan)]
 /// struct Holder<T> { v: T }
 ///
-/// let _ = <Holder<Vec<bool>>>::read_mem(&[][..], 0);
+/// let _ = <Holder<Vec<bool>>>::read_mem(&mut &[][..], 0);
 /// ```
 ///
 /// ```compile_fail
@@ -1233,7 +1233,7 @@ macro_rules! assert_no_utf8_scan {
 /// #[epserde(no_bit_scan)]
 /// struct Holder<T> { v: T }
 ///
-/// let _ = <Holder<Vec<bool>>>::read_mmap(&[][..], 0, Flags::empty());
+/// let _ = <Holder<Vec<bool>>>::read_mmap(&mut &[][..], 0, Flags::empty());
 /// ```
 ///
 /// ```compile_fail
@@ -1283,7 +1283,7 @@ macro_rules! assert_no_utf8_scan {
 ///     }
 /// }
 ///
-/// let _ = HandWritten::read_mem(&[][..], 0);
+/// let _ = HandWritten::read_mem(&mut &[][..], 0);
 /// ```
 ///
 /// ```compile_fail
@@ -1320,7 +1320,7 @@ macro_rules! assert_no_utf8_scan {
 ///     }
 /// }
 ///
-/// let _ = HandWritten::read_mem(&[][..], 0);
+/// let _ = HandWritten::read_mem(&mut &[][..], 0);
 /// ```
 ///
 /// The constants `ZeroCopy::NO_PADDING_BYTES` and `SerInner::NO_PADDING` of a

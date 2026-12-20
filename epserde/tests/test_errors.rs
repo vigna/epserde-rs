@@ -50,7 +50,7 @@ fn test_deser() -> Result<()> {
         deser::Error::ReadError
     );
     assert_deser_err!(
-        Data::read_mem(bytes.as_slice(), len),
+        Data::read_mem(&mut bytes.as_slice(), len),
         deser::Error::ReadError
     );
     // SAFETY: in unchecked mode a truncated input yields an error, too, and the
@@ -65,7 +65,7 @@ fn test_deser() -> Result<()> {
             deser::Error::ReadError
         );
         assert_deser_err!(
-            Data::read_mem_unchecked(bytes.as_slice(), len),
+            Data::read_mem_unchecked(&mut bytes.as_slice(), len),
             deser::Error::ReadError
         );
     }

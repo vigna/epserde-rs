@@ -121,7 +121,7 @@ fn test_deser_eps() -> Result<()> {
     assert_eq!(eps.len, value.len);
 
     let bytes = cursor.as_bytes();
-    let mem_case = <Holder<MapOnly<Vec<u64>>>>::read_mem(bytes, bytes.len())?;
+    let mem_case = <Holder<MapOnly<Vec<u64>>>>::read_mem(&mut &bytes[..], bytes.len())?;
     assert_eq!(mem_case.uncase().data.data, value.data.data);
     Ok(())
 }

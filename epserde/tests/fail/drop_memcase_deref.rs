@@ -13,8 +13,8 @@ fn main() {
 
     let mut buffer = Vec::new();
     v.serialize(&mut buffer).unwrap();
-    let cursor = <AlignedCursor>::from_slice(&buffer);
-    let mem_case = unsafe { Vec::<i32>::read_mem_unchecked(cursor, buffer.len()).unwrap() };
+    let mut cursor = <AlignedCursor>::from_slice(&buffer);
+    let mem_case = unsafe { Vec::<i32>::read_mem_unchecked(&mut cursor, buffer.len()).unwrap() };
     let d = mem_case.deref();
     let d = d.clone();
     drop(mem_case);

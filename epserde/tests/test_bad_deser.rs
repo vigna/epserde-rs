@@ -196,7 +196,7 @@ fn test_read_mem_error_no_leak() -> anyhow::Result<()> {
     data.serialize(&mut cursor)?;
     cursor.as_bytes_mut()[0..8].copy_from_slice(&0x8989898989898989_u64.to_ne_bytes());
     let bytes = cursor.as_bytes();
-    let res = unsafe { <usize>::read_mem_unchecked(bytes, bytes.len()) };
+    let res = unsafe { <usize>::read_mem_unchecked(&mut &bytes[..], bytes.len()) };
     assert!(res.is_err());
     Ok(())
 }
@@ -212,12 +212,12 @@ fn test_read_empty() {
             Err(deser::Error::ReadError)
         ));
     };
-    check(<usize>::read_mem(empty, 0));
-    check(unsafe { <usize>::read_mem_unchecked(empty, 0) });
+    check(<usize>::read_mem(&mut &empty[..], 0));
+    check(unsafe { <usize>::read_mem_unchecked(&mut &empty[..], 0) });
     #[cfg(feature = "mmap")]
     {
-        check(<usize>::read_mmap(empty, 0, Flags::empty()));
-        check(unsafe { <usize>::read_mmap_unchecked(empty, 0, Flags::empty()) });
+        check(<usize>::read_mmap(&mut &empty[..], 0, Flags::empty()));
+        check(unsafe { <usize>::read_mmap_unchecked(&mut &empty[..], 0, Flags::empty()) });
     }
 }
 
@@ -231,8 +231,8 @@ fn test_read_too_large() {
             Err(deser::Error::CapacityOverflow)
         ));
     };
-    check(<usize>::read_mem(empty, usize::MAX));
-    check(unsafe { <usize>::read_mem_unchecked(empty, usize::MAX) });
+    check(<usize>::read_mem(&mut &empty[..], usize::MAX));
+    check(unsafe { <usize>::read_mem_unchecked(&mut &empty[..], usize::MAX) });
 }
 
 #[test]

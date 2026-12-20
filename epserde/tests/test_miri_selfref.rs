@@ -39,8 +39,8 @@ fn make() -> anyhow::Result<MemCase<Vec<i32>>> {
     let v: Vec<i32> = vec![1, 2, 3, 4];
     let mut buffer = Vec::new();
     v.serialize(&mut buffer)?;
-    let cursor = <AlignedCursor>::from_slice(&buffer);
-    let mc = unsafe { <Vec<i32>>::read_mem_unchecked(cursor, buffer.len())? };
+    let mut cursor = <AlignedCursor>::from_slice(&buffer);
+    let mc = unsafe { <Vec<i32>>::read_mem_unchecked(&mut cursor, buffer.len())? };
     Ok(mc)
 }
 
@@ -114,8 +114,8 @@ fn test_control_memcase_in_place() -> anyhow::Result<()> {
     let v: Vec<i32> = vec![1, 2, 3, 4];
     let mut buffer = Vec::new();
     v.serialize(&mut buffer)?;
-    let cursor = <AlignedCursor>::from_slice(&buffer);
-    let mc = unsafe { <Vec<i32>>::read_mem_unchecked(cursor, buffer.len())? };
+    let mut cursor = <AlignedCursor>::from_slice(&buffer);
+    let mc = unsafe { <Vec<i32>>::read_mem_unchecked(&mut cursor, buffer.len())? };
     let s: &[i32] = mc.uncase();
     assert_eq!(s, &[1, 2, 3, 4]);
     Ok(())

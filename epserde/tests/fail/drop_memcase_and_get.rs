@@ -11,8 +11,8 @@ fn main() {
 
     let mut buffer = Vec::new();
     vec.serialize(&mut buffer).unwrap();
-    let cursor = <AlignedCursor>::from_slice(&buffer);
-    let mem_case = unsafe { <Vec<String>>::read_mem_unchecked(cursor, buffer.len()).unwrap() };
+    let mut cursor = <AlignedCursor>::from_slice(&buffer);
+    let mem_case = unsafe { <Vec<String>>::read_mem_unchecked(&mut cursor, buffer.len()).unwrap() };
 
     let s = mem_case.uncase().get(0);
     drop(mem_case);
