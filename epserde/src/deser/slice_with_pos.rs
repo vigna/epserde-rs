@@ -152,25 +152,4 @@ impl<const CHECKED: bool> ReadWithPos for SliceWithPos<'_, CHECKED> {
         // Zero-sized types, whose PAD_TO is zero, have no padding
         self.skip(crate::pad_align_to(self.pos, T::PAD_TO))
     }
-
-    /// Pads the cursor to the correct alignment.
-    ///
-    /// Note that this method also checks that the absolute memory position is
-    /// properly aligned.
-    fn align<T: PadTo>(&mut self) -> deser::Result<()> {
-        let pad_to = T::PAD_TO;
-        // Zero-sized types impose no alignment
-        if pad_to == 0 {
-            return Ok(());
-        }
-        // Skip bytes as needed
-        let padding = crate::pad_align_to(self.pos, pad_to);
-        self.skip(padding)?;
-        // Check that the ptr is indeed aligned
-        if self.data.as_ptr() as usize % pad_to != 0 {
-            Err(Error::AlignmentError)
-        } else {
-            Ok(())
-        }
-    }
 }

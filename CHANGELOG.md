@@ -113,6 +113,13 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   exist: whether a type is zero-copy is checked by the compiler, as `ZeroCopy`
   must be implemented.
 
+- `ReadWithPos::align` is replaced by `skip_padding`, which does not test the
+  address of the data. The address of ε-copy deserialized data must be a multiple
+  of the alignment of its type, and not of `PadTo::PAD_TO`: on 32-bit x86, where
+  the two values are different for `u64`, some addresses that yielded
+  `AlignmentError` are accepted. The value of `EPS_ALIGN_OF` is always
+  sufficient, as before.
+
 - The feature `mem_dbg` is not enabled by default: the features `std` and
   `mem_dbg` are independent, so `mem_dbg` is a dependency only if you enable
   its feature, which is available also without the standard library. The
@@ -230,9 +237,6 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   `EPS_ALIGN_OF` of a derived deep-copy type is the maximum over its ε-copy
   fields. For example, the alignment of `struct S { v: Vec<u64> }` was 8 and
   is 1. Every address accepted by 0.13 is accepted by 1.0.0.
-
-- `ReadWithPos` has a new method `skip_padding`, used by the code of full-copy
-  deserialization.
 
 - The helper trait `DeserHelper` is split into `DeserHelper` (the
   deserialization type), `DeserFullHelper`, and `DeserEpsHelper`; its

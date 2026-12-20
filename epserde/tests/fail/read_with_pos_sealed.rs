@@ -27,10 +27,6 @@ impl ReadWithPos for Liar {
         0
     }
 
-    fn align<T: PadTo>(&mut self) -> deser::Result<()> {
-        Ok(())
-    }
-
     fn skip_padding<T: PadTo>(&mut self) -> deser::Result<()> {
         Ok(())
     }

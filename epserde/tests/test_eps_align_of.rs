@@ -60,7 +60,9 @@ fn check<T: Serialize + Deserialize>(value: T, expected: usize, tight: bool) -> 
     assert_eq!(align, expected, "{name}");
     assert!(align.is_power_of_two(), "{name}");
     assert!(deser_at(&value, align)?, "{name}");
-    if tight {
+    // The alignment is computed using the alignment of the padding, which is 8
+    // for u64, also where the alignment of u64 is 4 (e.g., 32-bit x86)
+    if tight && (align != 8 || align_of::<u64>() == 8) {
         assert!(!deser_at(&value, align / 2)?, "{name}");
     }
     Ok(())
@@ -394,9 +396,9 @@ fn test_load_huge() -> Result<()> {
     check_load("huge", &vec![Huge([1; 131072]), Huge([2; 131072])])
 }
 
-/// A zero-copy type whose hand-written implementations declare alignments
-/// smaller than the alignment of the type.
-mod too_small {
+/// A zero-copy type with alignment 16 whose hand-written implementations declare
+/// another alignment.
+mod declared {
     use core::hash::Hash;
     use epserde::deser::helpers::{deser_eps_zero, deser_full_zero};
     use epserde::prelude::*;
@@ -405,15 +407,15 @@ mod too_small {
 
     #[repr(C, align(16))]
     #[derive(Clone, Copy, Debug, PartialEq)]
-    pub struct TooSmall(pub [u8; 16]);
+    pub struct Declared<const ALIGN: usize>(pub [u8; 16]);
 
-    impl CopyType for TooSmall {
+    impl<const ALIGN: usize> CopyType for Declared<ALIGN> {
         type Copy = Zero;
     }
 
     // SAFETY: the type is repr(C), and it contains an array of bytes whose
     // size is the alignment of the type
-    unsafe impl ZeroCopy for TooSmall {
+    unsafe impl<const ALIGN: usize> ZeroCopy for Declared<ALIGN> {
         const ANY_BITS: bool = true;
 
         fn is_valid_bits(_bytes: &[u8]) -> bool {
@@ -425,22 +427,21 @@ mod too_small {
         fn clear_padding_bytes(&self, _bytes: &mut [core::mem::MaybeUninit<u8>]) {}
     }
 
-    impl TypeHash for TooSmall {
+    impl<const ALIGN: usize> TypeHash for Declared<ALIGN> {
         fn type_hash(hasher: &mut impl core::hash::Hasher) {
-            "TooSmall".hash(hasher);
+            "Declared".hash(hasher);
         }
     }
 
-    impl AlignHash for TooSmall {
+    impl<const ALIGN: usize> AlignHash for Declared<ALIGN> {
         fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize) {}
     }
 
-    impl PadTo for TooSmall {
-        // The alignment of the type is 16
-        const PAD_TO: usize = 1;
+    impl<const ALIGN: usize> PadTo for Declared<ALIGN> {
+        const PAD_TO: usize = ALIGN;
     }
 
-    impl SerInner for TooSmall {
+    impl<const ALIGN: usize> SerInner for Declared<ALIGN> {
         type SerType = Self;
         const IS_ZERO_COPY: bool = true;
         epserde::chain_constants!();
@@ -450,20 +451,19 @@ mod too_small {
         }
     }
 
-    impl Deser for TooSmall {
+    impl<const ALIGN: usize> Deser for Declared<ALIGN> {
         type Type<'a> = &'a Self;
         epserde::check_covariance!();
     }
 
-    impl DeserFullInner for TooSmall {
+    impl<const ALIGN: usize> DeserFullInner for Declared<ALIGN> {
         fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {
             deser_full_zero(backend)
         }
     }
 
-    impl DeserEpsInner for TooSmall {
-        // The alignment of the type is 16
-        const EPS_ALIGN_OF: usize = 1;
+    impl<const ALIGN: usize> DeserEpsInner for Declared<ALIGN> {
+        const EPS_ALIGN_OF: usize = ALIGN;
 
         fn _deser_eps_inner<'a, const CHECKED: bool>(
             backend: &mut SliceWithPos<'a, CHECKED>,
@@ -474,7 +474,7 @@ mod too_small {
 }
 
 /// Deserializes with a safe and an unsafe method the given data at all
-/// addresses modulo 16, and returns the number of addresses at which the
+/// addresses modulo 32, and returns the number of addresses at which the
 /// two methods succeed; at the other addresses, they must return an
 /// alignment error.
 fn count_successes<T: Deserialize, U: PartialEq + core::fmt::Debug>(
@@ -489,7 +489,7 @@ where
     let mem: &mut [u8] =
         unsafe { core::slice::from_raw_parts_mut(mem.as_mut_ptr().cast(), mem.len() * 64) };
     let mut successes = 0;
-    for start in 0..16 {
+    for start in 0..32 {
         mem[start..start + data.len()].copy_from_slice(data);
         let data = &mem[start..start + data.len()];
         let checked = typed(T::deserialize_eps(data));
@@ -513,23 +513,44 @@ where
 // where the reference is created
 #[test]
 fn test_too_small_alignment_is_detected() -> Result<()> {
-    use too_small::TooSmall;
-    assert_eq!(TooSmall::EPS_ALIGN_OF, 1);
-    assert_eq!(align_of::<TooSmall>(), 16);
+    check_declared::<1>()
+}
 
-    let value = TooSmall(core::array::from_fn(|i| i as u8));
+// The address of the data must be a multiple of the alignment of the type, and
+// not of the alignment used to pad the data, which is sufficient: on some
+// architectures the latter is larger than the former also for standard types
+// (e.g., u64 on 32-bit x86)
+#[test]
+fn test_larger_padding_is_not_required() -> Result<()> {
+    check_declared::<32>()
+}
+
+/// Checks that values of type `Declared<ALIGN>` can be deserialized exactly at
+/// the two addresses, of those tested, that are multiples of 16.
+fn check_declared<const ALIGN: usize>() -> Result<()> {
+    use declared::Declared;
+    assert_eq!(<Declared<ALIGN>>::EPS_ALIGN_OF, ALIGN);
+    assert_eq!(align_of::<Declared<ALIGN>>(), 16);
+
+    let value = Declared::<ALIGN>(core::array::from_fn(|i| i as u8));
     let mut data = vec![];
     value.serialize(&mut data)?;
-    assert_eq!(count_successes::<TooSmall, _>(&data, &&value)?, 1);
+    assert_eq!(count_successes::<Declared<ALIGN>, _>(&data, &&value)?, 2);
 
     let values = vec![value; 3];
     let mut data = vec![];
     values.serialize(&mut data)?;
-    assert_eq!(count_successes::<Vec<TooSmall>, _>(&data, &values)?, 1);
+    assert_eq!(
+        count_successes::<Vec<Declared<ALIGN>>, _>(&data, &values)?,
+        2
+    );
 
     let array = [value; 2];
     let mut data = vec![];
     array.serialize(&mut data)?;
-    assert_eq!(count_successes::<[TooSmall; 2], _>(&data, &&array)?, 1);
+    assert_eq!(
+        count_successes::<[Declared<ALIGN>; 2], _>(&data, &&array)?,
+        2
+    );
     Ok(())
 }

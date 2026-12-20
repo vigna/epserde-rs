@@ -442,12 +442,13 @@ fn test_alignment_of_views() -> Result<()> {
         more: &[4, 5],
     };
     let cursor = ser(&value)?;
-    // The data starts at an address that is a multiple of 4 and not of 8
-    let mut bytes = vec![0; 4];
+    // The data starts at an address that is a multiple of 2 and not of 4 (on
+    // 32-bit x86 the alignment of u64 is 4)
+    let mut bytes = vec![0; 2];
     bytes.extend_from_slice(cursor.as_bytes());
     let cursor = <AlignedCursor<Aligned64>>::from_slice(&bytes);
     assert!(matches!(
-        typed(Outer::deserialize_eps(&cursor.as_bytes()[4..])),
+        typed(Outer::deserialize_eps(&cursor.as_bytes()[2..])),
         Err(deser::Error::AlignmentError)
     ));
     // The view contains no data with alignment requirements

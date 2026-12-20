@@ -237,7 +237,7 @@ pub fn deser_eps_zero<'a, T: for<'b> ZeroCopy<Type<'b> = &'b T>, const CHECKED: 
 ) -> deser::Result<&'a T> {
     // Even for zero-sized types we must consume the alignment padding written by
     // serialization, or the stream desynchronizes.
-    backend.align::<T>()?;
+    backend.skip_padding::<T>()?;
     Ok(&eps_values(backend, 1)?[0])
 }
 
@@ -250,7 +250,7 @@ pub fn deser_eps_slice_zero<'a, T: ZeroCopy, const CHECKED: bool>(
     backend: &mut SliceWithPos<'a, CHECKED>,
 ) -> deser::Result<&'a [T]> {
     let len = usize::_deser_full_inner(backend)?;
-    backend.align::<T>()?;
+    backend.skip_padding::<T>()?;
     eps_values(backend, len)
 }
 
@@ -262,7 +262,7 @@ pub fn deser_eps_vec_deep<'a, T: DeepCopy + DeserEpsInner, const CHECKED: bool>(
 }
 
 /// Returns a reference to a sequence of `len` zero-copy values starting at the
-/// current position, which must be already aligned for `T`, and moves the
+/// current position, which must follow the padding for `T`, and moves the
 /// position after the sequence.
 ///
 /// In checked mode (see [`ReadWithPos::CHECKED`]), the values are

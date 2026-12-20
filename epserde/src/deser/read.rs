@@ -132,25 +132,13 @@ pub trait ReadWithPos: ReadNoStd + Sized + sealed::SealedBackend {
     /// Returns the current position.
     fn pos(&self) -> usize;
 
-    /// Skips the padding to the next multiple of [`PadTo::PAD_TO`] of `T`,
-    /// and checks the address of the data at the resulting position.
-    ///
-    /// This method is for code that is about to reference the data: if the
-    /// backend is a slice, it returns an [alignment error] when the address
-    /// of the data is not a multiple of [`PadTo::PAD_TO`] of `T`. Code that
-    /// is about to copy the data uses [`skip_padding`].
-    ///
-    /// [alignment error]: deser::Error::AlignmentError
-    /// [`skip_padding`]: ReadWithPos::skip_padding
-    fn align<T: PadTo>(&mut self) -> deser::Result<()>;
-
     /// Skips the padding to the next multiple of [`PadTo::PAD_TO`] of `T`.
     ///
-    /// This method is for code that is about to copy the data, which can be
-    /// at any address. Code that is about to reference the data uses
-    /// [`align`].
+    /// The padding depends on the [position], and not on the address of the
+    /// data: code that is about to reference the data must check that its
+    /// address is a multiple of the alignment of `T`.
     ///
-    /// [`align`]: ReadWithPos::align
+    /// [position]: ReadWithPos::pos
     fn skip_padding<T: PadTo>(&mut self) -> deser::Result<()>;
 
     /// Returns a backend reading from `data` in the mode of this backend.

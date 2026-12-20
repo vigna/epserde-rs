@@ -134,11 +134,6 @@ impl<F: ReadNoStd, const CHECKED: bool> ReadWithPos for ReaderWithPos<'_, F, CHE
         self.len.map(|len| len.saturating_sub(self.pos))
     }
 
-    fn align<T: PadTo>(&mut self) -> deser::Result<()> {
-        // The data is copied, so there is no address to check
-        self.skip_padding::<T>()
-    }
-
     fn skip_padding<T: PadTo>(&mut self) -> deser::Result<()> {
         let padding = crate::pad_align_to(self.pos, T::PAD_TO);
         // Usually there is no padding, and then no function is invoked
