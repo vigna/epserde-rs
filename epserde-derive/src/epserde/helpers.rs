@@ -201,11 +201,8 @@ pub(crate) fn gen_epserde_parts(
         .collect();
     let full_copy_consistency_check = if ctx.attrs.deser_eps {
         gen_full_copy_consistency_check(
+            ctx,
             &cls.full_copy_check_fields,
-            &cls.eps_params,
-            &cls.eps_lifetimes,
-            &syn::parse_quote!('__epserde__deser__eps),
-            &ctx.derive_input.generics,
             &deser_eps,
             &pinned_params,
         )
@@ -406,36 +403,47 @@ pub(crate) fn gen_eps_deser_method_call(
 /// The check is a closure, never called, matching a mutable reference to an
 /// instance, so the types of the slots are provided by the compiler.
 fn gen_slot_check(ctx: &EpserdeContext, full_deser_fields: &[bool]) -> proc_macro2::TokenStream {
-    let name = &ctx.derive_input.ident;
-    let slot = quote::format_ident!("__epserde__slot", span = proc_macro2::Span::mixed_site());
     let mut full_deser_fields = full_deser_fields.iter();
+    gen_slot_match(ctx, &quote!(Self::Type<'__epserde__long>), |ty, binding| {
+        let deser_full = *full_deser_fields.next().unwrap();
+        if is_phantom_data(ty) {
+            return quote!(::epserde::deser::__check_phantom_slot(#binding););
+        }
+        let expected = if deser_full {
+            quote!(#ty)
+        } else {
+            quote!(<#ty as ::epserde::deser::Deser>::Type<'__epserde__long>)
+        };
+        let slot = quote::format_ident!("__epserde__slot", span = proc_macro2::Span::mixed_site());
+        // The type of the slot must be inferred by a separate
+        // statement, or the reference might be coerced
+        quote::quote_spanned! {type_diag_span(ty)=>
+            let #slot = ::epserde::deser::__slot_type(#binding);
+            ::epserde::deser::__check_slot::<_, #expected>(#slot);
+        }
+    })
+}
+
+/// Generates a closure, never called, matching a mutable reference to a value
+/// of type `deser_type` (the deserialization type of the type), and containing
+/// for each field the code returned by `check` on the type of the field and on
+/// the identifier to which the reference to the slot is bound.
+pub(crate) fn gen_slot_match(
+    ctx: &EpserdeContext,
+    deser_type: &proc_macro2::TokenStream,
+    mut check: impl FnMut(&syn::Type, &syn::Ident) -> proc_macro2::TokenStream,
+) -> proc_macro2::TokenStream {
+    let name = &ctx.derive_input.ident;
     let mut gen_arm = |path: proc_macro2::TokenStream, fields: &syn::Fields| {
         let mut names = vec![];
         let mut bindings = vec![];
         let mut checks = vec![];
-        for (field_idx, (field, deser_full)) in
-            fields.iter().zip(full_deser_fields.by_ref()).enumerate()
-        {
-            let ty = &field.ty;
+        for (field_idx, field) in fields.iter().enumerate() {
             let binding = quote::format_ident!(
                 "__epserde__field__{field_idx}",
                 span = proc_macro2::Span::mixed_site()
             );
-            checks.push(if is_phantom_data(ty) {
-                quote!(::epserde::deser::__check_phantom_slot(#binding);)
-            } else {
-                let expected = if *deser_full {
-                    quote!(#ty)
-                } else {
-                    quote!(<#ty as ::epserde::deser::Deser>::Type<'__epserde__long>)
-                };
-                // The type of the slot must be inferred by a separate
-                // statement, or the reference might be coerced
-                quote::quote_spanned! {type_diag_span(ty)=>
-                    let #slot = ::epserde::deser::__slot_type(#binding);
-                    ::epserde::deser::__check_slot::<_, #expected>(#slot);
-                }
-            });
+            checks.push(check(&field.ty, &binding));
             names.push(get_field_name(field, field_idx));
             bindings.push(binding);
         }
@@ -455,7 +463,7 @@ fn gen_slot_check(ctx: &EpserdeContext, full_deser_fields: &[bool]) -> proc_macr
         Data::Union(_) => unreachable!("union types are not supported"),
     };
     quote! {
-        let _ = |value: &mut Self::Type<'__epserde__long>| match value {
+        let _ = |value: &mut #deser_type| match value {
             #(#arms)*
         };
     }

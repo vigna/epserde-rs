@@ -8,8 +8,9 @@
 //! Generators for the compile-time checks injected into the derived impls.
 
 use quote::quote;
-use std::collections::HashSet;
 
+use super::EpserdeContext;
+use super::helpers::gen_slot_match;
 use crate::utils::type_diag_span;
 
 /// Generates the fixed-point assertion injected at the top of
@@ -61,80 +62,18 @@ pub(crate) fn gen_fixed_point_check(conflict_params: &[syn::Ident]) -> proc_macr
     }
 }
 
-/// Substitutes each ε-copy type parameter `P` of `eps_params` in a cloned type
-/// with its deserialization type `::epserde::deser::DeserType<'lifetime, P>`,
-/// and each ε-copy lifetime parameter with `'lifetime`, reproducing the slot
-/// the derive forms for a field in `Self::Type<'lifetime>`.
-///
-/// The fold is total: it descends through every type constructor (via the
-/// default [`syn::fold`] recursion), so the result matches exactly what the
-/// compiler produces when instantiating the type's `DeserType`, including
-/// occurrences inside [`PhantomData`] and qualified projections such as
-/// `P::Assoc`. This exactness is what lets the consistency assertion built from
-/// the result avoid false positives on a field that legitimately holds `P`
-/// full-copy. Forced, phantom, and const parameters, and every other type, are
-/// left verbatim.
-///
-/// [`PhantomData`]: https://doc.rust-lang.org/core/marker/struct.PhantomData.html
-struct EpsParamSubst<'a> {
-    eps_params: &'a HashSet<&'a syn::Ident>,
-    eps_lifetimes: &'a HashSet<&'a syn::Lifetime>,
-    lifetime: &'a syn::Lifetime,
-}
-
-impl syn::fold::Fold for EpsParamSubst<'_> {
-    fn fold_lifetime(&mut self, lifetime: syn::Lifetime) -> syn::Lifetime {
-        if self.eps_lifetimes.contains(&lifetime) {
-            self.lifetime.clone()
-        } else {
-            lifetime
-        }
-    }
-
-    fn fold_type(&mut self, ty: syn::Type) -> syn::Type {
-        if let syn::Type::Path(tp) = &ty {
-            if tp.qself.is_none() && tp.path.leading_colon.is_none() {
-                let first = &tp.path.segments[0];
-                if first.arguments.is_empty() && self.eps_params.contains(&first.ident) {
-                    let lt = self.lifetime;
-                    let p = &first.ident;
-                    let deser: syn::Type = syn::parse_quote!(::epserde::deser::DeserType<#lt, #p>);
-                    if tp.path.segments.len() == 1 {
-                        // Bare `P` becomes `DeserType<'lifetime, P>`.
-                        return deser;
-                    }
-                    // Projection `P::Assoc[::…]` becomes `<DeserType<'lifetime,
-                    // P>>::Assoc[::…]`, mirroring instantiation of the leading
-                    // parameter.
-                    let mut rest = tp.path.clone();
-                    rest.segments = rest.segments.into_iter().skip(1).collect();
-                    return syn::Type::Path(syn::TypePath {
-                        qself: Some(syn::QSelf {
-                            lt_token: Default::default(),
-                            ty: Box::new(deser),
-                            position: 0,
-                            as_token: None,
-                            gt_token: Default::default(),
-                        }),
-                        path: rest,
-                    });
-                }
-            }
-        }
-        syn::fold::fold_type(self, ty)
-    }
-}
-
 /// Generates the consistency assertion emitted, as a standalone item, for each
 /// ε-copy field that carries a `#[epserde(full_copy(...))]`-pinned parameter
 /// (collected in `check_fields`).
 ///
-/// For each such field the assertion requires `<Field as
-/// Deser>::Type<'_>: FullCopyConsistent<Slot>`, where `Slot` is the
-/// field's slot in `Self::Type` (the field type with the ε-copy parameters
-/// in `eps_params` and the ε-copy lifetime parameters in `eps_lifetimes`
-/// substituted, and the pinned ones left verbatim, built by
-/// [`EpsParamSubst`]). The blanket impl `impl<T> FullCopyConsistent<T> for T`
+/// For each such field the assertion requires `Slot: FullCopyConsistent<<Field
+/// as Deser>::Type<'_>>`, where `Slot` is the type of the field in the
+/// deserialization type, in which the ε-copy parameters are substituted, and
+/// the pinned ones are left verbatim. The type of the slot is provided by the
+/// compiler, as the fields are bound by matching an instance of the
+/// deserialization type (see [`gen_slot_match`]): it might contain projections
+/// (e.g., `T::Assoc`) that the macro cannot express after substituting the
+/// parameter. The blanket impl `impl<T> FullCopyConsistent<T> for T`
 /// makes the bound hold exactly when the field's real deserialization type
 /// coincides with the slot — so a field that genuinely holds the pinned
 /// parameter full-copy is silent; otherwise, the
@@ -142,7 +81,7 @@ impl syn::fold::Fold for EpsParamSubst<'_> {
 /// before rustc's raw errors.
 ///
 /// The assertion is a free generic function inside a `const _` block, with the
-/// generics of the type (`generics`) and the where clause of the
+/// generics of the type and the where clause of the
 /// `DeserEpsInner` implementation (`deser_eps_where_clause`), to which it adds
 /// the bound `P: Deser` for each pinned parameter `P` of an ε-copy field
 /// (`pinned_params`). The derived implementations require a pinned parameter to
@@ -154,41 +93,48 @@ impl syn::fold::Fold for EpsParamSubst<'_> {
 /// before their errors.
 ///
 /// Each call is emitted with `quote_spanned!` at the field span so the
-/// diagnostic points at the offending field. `lifetime` is the name of the
-/// lifetime of the function, shared by both type arguments.
+/// diagnostic points at the offending field.
 ///
 /// Returns an empty token stream when there are no such fields.
 pub(crate) fn gen_full_copy_consistency_check(
+    ctx: &EpserdeContext,
     check_fields: &[&syn::Type],
-    eps_params: &HashSet<&syn::Ident>,
-    eps_lifetimes: &HashSet<&syn::Lifetime>,
-    lifetime: &syn::Lifetime,
-    generics: &syn::Generics,
     deser_eps_where_clause: &syn::WhereClause,
     pinned_params: &[&syn::Ident],
 ) -> proc_macro2::TokenStream {
     if check_fields.is_empty() {
         return quote!();
     }
-    let checks = check_fields.iter().map(|field_ty| {
-        let mut subst = EpsParamSubst {
-            eps_params,
-            eps_lifetimes,
-            lifetime,
-        };
-        let slot_ty = syn::fold::Fold::fold_type(&mut subst, (*field_ty).clone());
-        quote::quote_spanned! {type_diag_span(field_ty)=>
-            __epserde__full__copy__consistency::<
-                <#field_ty as ::epserde::deser::Deser>::Type<#lifetime>,
-                #slot_ty,
-            >();
-        }
-    });
+    let name = &ctx.derive_input.ident;
+    let generics_for_type = &ctx.generics_for_type;
+    let check = gen_slot_match(
+        ctx,
+        &quote!(<#name #generics_for_type as ::epserde::deser::Deser>::Type<'__epserde__deser__eps>),
+        |ty, binding| {
+            if !check_fields
+                .iter()
+                .any(|field_ty| std::ptr::eq(*field_ty, ty))
+            {
+                return quote!(let _ = #binding;);
+            }
+            let slot =
+                quote::format_ident!("__epserde__slot", span = proc_macro2::Span::mixed_site());
+            quote::quote_spanned! {type_diag_span(ty)=>
+                let #slot = ::epserde::deser::__slot_type(#binding);
+                __epserde__full__copy__consistency::<
+                    _,
+                    <#ty as ::epserde::deser::Deser>::Type<'__epserde__deser__eps>,
+                >(#slot);
+            }
+        },
+    );
     // The generics of the type, preceded by the lifetime of the
     // deserialization type; the implementation generics carry no defaults,
     // which functions do not accept.
-    let mut generics = generics.clone();
-    generics.params.insert(0, syn::parse_quote!(#lifetime));
+    let mut generics = ctx.derive_input.generics.clone();
+    generics
+        .params
+        .insert(0, syn::parse_quote!('__epserde__deser__eps));
     let (generics_for_impl, _, _) = generics.split_for_impl();
     let mut where_clause = deser_eps_where_clause.clone();
     for ident in pinned_params {
@@ -202,11 +148,13 @@ pub(crate) fn gen_full_copy_consistency_check(
             // and those of the implementation in the where clause
             #[allow(clippy::multiple_bound_locations)]
             fn __epserde__full__copy__consistency__assert #generics_for_impl () #where_clause {
-                fn __epserde__full__copy__consistency<__Epserde__A: ?Sized, __Epserde__B: ?Sized>()
+                fn __epserde__full__copy__consistency<__Epserde__Slot, __Epserde__Field>(
+                    _: ::core::marker::PhantomData<fn(__Epserde__Slot) -> __Epserde__Slot>,
+                )
                 where
-                    __Epserde__A: ::epserde::deser::FullCopyConsistent<__Epserde__B>,
+                    __Epserde__Slot: ::epserde::deser::FullCopyConsistent<__Epserde__Field>,
                 {}
-                #(#checks)*
+                #check
             }
         };
     }

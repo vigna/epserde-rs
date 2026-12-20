@@ -1581,9 +1581,8 @@ impl<T: crate::traits::DeepCopy> DeepCopyInSeq for T {}
 /// real deserialization type, producing a raw slot mismatch.
 ///
 /// For every ε-copy field that contains a `full_copy(...)`-pinned parameter the
-/// derive emits an assertion `<Field as Deser>::Type<'_>:
-/// FullCopyConsistent<Slot>`, where `Slot` is the field's slot in
-/// [`DeserType`]. The blanket impl `impl<T> FullCopyConsistent<T> for T` makes
+/// derive emits an assertion `Slot: FullCopyConsistent<<Field as
+/// Deser>::Type<'_>>`, where `Slot` is the field's slot in [`DeserType`]. The blanket impl `impl<T> FullCopyConsistent<T> for T` makes
 /// the bound hold exactly when the two coincide (so a legitimately full-copy
 /// field is silent); otherwise it does not apply and the
 /// `#[diagnostic::on_unimplemented]` message below points at the fix instead of
@@ -1593,12 +1592,12 @@ impl<T: crate::traits::DeepCopy> DeepCopyInSeq for T {}
 #[diagnostic::on_unimplemented(
     message = "a field deserialization type is inconsistent with `#[epserde(full_copy(...))]`",
     label = "a parameter pinned by `#[epserde(full_copy(...))]` is ε-copy deserialized by this field",
-    note = "the field ε-copy deserializes to `{Self}`, but `#[epserde(full_copy(...))]` requires `{Expected}`",
+    note = "the field ε-copy deserializes to `{Field}`, but `#[epserde(full_copy(...))]` requires `{Self}`",
     note = "consider removing that parameter from `#[epserde(full_copy(...))]`",
     note = "alternatively, mark this field with `#[epserde(force_full_copy)]`"
 )]
 #[doc(hidden)]
-pub trait FullCopyConsistent<Expected: ?Sized> {}
+pub trait FullCopyConsistent<Field: ?Sized> {}
 
 impl<T: ?Sized> FullCopyConsistent<T> for T {}
 

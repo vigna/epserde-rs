@@ -127,3 +127,101 @@ fn test_full_copy_param_same_field() -> anyhow::Result<()> {
 
     Ok(())
 }
+
+trait Family {
+    type Member;
+}
+
+impl Family for u32 {
+    type Member = u64;
+}
+
+#[derive(Epserde, Debug, PartialEq)]
+#[epserde(deep_copy)]
+struct Three<F, G, H> {
+    #[epserde(force_full_copy)]
+    f: F,
+    g: G,
+    #[epserde(force_full_copy)]
+    h: H,
+}
+
+// A pinned parameter and an associated type of an ε-copy parameter in the
+// arguments of the same field
+#[derive(Epserde, Debug, PartialEq)]
+#[epserde(deep_copy, full_copy(F))]
+#[epserde(bound(
+    ser = "E::Member: SerInner<SerType = E::Member>",
+    deser = "E: for<'a> Deser<Type<'a> = E>, E::Member: DeserFullInner"
+))]
+struct WithMember<F, G, E: Family> {
+    e: E,
+    three: Three<F, G, E::Member>,
+}
+
+// The same, in the variants of an enum
+#[derive(Epserde, Debug, PartialEq)]
+#[epserde(deep_copy, full_copy(F))]
+#[epserde(bound(
+    ser = "E::Member: SerInner<SerType = E::Member>",
+    deser = "E: for<'a> Deser<Type<'a> = E>, E::Member: DeserFullInner"
+))]
+enum EnumWithMember<F, G, E: Family> {
+    Unit,
+    Named { three: Three<F, G, E::Member>, e: E },
+    Unnamed(E, Three<F, G, E::Member>),
+}
+
+#[test]
+fn test_full_copy_param_with_associated_type() -> anyhow::Result<()> {
+    fn three() -> Three<Vec<u8>, Vec<u8>, u64> {
+        Three {
+            f: vec![1, 2],
+            g: vec![3, 4, 5],
+            h: 6,
+        }
+    }
+    let check = |eps: &Three<Vec<u8>, &[u8], u64>| {
+        assert_eq!(eps.f, vec![1, 2]);
+        assert_eq!(eps.g, &[3, 4, 5]);
+        assert_eq!(eps.h, 6);
+    };
+
+    type S = WithMember<Vec<u8>, Vec<u8>, u32>;
+    let value: S = WithMember {
+        e: 7,
+        three: three(),
+    };
+    let mut cursor = <AlignedCursor<Aligned16>>::new();
+    value.serialize(&mut cursor)?;
+    cursor.set_position(0);
+    assert_eq!(<S>::deserialize_full(&mut cursor)?, value);
+    let eps = <S>::deserialize_eps(cursor.as_bytes())?;
+    assert_eq!(eps.e, 7);
+    check(&eps.three);
+
+    type E = EnumWithMember<Vec<u8>, Vec<u8>, u32>;
+    for value in [
+        E::Unit,
+        E::Named {
+            three: three(),
+            e: 7,
+        },
+        E::Unnamed(7, three()),
+    ] {
+        let mut cursor = <AlignedCursor<Aligned16>>::new();
+        value.serialize(&mut cursor)?;
+        cursor.set_position(0);
+        assert_eq!(<E>::deserialize_full(&mut cursor)?, value);
+        match (<E>::deserialize_eps(cursor.as_bytes())?, value) {
+            (EnumWithMember::Unit, E::Unit) => {}
+            (EnumWithMember::Named { three, e }, E::Named { .. })
+            | (EnumWithMember::Unnamed(e, three), E::Unnamed(..)) => {
+                assert_eq!(e, 7);
+                check(&three);
+            }
+            (eps, value) => panic!("{eps:?} deserialized from {value:?}"),
+        }
+    }
+    Ok(())
+}

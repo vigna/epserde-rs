@@ -4,7 +4,7 @@ error[E0277]: a field deserialization type is inconsistent with `#[epserde(full_
 19 | struct S<F, E>(std::ops::ControlFlow<F, E>);
    |                          ^^^^^^^^^^^ a parameter pinned by `#[epserde(full_copy(...))]` is ε-copy deserialized by this field
    |
-   = help: the trait `epserde::deser::FullCopyConsistent<ControlFlow<F, <E as Deser>::Type<'__epserde__deser__eps>>>` is not implemented for `ControlFlow<<F as Deser>::Type<'__epserde__deser__eps>, <E as Deser>::Type<'__epserde__deser__eps>>`
+   = help: the trait `epserde::deser::FullCopyConsistent<ControlFlow<<F as Deser>::Type<'__epserde__deser__eps>, <E as Deser>::Type<'__epserde__deser__eps>>>` is not implemented for `ControlFlow<F, <E as Deser>::Type<'__epserde__deser__eps>>`
    = note: the field ε-copy deserializes to `ControlFlow<<F as Deser>::Type<'__epserde__deser__eps>, <E as Deser>::Type<'__epserde__deser__eps>>`, but `#[epserde(full_copy(...))]` requires `ControlFlow<F, <E as Deser>::Type<'__epserde__deser__eps>>`
    = note: consider removing that parameter from `#[epserde(full_copy(...))]`
    = note: alternatively, mark this field with `#[epserde(force_full_copy)]`
