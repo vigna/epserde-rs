@@ -106,20 +106,15 @@ impl Default for Aligned64 {
 /// number such that `value + pad_align_to(value, pad_to)` is a multiple
 /// of `pad_to`.
 ///
-/// A `pad_to` equal to zero (the [`PadTo`] value of
-/// zero-sized types) requests no alignment and returns zero.
-///
 /// # Panics
 ///
-/// Panics if `pad_to` is neither zero nor a power of two.
-///
-/// [`PadTo`]: crate::traits::PadTo
+/// Panics if `pad_to` is not a power of two.
 // This function is invoked for each value, and without the attribute it is not
 // inlined in the code of other crates
 #[inline]
 pub const fn pad_align_to(value: usize, pad_to: usize) -> usize {
-    assert!(pad_to == 0 || pad_to.is_power_of_two());
-    value.wrapping_neg() & pad_to.saturating_sub(1)
+    assert!(pad_to.is_power_of_two());
+    value.wrapping_neg() & (pad_to - 1)
 }
 
 #[cfg(test)]
@@ -132,11 +127,18 @@ mod tests {
         assert_eq!(8 + pad_align_to(8, 8), 8);
         assert_eq!(9 + pad_align_to(9, 8), 16);
         assert_eq!(36 + pad_align_to(36, 16), 48);
+        assert_eq!(pad_align_to(7, 1), 0);
     }
 
     #[test]
     #[should_panic]
     fn test_pad_align_to_rejects_non_power_of_two() {
         let _ = pad_align_to(2, 3);
+    }
+
+    #[test]
+    #[should_panic]
+    fn test_pad_align_to_rejects_zero() {
+        let _ = pad_align_to(2, 0);
     }
 }

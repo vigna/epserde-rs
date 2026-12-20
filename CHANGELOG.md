@@ -29,6 +29,8 @@ what 0.13 serialized, with the exception of types containing
 | `SliceWithPos::new` and `ReaderWithPos::new` create a backend in unchecked mode, `new_checked` in checked mode | `new` creates a backend in checked mode, the unsafe `new_unchecked` in unchecked mode |
 | `ReadWithPos` can be implemented, and has the run-time method `is_checked` | It is sealed; the mode is the associated constant `CHECKED`, written `B::CHECKED` in `_deser_full_inner` |
 | `PhantomDeserData<T>` | `PhantomData<T>`; the type hash changes |
+| `value.type_hash_val(&mut hasher)`, `value.align_hash_val(&mut hasher, &mut offset_of)` | `T::type_hash(&mut hasher)`, `T::align_hash(&mut hasher, &mut offset_of)`, where `T` is the type of `value` |
+| `WriteWithNames::write_bytes` | `WriteWithNames::write_values`, which receives the values in place of their bytes |
 | The feature `std` enables `mem_dbg` | Enable `mem_dbg` if you use `MemDbg` or `MemSize` on the structures of ε-serde |
 | `serialize`, `serialize_with_schema`, `store`, `deserialize_full`, and `deserialize_eps` return `ser::Result` or `deser::Result` | They return `anyhow::Result`, as the loading methods: to match on the error, use `error.downcast_ref::<deser::Error>()` (or `ser::Error`) |
 
@@ -119,6 +121,17 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   the two values are different for `u64`, some addresses that yielded
   `AlignmentError` are accepted. The value of `EPS_ALIGN_OF` is always
   sufficient, as before.
+
+- `PadTo::PAD_TO` must be a power of two: the value zero, which meant that no
+  alignment is necessary, is replaced by one, which has the same effect, and
+  `pad_align_to` panics if its second argument is zero. The constant is one for
+  `()`, `PhantomData`, `RangeFull`, and `BuildHasherDefault`. The serialized
+  data and the hashes are the same.
+
+- The methods `TypeHash::type_hash_val`, `AlignHash::align_hash_val`, and
+  `WriteWithNames::write_bytes` do not exist: the first two invoked the
+  associated function of the type of a value, and the last one was used by
+  `write_values` only.
 
 - The feature `mem_dbg` is not enabled by default: the features `std` and
   `mem_dbg` are independent, so `mem_dbg` is a dependency only if you enable

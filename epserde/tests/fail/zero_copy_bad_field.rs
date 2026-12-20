@@ -10,7 +10,7 @@ use epserde::prelude::*;
 struct NotZeroCopy(usize);
 
 impl PadTo for NotZeroCopy {
-    const PAD_TO: usize = 0;
+    const PAD_TO: usize = 1;
 }
 
 #[derive(Epserde, Clone, Copy)]

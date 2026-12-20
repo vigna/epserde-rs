@@ -97,11 +97,6 @@ impl core::hash::Hasher for CryptoHasher {
 pub trait TypeHash {
     /// Accumulates type information in `hasher`.
     fn type_hash(hasher: &mut impl core::hash::Hasher);
-
-    /// Calls [`TypeHash::type_hash`] on a value.
-    fn type_hash_val(&self, hasher: &mut impl core::hash::Hasher) {
-        Self::type_hash(hasher);
-    }
 }
 
 /// Recursively computes an alignment hash for a zero-copy type.
@@ -138,11 +133,6 @@ pub trait AlignHash {
     /// Accumulates alignment information in `hasher` assuming to be positioned
     /// at `offset_of`.
     fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize);
-
-    /// Calls [`AlignHash::align_hash`] on a value.
-    fn align_hash_val(&self, hasher: &mut impl core::hash::Hasher, offset_of: &mut usize) {
-        Self::align_hash(hasher, offset_of);
-    }
 }
 
 /// A function providing a reasonable default
@@ -192,10 +182,10 @@ pub(crate) fn std_align_hash<T: ZeroCopy>(
 )]
 pub trait PadTo: Sized {
     /// The alignment (in bytes) to which this type must be padded in
-    /// serialized data; the value `0` (used by zero-sized types such as
-    /// [`PhantomData`] that store nothing) imposes no alignment.
+    /// serialized data.
     ///
-    /// The value must be zero or a power of two.
+    /// The value must be a power of two; the value one (used by zero-sized
+    /// types such as [`PhantomData`]) imposes no alignment.
     ///
     /// [`PhantomData`]: core::marker::PhantomData
     const PAD_TO: usize;

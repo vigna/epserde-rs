@@ -81,7 +81,7 @@ fn test_zero_copy() -> Result<()> {
     check((1_u32, 2_u32), 4, true)?;
     check([core::num::NonZeroU64::MIN; 2], 8, true)?;
     check(['a'; 2], 4, true)?;
-    // Types with PadTo::PAD_TO == 0
+    // Zero-sized types
     check((), 1, false)?;
     check(RangeFull, 1, false)?;
     check(PhantomData::<u64>, 1, false)

@@ -30,6 +30,19 @@ struct MyStruct {
 }
 
 #[test]
+/// Check that PAD_TO is a power of two also for types occupying no bytes
+fn test_pad_to_zero_sized() {
+    use core::marker::PhantomData;
+    use core::ops::RangeFull;
+
+    assert_eq!(<()>::PAD_TO, 1);
+    assert_eq!(RangeFull::PAD_TO, 1);
+    assert_eq!(PhantomData::<u64>::PAD_TO, 1);
+    assert_eq!(<[(); 3]>::PAD_TO, 1);
+    assert_eq!(<((), ())>::PAD_TO, 1);
+}
+
+#[test]
 /// Check that PAD_TO reflects the repr(align) attributes and that the
 /// resulting types round trip
 fn test_pad_to() -> anyhow::Result<()> {

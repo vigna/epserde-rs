@@ -40,7 +40,7 @@ use alloc::{
 /// [implementation of `Option`]: impls::prim
 pub trait WriteWithNames: WriteWithPos + Sized {
     /// Adds zero padding so that `self.pos()` becomes a multiple of
-    /// `V::PAD_TO` (a value of zero requests no alignment).
+    /// `V::PAD_TO`.
     ///
     /// Other implementations must write the same number of zeros.
     fn align<V: PadTo>(&mut self) -> Result<()> {
@@ -65,40 +65,23 @@ pub trait WriteWithNames: WriteWithPos + Sized {
         value._ser_inner(self)
     }
 
-    /// Writes the memory representation of a (slice of a) zero-copy type.
-    ///
-    /// This method is used by [`write_values`], which takes care of padding
-    /// bytes: hand-written serialization code should call [`write_values`], as
-    /// a slice of bytes cannot contain padding bytes, which are uninitialized.
-    ///
-    /// The default implementation simply delegates to
-    /// [`WriteNoStd::write_all`]. Other implementations might use the type
-    /// information in `V` (e.g., [`SchemaWriter`]), but they must in the end
-    /// delegate to [`WriteNoStd::write_all`].
-    ///
-    /// [`write_values`]: WriteWithNames::write_values
-    fn write_bytes<V: ZeroCopy>(&mut self, value: &[u8]) -> Result<()> {
-        self.write_all(value)
-    }
-
     /// Writes the memory representation of a slice of values of a zero-copy
     /// type, replacing padding bytes with zeros.
     ///
-    /// The default implementation calls [`write_bytes`] once, if the type has no
-    /// padding (see [`ZeroCopy::NO_PADDING_BYTES`]); otherwise, it copies the values
-    /// to a buffer, and calls [`write_bytes`] on consecutive pieces of their
-    /// memory representation, which might end inside a value.
+    /// The default implementation calls [`WriteNoStd::write_all`] once, if the
+    /// type has no padding (see [`ZeroCopy::NO_PADDING_BYTES`]); otherwise, it
+    /// copies the values to a buffer, and calls [`WriteNoStd::write_all`] on
+    /// consecutive pieces of their memory representation, which might end inside
+    /// a value. Other implementations might use the type information in `V`
+    /// (e.g., [`SchemaWriter`]).
     ///
-    /// [`write_bytes`]: WriteWithNames::write_bytes
     /// [`ZeroCopy::NO_PADDING_BYTES`]: crate::traits::ZeroCopy::NO_PADDING_BYTES
     fn write_values<V: ZeroCopy>(&mut self, values: &[V]) -> Result<()> {
         helpers::check_no_padding::<V>();
         if V::NO_PADDING_BYTES {
-            self.write_bytes::<V>(helpers::bytes_of(values))
+            self.write_all(helpers::bytes_of(values))
         } else {
-            helpers::write_clearing_padding(values, self.pos(), |bytes| {
-                self.write_bytes::<V>(bytes)
-            })
+            helpers::write_clearing_padding(values, self.pos(), |bytes| self.write_all(bytes))
         }
     }
 }
@@ -235,22 +218,6 @@ impl<'a, W: WriteWithPos> SchemaWriter<'a, W> {
             path: Vec::new(),
         }
     }
-
-    /// Adds to the schema a row for the memory representation, of the given
-    /// size in bytes, of a (slice of a) zero-copy type.
-    fn push_zero<V: ZeroCopy>(&mut self, size: usize) {
-        self.path.push("zero".to_string());
-        // Note that we are writing the schema row of the field before
-        // having written its content.
-        self.schema.0.push(SchemaRow {
-            field: self.path.join("."),
-            ty: core::any::type_name::<V>().to_string(),
-            offset: self.pos(),
-            size,
-            align: V::PAD_TO,
-        });
-        self.path.pop();
-    }
 }
 
 impl<W: WriteNoStd> WriteNoStd for SchemaWriter<'_, W> {
@@ -311,15 +278,20 @@ impl<W: WriteWithPos> WriteWithNames for SchemaWriter<'_, W> {
         Ok(())
     }
 
-    fn write_bytes<V: ZeroCopy>(&mut self, value: &[u8]) -> Result<()> {
-        self.push_zero::<V>(value.len());
-        self.write_all(value)
-    }
-
     fn write_values<V: ZeroCopy>(&mut self, values: &[V]) -> Result<()> {
         helpers::check_no_padding::<V>();
-        // A single row, also if the values are written in pieces
-        self.push_zero::<V>(core::mem::size_of_val(values));
+        self.path.push("zero".to_string());
+        // A single row, also if the values are written in pieces. Note that we
+        // are writing the schema row of the field before having written its
+        // content.
+        self.schema.0.push(SchemaRow {
+            field: self.path.join("."),
+            ty: core::any::type_name::<V>().to_string(),
+            offset: self.pos(),
+            size: core::mem::size_of_val(values),
+            align: V::PAD_TO,
+        });
+        self.path.pop();
         if V::NO_PADDING_BYTES {
             self.write_all(helpers::bytes_of(values))
         } else {

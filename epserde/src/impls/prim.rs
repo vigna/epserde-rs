@@ -60,7 +60,8 @@ macro_rules! impl_prim_type_hash {
         }
 
         impl PadTo for $ty {
-            const PAD_TO: usize = size_of::<$ty>();
+            // The size of () is zero, which is not a power of two
+            const PAD_TO: usize = crate::deser::__max_align(size_of::<$ty>(), 1);
         }
     )*};
 }
@@ -315,7 +316,7 @@ unsafe impl<T: ?Sized + TypeHash + 'static> ZeroCopy for PhantomData<T> {
 }
 
 impl<T: ?Sized> PadTo for PhantomData<T> {
-    const PAD_TO: usize = 0;
+    const PAD_TO: usize = 1;
 }
 
 impl<T: ?Sized + TypeHash> TypeHash for PhantomData<T> {

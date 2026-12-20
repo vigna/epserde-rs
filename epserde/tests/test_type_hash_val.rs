@@ -6,10 +6,16 @@
 
 use epserde::traits::{AlignHash, CryptoHasher, TypeHash};
 use std::collections::HashMap;
+
+/// Accumulates in a hasher the type hash of the type of a value.
+fn type_hash_of<T: TypeHash>(_value: &T, hasher: &mut CryptoHasher) {
+    T::type_hash(hasher);
+}
+
 macro_rules! impl_test {
     ($hashes:expr, $value:expr) => {{
         let mut hasher = CryptoHasher::new();
-        ($value).type_hash_val(&mut hasher);
+        type_hash_of(&$value, &mut hasher);
         let type_hash = hasher.finalize();
         let res = $hashes.insert(type_hash, stringify!($value));
         assert!(

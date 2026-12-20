@@ -41,7 +41,7 @@ impl<H> CopyType for BuildHasherDefault<H> {
 }
 
 impl<H> PadTo for BuildHasherDefault<H> {
-    const PAD_TO: usize = 0;
+    const PAD_TO: usize = 1;
 }
 
 impl<H: TypeHash> TypeHash for BuildHasherDefault<H> {
@@ -167,7 +167,7 @@ impl AlignHash for RangeFull {
 }
 
 impl PadTo for RangeFull {
-    const PAD_TO: usize = 0;
+    const PAD_TO: usize = 1;
 }
 
 impl_unit_ser_des!([] RangeFull, RangeFull, true);
