@@ -122,7 +122,7 @@ memory an on-disk data structure, making it available instantly. It also makes
 it possible to load the data structure in a memory region with particular
 attributes, such as transparent huge pages on Linux. Even when using standard
 memory, load and deserialization happen much faster as the entire structure can
-be loaded with a single read operation.
+be loaded with a single sequential read.
 
 ε-serde has the same goals as the zero-copy frameworks above, but what you get
 back is your own type.
