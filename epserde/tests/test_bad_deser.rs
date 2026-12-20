@@ -17,8 +17,7 @@ fn test_wrong_endianness() -> anyhow::Result<()> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
 
-    let schema = data.serialize_with_schema(&mut cursor)?;
-    println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
+    data.serialize(&mut cursor)?;
     println!("{:02x?}", cursor.as_bytes());
 
     // Simulate a file written on a platform with opposite endianness: such a
@@ -240,14 +239,11 @@ fn test_bad_length_prefix() -> anyhow::Result<()> {
     // A corrupted length prefix claiming an implausible capacity must return
     // Err(CapacityOverflow) rather than panicking or aborting inside the
     // allocator.
-    fn corrupt_len(bytes: &mut [u8], schema: &epserde::ser::Schema) -> anyhow::Result<()> {
-        // "ROOT.len" is the outer collection's length prefix.
-        let offset = schema
-            .0
-            .iter()
-            .find(|row| row.field == "ROOT.len")
-            .map(|row| row.offset)
-            .ok_or_else(|| anyhow::anyhow!("no ROOT.len field in schema"))?;
+    fn corrupt_len<T: Serialize>(bytes: &mut [u8]) -> anyhow::Result<()> {
+        // The outer collection's length prefix follows the header.
+        let mut backend = SliceWithPos::new(bytes);
+        deser::check_header::<T>(&mut backend)?;
+        let offset = backend.pos();
         let end = offset + core::mem::size_of::<usize>();
         bytes[offset..end].copy_from_slice(&usize::MAX.to_ne_bytes());
         Ok(())
@@ -256,8 +252,8 @@ fn test_bad_length_prefix() -> anyhow::Result<()> {
     // Zero-copy element path (deser_full_vec_zero).
     let data = vec![1_i32, 2, 3];
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let schema = data.serialize_with_schema(&mut cursor)?;
-    corrupt_len(cursor.as_bytes_mut(), &schema)?;
+    data.serialize(&mut cursor)?;
+    corrupt_len::<Vec<i32>>(cursor.as_bytes_mut())?;
 
     let err = typed(unsafe {
         <Vec<i32>>::deserialize_full_unchecked(&mut <AlignedCursor>::from_slice(cursor.as_bytes()))
@@ -271,8 +267,8 @@ fn test_bad_length_prefix() -> anyhow::Result<()> {
     // Deep-copy element path (deser_full_vec_deep and deser_eps_vec_deep).
     let data = vec![vec![1_i32, 2], vec![3, 4]];
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let schema = data.serialize_with_schema(&mut cursor)?;
-    corrupt_len(cursor.as_bytes_mut(), &schema)?;
+    data.serialize(&mut cursor)?;
+    corrupt_len::<Vec<Vec<i32>>>(cursor.as_bytes_mut())?;
 
     let err = typed(unsafe {
         <Vec<Vec<i32>>>::deserialize_full_unchecked(&mut <AlignedCursor>::from_slice(

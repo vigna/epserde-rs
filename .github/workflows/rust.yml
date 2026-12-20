@@ -74,12 +74,8 @@ jobs:
       # (and a single feature combination, as the errors are feature-independent).
       - name: Run trybuild compile-fail tests (current compiler only)
         if: matrix.rust == 'stable' && matrix.features == ''
-        run: cargo test --test fail --features mem_dbg --verbose
+        run: cargo test --test fail --features mem_dbg,schema --verbose
       - name: Run examples
-        working-directory: ./epserde
-        run: for example in examples/*.rs ; do cargo run --example "$(basename "${example%.rs}")" ; done
-      - name: Run examples with the schema output
-        if: matrix.rust == 'stable' && matrix.features == ''
         working-directory: ./epserde
         run: for example in examples/*.rs ; do cargo run --features schema --example "$(basename "${example%.rs}")" ; done
 

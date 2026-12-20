@@ -30,17 +30,17 @@ cargo test -- --skip fail
 # Run compile-fail tests only
 cargo test fail
 
-# Run also the compile-fail tests in tests/fail/mem_dbg, as CI does
-cargo test --test fail --features mem_dbg
+# Run also the compile-fail tests in tests/fail/{mem_dbg,schema}, as CI does
+cargo test --test fail --features mem_dbg,schema
 
 # Regenerate compile-fail .stderr (use the current stable toolchain — see note below)
-TRYBUILD=overwrite cargo test --test fail --features mem_dbg
+TRYBUILD=overwrite cargo test --test fail --features mem_dbg,schema
 
 # Run a single test
 cargo test test_name -- --skip fail
 
 # Run all examples
-cd epserde && for f in examples/*.rs; do cargo run --example "$(basename "${f%.rs}")"; done
+cd epserde && for f in examples/*.rs; do cargo run --features schema --example "$(basename "${f%.rs}")"; done
 
 # Fuzz checked deserialization (needs cargo-fuzz and nightly; cargo-fuzz
 # replaces build.rustflags with its own RUSTFLAGS, appending the environment's)
@@ -59,7 +59,7 @@ Checked deserialization allocates memory proportional to the input: every vector
 
 CI tests against Rust 1.85.0, stable, beta, and nightly, with three feature combinations: default, `--no-default-features --features 'derive'`, and `--all-features`. With Rust 1.85.0 `tests/test_checked.rs` yields three warnings about type aliases used only in constant items, which newer compilers do not report.
 
-**Compile-fail (`trybuild`) tests run on only one CI job — the `build` matrix entry with `rust: stable` and default features (it adds the feature `mem_dbg`, which `tests/fail/mem_dbg` requires)** (every other entry, plus `build-i686`, passes `--skip fail`). The committed `tests/fail/*.stderr` snapshots are tied to the compiler's diagnostic rendering, which changes between toolchains (e.g. 1.85.0 abbreviates long type arguments with `...` in some labels where newer rustc prints them in full). They must therefore match the **current stable** compiler — the one a developer runs `cargo test` with — so regenerate them with the default toolchain, never an old pinned one. The MSRV/`i686` job deliberately skips these tests for this reason. The rendering of these particular diagnostics is architecture-independent.
+**Compile-fail (`trybuild`) tests run on only one CI job — the `build` matrix entry with `rust: stable` and default features (it adds the features `mem_dbg` and `schema`, which `tests/fail/mem_dbg` and `tests/fail/schema` require)** (every other entry, plus `build-i686`, passes `--skip fail`). The committed `tests/fail/*.stderr` snapshots are tied to the compiler's diagnostic rendering, which changes between toolchains (e.g. 1.85.0 abbreviates long type arguments with `...` in some labels where newer rustc prints them in full). They must therefore match the **current stable** compiler — the one a developer runs `cargo test` with — so regenerate them with the default toolchain, never an old pinned one. The MSRV/`i686` job deliberately skips these tests for this reason. The rendering of these particular diagnostics is architecture-independent.
 
 ## Architecture
 
@@ -79,7 +79,7 @@ This distinction drives specialization throughout the crate via `SerHelper<Zero>
 - `SerInner` — derived/implemented (has `SerType` associated type for type normalization/erasure, `_ser_inner()`)
 
 **Deserialization** (`deser/`):
-- `DeserializeFull` (`deserialize_full`, `load_full`) and `DeserializeEps` (`deserialize_eps`, `read_mem`, `load_mem`, `read_mmap`, `load_mmap`, `mmap`), each method with its `_unchecked` form — user-facing, one for each kind of deserialization: all methods are provided, and the only implementations are the empty blanket ones for `T: DeserFullInner + SerInner<SerType: TypeHash + AlignHash>` and `T: DeserEpsInner + SerInner<...>`, so no code can replace a method; every method checks the header with `check_header::<Self>`, directly or through `deserialize_full_unchecked`, `deserialize_eps`, or `deserialize_eps_unchecked`. `Deserialize: DeserializeFull + DeserializeEps` has no methods: it is the bound for code needing both kinds, and carries the documentation of deserialization as a whole. A type supporting one kind only implements the corresponding traits only (`tests/test_deser_kinds.rs`; the compile-fail tests `eps_only_full`, `full_only_eps`, `kind_in_vec`). Intra-doc links and docs.rs URLs to methods must name the trait that defines them (`DeserializeEps::deserialize_eps`, `trait.DeserializeEps.html#method...`): rustdoc does not resolve them through `Deserialize`. Use docs.rs URLs only for items that some combination of features for which CI generates the documentation lacks (the derive macros and, outside of items requiring the same feature, the methods requiring `std` or `mmap`), and intra-doc links otherwise
+- `DeserializeFull` (`deserialize_full`, `load_full`) and `DeserializeEps` (`deserialize_eps`, `read_mem`, `load_mem`, `read_mmap`, `load_mmap`, `mmap`), each method with its `_unchecked` form — user-facing, one for each kind of deserialization: all methods are provided, and the only implementations are the empty blanket ones for `T: DeserFullInner + SerInner<SerType: TypeHash + AlignHash>` and `T: DeserEpsInner + SerInner<...>`, so no code can replace a method; every method checks the header with `check_header::<Self>`, directly or through `deserialize_full_unchecked`, `deserialize_eps`, or `deserialize_eps_unchecked`. `Deserialize: DeserializeFull + DeserializeEps` has no methods: it is the bound for code needing both kinds, and carries the documentation of deserialization as a whole. A type supporting one kind only implements the corresponding traits only (`tests/test_deser_kinds.rs`; the compile-fail tests `eps_only_full`, `full_only_eps`, `kind_in_vec`). Intra-doc links and docs.rs URLs to methods must name the trait that defines them (`DeserializeEps::deserialize_eps`, `trait.DeserializeEps.html#method...`): rustdoc does not resolve them through `Deserialize`. Use docs.rs URLs only for items that some combination of features for which CI generates the documentation lacks (the derive macros and, outside of items requiring the same feature, the items requiring `std`, `mmap`, or `schema`), and intra-doc links otherwise
 - `Deser` — derived/implemented: the associated type `Type<'a>` for the lifetime-dependent deserialized form, and the method `__check_covariance` (implemented with `check_covariance!`/`unsafe_assume_covariance!`). It is the bound of `MemCase<S>`, the target of the alias `deser::DeserType<'a, T>`, and the only ε-serde trait implemented by `Owned<T>` (so an owned instance can be encased, but `Owned` cannot be serialized or deserialized: `tests/fail/owned_deserialize.rs`). An associated type of a supertrait cannot be named through the subtrait, so code and bounds write `<T as Deser>::Type<'a>` and `Deser<Type<'a> = ...>`
 - `DeserFullInner: Sized` (`_deser_full_inner()`) and `DeserEpsInner: Deser` (`_deser_eps_inner()` and `EPS_ALIGN_OF`) — derived/implemented, one for each kind. Standard types implement each trait under the bounds that trait needs (e.g., `Option<T>: DeserEpsInner` if `T: DeserEpsInner`), so support for a kind propagates from the type arguments. Sequences (`Vec<T>`, `Box<[T]>`, arrays) select the zero-copy or deep-copy code through three helper traits with a `CopySelector` parameter: `DeserHelper<C>` (the deserialization type), `DeserFullHelper<C>`, and `DeserEpsHelper<C>: DeserHelper<C>`, each implemented once for `Zero` (`T: ZeroCopy`) and once for `Deep` (`T: DeepCopy` plus the inner trait of the kind). `ZeroCopy` has both `DeserFullInner` and `DeserEpsInner` as supertraits
 
@@ -199,7 +199,7 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
 - `mem_dbg`: `MemDbg`/`MemSize` implementations; it is not a default feature,
   and no other feature enables it (`std` and `mmap` use `mem_dbg?/...`), so
   users do not depend on a 0.x crate unless they ask for it
-- `schema`: Schema output for debugging (used only by the examples)
+- `schema`: `Serialize::serialize_with_schema` and the types `Schema`, `SchemaRow`, and `SchemaWriter` (`ser/schema.rs`); it is not a default feature, so tests may use them only under the feature (`tests/test_schema.rs`), whereas the examples require it. `WriteWithNames` does not depend on it, as all serialization code is written on that trait
 
 Every feature must compile in isolation with `--no-default-features`.
 

@@ -1238,8 +1238,9 @@ it is necessary to store it in a [`MemCase`].
 
 ### More examples
 
-The [`examples` directory] contains many worked-out examples. The
-[`sux-rs`] crate contains several data structures that use ε-serde.
+The [`examples` directory] contains many worked-out examples, which also print
+the [schema] of the serialized data, and thus require the feature `schema`
+(e.g., `cargo run --example array --features schema`). The [`sux-rs`] crate contains several data structures that use ε-serde.
 
 ## References and wrappers
 
@@ -1357,8 +1358,9 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
 - `mem_dbg`: implementations of [`MemDbg`] and [`MemSize`] for the ε-serde
   structures containing data.
 
-- `schema`: used only by the examples to print the [schema] of the serialized
-  data.
+- `schema`: the method [`Serialize::serialize_with_schema`], which returns also
+  a [schema] describing the serialized data. It is mainly useful for debugging
+  and to check cross-language interoperability.
 
 ## MemDbg / MemSize
 
@@ -1944,6 +1946,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [zerovec]: https://crates.io/crates/zerovec
 [mmap_rs]: https://crates.io/crates/mmap-rs
 [schema]: https://docs.rs/epserde/latest/epserde/ser/struct.Schema.html
+[`Serialize::serialize_with_schema`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema
 [`MemDbg`]: https://docs.rs/mem_dbg/latest/mem_dbg/trait.MemDbg.html
 [`MemSize`]: https://docs.rs/mem_dbg/latest/mem_dbg/trait.MemSize.html
 [`PhantomData`]: https://doc.rust-lang.org/std/marker/struct.PhantomData.html

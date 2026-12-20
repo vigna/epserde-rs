@@ -556,6 +556,7 @@ fn test_lengths() -> Result<()> {
 }
 
 // The schema has a single row for a sequence, also if it is written in chunks
+#[cfg(feature = "schema")]
 #[test]
 fn test_schema() -> Result<()> {
     // Miri takes a long time on more than a chunk

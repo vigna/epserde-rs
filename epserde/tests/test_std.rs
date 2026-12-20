@@ -26,23 +26,6 @@ where
 {
     {
         let mut cursor = <AlignedCursor>::new();
-
-        let mut schema = s.serialize_with_schema(&mut cursor)?;
-        schema.0.sort_by_key(|a| a.offset);
-
-        cursor.set_position(0);
-        let full_copy = unsafe { <Deser>::deserialize_full_unchecked(&mut cursor)? };
-        assert_eq!(&full_copy, deref(&s));
-
-        let full_copy = unsafe { <Deser>::deserialize_eps_unchecked(cursor.as_bytes())? };
-        assert_eq!(&full_copy, deref(&s));
-
-        drop(full_copy);
-        let _ = schema.to_csv();
-        let _ = schema.to_csv_with_data(cursor.as_bytes());
-    }
-    {
-        let mut cursor = <AlignedCursor>::new();
         s.serialize(&mut cursor)?;
 
         cursor.set_position(0);

@@ -9,17 +9,22 @@
 //!
 //! [`Serialize`] is the main serialization trait. The method
 //! [`serialize`] serializes the type into a generic [`WriteNoStd`]
-//! backend, and the method [`serialize_with_schema`] additionally
-//! returns a [`Schema`] describing the data that has been written. The
-//! implementation of this trait is based on [`SerInner`], which is
+//! backend, and, with the feature `schema`, the method
+//! [`serialize_with_schema`] additionally returns a [`Schema`] describing
+//! the data that has been written. The implementation of this trait is based on [`SerInner`], which is
 //! automatically derived with `#[derive(Epserde)]`.
 //!
 //! [`serialize`]: crate::ser::Serialize::serialize
-//! [`serialize_with_schema`]: crate::ser::Serialize::serialize_with_schema
+//! [`serialize_with_schema`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema
+//! [`Schema`]: https://docs.rs/epserde/latest/epserde/ser/struct.Schema.html
 
 use crate::traits::*;
 use crate::*;
 
+#[cfg(feature = "schema")]
+mod schema;
+#[cfg(feature = "schema")]
+pub use schema::*;
 mod write_with_names;
 pub use write_with_names::*;
 pub mod helpers;
@@ -97,9 +102,9 @@ pub enum Error {
 /// its methods are provided, and its only implementation is a blanket one.
 ///
 /// The main method is [`serialize`], which serializes to a backend. The
-/// convenience method [`store`] serializes to a file, and
-/// [`serialize_with_schema`] also returns a description of the data that has
-/// been written.
+/// convenience method [`store`] serializes to a file, and, with the feature
+/// `schema`, [`serialize_with_schema`] also returns a description of the data
+/// that has been written.
 ///
 /// ε-serde supports many [standard types]; you can make your own types
 /// serializable with the [`Epserde`] derive macro, which can be controlled by a
@@ -195,7 +200,7 @@ pub enum Error {
 ///
 /// [`serialize`]: Self::serialize
 /// [`store`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store
-/// [`serialize_with_schema`]: Self::serialize_with_schema
+/// [`serialize_with_schema`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema
 /// [`checked`]: crate::checked
 /// [assertions]: crate::checked#assertions
 /// [padding]: crate::checked#structures-with-padding
@@ -232,6 +237,7 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
     /// interoperability.
     ///
     /// [schema]: Schema
+    #[cfg(feature = "schema")]
     fn serialize_with_schema(&self, backend: &mut impl WriteNoStd) -> anyhow::Result<Schema> {
         const { <Self as SerInner>::ASSERTIONS };
         let mut writer_with_pos = WriterWithPos::new(backend);

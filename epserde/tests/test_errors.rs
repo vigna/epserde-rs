@@ -101,9 +101,12 @@ fn test_ser() {
         result.unwrap_err().downcast_ref::<ser::Error>(),
         Some(ser::Error::ExhaustedRange)
     ));
-    let result: Result<ser::Schema> = range.serialize_with_schema(&mut bytes);
-    assert!(matches!(
-        result.unwrap_err().downcast_ref::<ser::Error>(),
-        Some(ser::Error::ExhaustedRange)
-    ));
+    #[cfg(feature = "schema")]
+    {
+        let result: Result<ser::Schema> = range.serialize_with_schema(&mut bytes);
+        assert!(matches!(
+            result.unwrap_err().downcast_ref::<ser::Error>(),
+            Some(ser::Error::ExhaustedRange)
+        ));
+    }
 }

@@ -7,7 +7,8 @@
 
 //! Example showcasing the convenience serialization of references to slices.
 //!
-//! Please compile with the "schema" feature to see the schema output.
+//! The example prints the schema of the serialized data, so it requires the
+//! feature "schema".
 
 use epserde::{deser::DeserType, prelude::*, ser::SerType};
 
@@ -31,14 +32,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut cursor = <AlignedCursor<Aligned16>>::new();
 
     // Serialize
-    #[cfg(feature = "schema")]
-    {
-        let schema = data.serialize_with_schema(&mut cursor)?;
-        println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
-        println!();
-    }
-    #[cfg(not(feature = "schema"))]
-    let _bytes_written = data.serialize(&mut cursor)?;
+    let schema = data.serialize_with_schema(&mut cursor)?;
+    println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
+    println!();
 
     // Do a full-copy deserialization as a vector
     cursor.set_position(0);
@@ -87,14 +83,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     // Serialize the structure
     cursor.set_position(0);
-    #[cfg(feature = "schema")]
-    {
-        let schema = data.serialize_with_schema(&mut cursor)?;
-        println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
-        println!();
-    }
-    #[cfg(not(feature = "schema"))]
-    let _bytes_written = data.serialize(&mut cursor)?;
+    let schema = data.serialize_with_schema(&mut cursor)?;
+    println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
+    println!();
 
     // Do a full-copy deserialization with field as a vector
     cursor.set_position(0);
@@ -126,7 +117,5 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     println!("Value: {:x?}", eps);
 
-    #[cfg(not(feature = "schema"))]
-    println!("\nPlease compile with the \"schema\" feature to see the schema output");
     Ok(())
 }

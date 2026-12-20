@@ -617,6 +617,7 @@ fn test_compatible_with_unchecked() -> Result<()> {
     Ok(())
 }
 
+#[cfg(feature = "schema")]
 #[test]
 fn test_schema() -> Result<()> {
     let shape = Shape {

@@ -36,6 +36,7 @@ what 0.13 serialized, with the exception of types containing
 | `ser::ser_zero`, `deser::deser_eps_zero`, ... | `ser::helpers::ser_zero`, `deser::helpers::deser_eps_zero`, ... |
 | `Flags` exists without the feature `mmap` | It requires the feature `mmap`, as the methods using it |
 | A useless `#[epserde(force_full_copy)]` causes a warning; `#[epserde(bound(...))]` on a zero-copy type is accepted | They are errors: remove the former, and write the bounds of the latter in the declaration of the type |
+| `serialize_with_schema`, `Schema`, `SchemaRow`, and `SchemaWriter` are always available | Enable the feature `schema` |
 | The feature `std` enables `mem_dbg` | Enable `mem_dbg` if you use `MemDbg` or `MemSize` on the structures of ε-serde |
 | `serialize`, `serialize_with_schema`, `store`, `deserialize_full`, and `deserialize_eps` return `ser::Result` or `deser::Result` | They return `anyhow::Result`, as the loading methods: to match on the error, use `error.downcast_ref::<deser::Error>()` (or `ser::Error`) |
 
@@ -174,6 +175,10 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 
 - `BuildHasherDefault` does not implement `PadTo`, which concerns zero-copy types
   only.
+
+- `serialize_with_schema`, `Schema`, `SchemaRow`, and `SchemaWriter` require the
+  feature `schema`, which is not enabled by default. The examples print the
+  schema, so they require it, too.
 
 - The feature `mem_dbg` is not enabled by default: the features `std` and
   `mem_dbg` are independent, so `mem_dbg` is a dependency only if you enable

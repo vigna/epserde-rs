@@ -16,9 +16,7 @@ macro_rules! impl_test {
         let a = $val;
         let mut cursor = <AlignedCursor<Aligned16>>::new();
 
-        let mut schema = a.serialize_with_schema(&mut cursor)?;
-        schema.0.sort_by_key(|a| a.offset);
-        println!("{}", schema.to_csv());
+        a.serialize(&mut cursor)?;
 
         cursor.set_position(0);
         let a1 = unsafe { <$ty>::deserialize_full_unchecked(&mut cursor)? };
@@ -34,9 +32,7 @@ fn test_array_usize() -> anyhow::Result<()> {
     let a = [1, 2, 3, 4, 5];
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let mut schema = a.serialize_with_schema(&mut cursor)?;
-    schema.0.sort_by_key(|a| a.offset);
-    println!("{}", schema.to_csv());
+    a.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let a1 = unsafe { <[usize; 5]>::deserialize_full_unchecked(&mut cursor)? };
@@ -58,9 +54,7 @@ fn test_box_slice_usize() -> anyhow::Result<()> {
     let a = vec![1, 2, 3, 4, 5].into_boxed_slice();
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let mut schema = a.serialize_with_schema(&mut cursor)?;
-    schema.0.sort_by_key(|a| a.offset);
-    println!("{}", schema.to_csv());
+    a.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let a1 = unsafe { <Box<[usize]>>::deserialize_full_unchecked(&mut cursor)? };
@@ -76,9 +70,7 @@ fn test_box_slice_string() -> anyhow::Result<()> {
     let a = vec!["A".to_string(), "V".to_string()].into_boxed_slice();
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
-    let mut schema = a.serialize_with_schema(&mut cursor)?;
-    schema.0.sort_by_key(|a| a.offset);
-    println!("{}", schema.to_csv());
+    a.serialize(&mut cursor)?;
 
     cursor.set_position(0);
     let a1 = unsafe { <Box<[String]>>::deserialize_full_unchecked(&mut cursor)? };

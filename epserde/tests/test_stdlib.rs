@@ -28,8 +28,7 @@ fn test_box_str() -> anyhow::Result<()> {
         {
             let mut cursor = <AlignedCursor>::new();
 
-            let mut schema = s.serialize_with_schema(&mut cursor)?;
-            schema.0.sort_by_key(|a| a.offset);
+            s.serialize(&mut cursor)?;
 
             cursor.set_position(0);
             let full_copy = unsafe { <Box<str>>::deserialize_full_unchecked(&mut cursor)? };
@@ -44,8 +43,7 @@ fn test_box_str() -> anyhow::Result<()> {
         {
             let mut cursor = <AlignedCursor>::new();
 
-            let mut schema = s.serialize_with_schema(&mut cursor)?;
-            schema.0.sort_by_key(|a| a.offset);
+            s.serialize(&mut cursor)?;
 
             cursor.set_position(0);
             let full_copy = unsafe { String::deserialize_full_unchecked(&mut cursor)? };
@@ -79,23 +77,6 @@ where
     T: Serialize + Deserialize + PartialEq + core::fmt::Debug,
     for<'a> DeserType<'a, T>: PartialEq<T> + core::fmt::Debug,
 {
-    {
-        let mut cursor = <AlignedCursor<Aligned16>>::new();
-
-        let mut schema = s.serialize_with_schema(&mut cursor)?;
-        schema.0.sort_by_key(|a| a.offset);
-
-        cursor.set_position(0);
-        let full_copy = unsafe { <T>::deserialize_full_unchecked(&mut cursor)? };
-        assert_eq!(full_copy, s);
-
-        let bytes = cursor.as_bytes();
-        let eps_copy = unsafe { <T>::deserialize_eps_unchecked(bytes)? };
-        assert_eq!(eps_copy, s);
-
-        let _ = schema.to_csv();
-        let _ = schema.to_csv_with_data(bytes);
-    }
     {
         let mut cursor = <AlignedCursor<Aligned16>>::new();
         s.serialize(&mut cursor)?;

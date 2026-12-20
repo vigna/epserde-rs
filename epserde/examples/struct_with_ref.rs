@@ -20,7 +20,8 @@
 //!
 //! [`chain_constants!`]: epserde::chain_constants
 //!
-//! Please compile with the "schema" feature to see the schema output.
+//! The example prints the schema of the serialized data, so it requires the
+//! feature "schema".
 
 use core::hash::Hash;
 use epserde::{
@@ -89,14 +90,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut cursor = <AlignedCursor<Aligned16>>::new();
 
     // Serialize
-    #[cfg(feature = "schema")]
-    {
-        let schema = v.serialize_with_schema(&mut cursor)?;
-        println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
-        println!();
-    }
-    #[cfg(not(feature = "schema"))]
-    let _bytes_written = v.serialize(&mut cursor)?;
+    let schema = v.serialize_with_schema(&mut cursor)?;
+    println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
+    println!();
 
     // Do an ε-copy deserialization, which returns the structure with the field
     // borrowing the serialized bytes. The structure has no method performing
@@ -109,7 +105,5 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Value: {:x?}", eps);
     assert_eq!(eps.0, v.0);
 
-    #[cfg(not(feature = "schema"))]
-    println!("\nPlease compile with the \"schema\" feature to see the schema output");
     Ok(())
 }

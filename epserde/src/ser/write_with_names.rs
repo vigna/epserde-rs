@@ -13,13 +13,6 @@
 
 use super::*;
 
-#[cfg(not(feature = "std"))]
-use alloc::{
-    format,
-    string::{String, ToString},
-    vec::Vec,
-};
-
 /// Trait extending [`WriteWithPos`] with methods providing alignment,
 /// serialization of named data, and writing of byte slices of zero-copy types.
 ///
@@ -34,10 +27,13 @@ use alloc::{
 /// implementations.
 ///
 /// There are two implementations of [`WriteWithNames`]: [`WriterWithPos`],
-/// which uses the default implementation, and [`SchemaWriter`], which
-/// additionally records a [`Schema`] of the serialized data.
+/// which uses the default implementation, and, with the feature `schema`,
+/// [`SchemaWriter`], which additionally records a [`Schema`] of the serialized
+/// data.
 ///
 /// [implementation of `Option`]: impls::prim
+/// [`Schema`]: https://docs.rs/epserde/latest/epserde/ser/struct.Schema.html
+/// [`SchemaWriter`]: https://docs.rs/epserde/latest/epserde/ser/struct.SchemaWriter.html
 pub trait WriteWithNames: WriteWithPos + Sized {
     /// Adds zero padding so that `self.pos()` becomes a multiple of
     /// `V::PAD_TO`.
@@ -61,6 +57,8 @@ pub trait WriteWithNames: WriteWithPos + Sized {
     /// Other implementations might use the name information (e.g.,
     /// [`SchemaWriter`]), but they must in the end delegate to
     /// [`SerInner::_ser_inner`].
+    ///
+    /// [`SchemaWriter`]: https://docs.rs/epserde/latest/epserde/ser/struct.SchemaWriter.html
     fn write<V: SerInner>(&mut self, _field_name: &str, value: &V) -> Result<()> {
         value._ser_inner(self)
     }
@@ -76,6 +74,7 @@ pub trait WriteWithNames: WriteWithPos + Sized {
     /// (e.g., [`SchemaWriter`]).
     ///
     /// [`ZeroCopy::NO_PADDING_BYTES`]: crate::traits::ZeroCopy::NO_PADDING_BYTES
+    /// [`SchemaWriter`]: https://docs.rs/epserde/latest/epserde/ser/struct.SchemaWriter.html
     fn write_values<V: ZeroCopy>(&mut self, values: &[V]) -> Result<()> {
         helpers::check_no_padding::<V>();
         if V::NO_PADDING_BYTES {
@@ -92,7 +91,7 @@ const ZEROS: [u8; 64] = [0; 64];
 /// Writes the given number of zeros.
 #[cold]
 #[inline(never)]
-fn write_zeros(backend: &mut impl WriteNoStd, mut len: usize) -> Result<()> {
+pub(super) fn write_zeros(backend: &mut impl WriteNoStd, mut len: usize) -> Result<()> {
     while len > 0 {
         let chunk = len.min(ZEROS.len());
         backend.write_all(&ZEROS[..chunk])?;
@@ -102,200 +101,3 @@ fn write_zeros(backend: &mut impl WriteNoStd, mut len: usize) -> Result<()> {
 }
 
 impl<F: WriteNoStd> WriteWithNames for WriterWithPos<'_, F> {}
-
-/// Information about data written during serialization, either fields or
-/// ancillary data such as option tags and slice lengths.
-#[derive(Debug, Clone)]
-#[cfg_attr(feature = "mem_dbg", derive(mem_dbg::MemDbg, mem_dbg::MemSize))]
-#[non_exhaustive]
-pub struct SchemaRow {
-    /// Name of the piece of data.
-    pub field: String,
-    /// Type of the piece of data.
-    pub ty: String,
-    /// Offset from the start of the file.
-    pub offset: usize,
-    /// Length in bytes of the piece of data.
-    pub size: usize,
-    /// The alignment needed by the piece of data, zero if not applicable
-    /// (e.g., primitive fields, ancillary data, or structures).
-    pub align: usize,
-}
-
-#[derive(Default, Debug, Clone)]
-#[cfg_attr(feature = "mem_dbg", derive(mem_dbg::MemDbg, mem_dbg::MemSize))]
-/// A vector containing all the fields written during serialization, including
-/// ancillary data such as slice lengths and [`Option`] tags.
-#[non_exhaustive]
-pub struct Schema(pub Vec<SchemaRow>);
-
-impl Schema {
-    /// Returns a CSV representation of the schema, including the serialized
-    /// data bytes (see also [`to_csv`], which excludes them).
-    ///
-    /// WARNING: the size of the CSV will be larger than the size of the
-    /// serialized file, so it is not a good idea to call this method
-    /// on big structures.
-    ///
-    /// # Panics
-    ///
-    /// Panics if `data` is shorter than the extent of the schema (i.e., if it
-    /// is not the buffer the schema was recorded from).
-    ///
-    /// [`to_csv`]: Self::to_csv
-    pub fn to_csv_with_data(&self, data: &[u8]) -> String {
-        let mut result = "field,offset,align,size,ty,bytes\n".to_string();
-        for (i, row) in self.0.iter().enumerate() {
-            // The bytes of a composed type are not printed. The last row cannot
-            // be that of a composed type, as it would be followed by those of
-            // its components.
-            let bytes = match self.0.get(i + 1) {
-                Some(next) if next.offset == row.offset => String::new(),
-                _ => csv_quote(&format!(
-                    "{:02x?}",
-                    &data[row.offset..row.offset + row.size]
-                )),
-            };
-            result.push_str(&format!(
-                "{},{},{},{},{},{}\n",
-                row.field,
-                row.offset,
-                row.align,
-                row.size,
-                csv_quote(&row.ty),
-                bytes,
-            ));
-        }
-        result
-    }
-
-    /// Returns a CSV representation of the schema, excluding data.
-    pub fn to_csv(&self) -> String {
-        let mut result = "field,offset,align,size,ty\n".to_string();
-        for row in &self.0 {
-            result.push_str(&format!(
-                "{},{},{},{},{}\n",
-                row.field,
-                row.offset,
-                row.align,
-                row.size,
-                csv_quote(&row.ty)
-            ));
-        }
-        result
-    }
-}
-
-/// Quotes a CSV field if necessary: type names such as Vec<(u32, u16)> contain
-/// commas that would otherwise shift the columns.
-fn csv_quote(field: &str) -> String {
-    if field.contains(',') || field.contains('"') {
-        format!("\"{}\"", field.replace('"', "\"\""))
-    } else {
-        field.to_string()
-    }
-}
-
-/// A [`WriteWithNames`] that keeps track of the data written on an underlying
-/// [`WriteWithPos`] in a [`Schema`].
-#[derive(Debug)]
-#[cfg_attr(feature = "mem_dbg", derive(mem_dbg::MemDbg, mem_dbg::MemSize))]
-pub struct SchemaWriter<'a, W> {
-    /// What we actually write on.
-    writer: &'a mut W,
-    /// The schema so far.
-    pub schema: Schema,
-    /// A recursively-built sequence of previous names.
-    path: Vec<String>,
-}
-
-impl<'a, W: WriteWithPos> SchemaWriter<'a, W> {
-    /// Creates a new empty [`SchemaWriter`] on top of a generic writer `W`.
-    pub fn new(backend: &'a mut W) -> Self {
-        Self {
-            writer: backend,
-            schema: Default::default(),
-            path: Vec::new(),
-        }
-    }
-}
-
-impl<W: WriteNoStd> WriteNoStd for SchemaWriter<'_, W> {
-    fn write_all(&mut self, buf: &[u8]) -> ser::Result<()> {
-        self.writer.write_all(buf)
-    }
-
-    fn flush(&mut self) -> ser::Result<()> {
-        self.writer.flush()
-    }
-}
-
-impl<W: WriteWithPos> WriteWithPos for SchemaWriter<'_, W> {
-    fn pos(&self) -> usize {
-        self.writer.pos()
-    }
-}
-
-/// WARNING: these implementations must be kept in sync with the ones
-/// in the default implementation of [`WriteWithNames`].
-impl<W: WriteWithPos> WriteWithNames for SchemaWriter<'_, W> {
-    fn align<V: PadTo>(&mut self) -> Result<()> {
-        let padding = pad_align_to(self.pos(), V::PAD_TO);
-        if padding != 0 {
-            self.schema.0.push(SchemaRow {
-                field: "PADDING".into(),
-                ty: format!("[u8; {}]", padding),
-                offset: self.pos(),
-                size: padding,
-                align: 1,
-            });
-        }
-        write_zeros(self, padding)
-    }
-
-    fn write<V: SerInner>(&mut self, field_name: &str, value: &V) -> Result<()> {
-        // Prepare a row with the field name and the type
-        self.path.push(field_name.into());
-        let pos = self.pos();
-
-        let len = self.schema.0.len();
-        value._ser_inner(self)?;
-
-        // This is slightly inefficient because we have to shift
-        // the whole vector, but it's not a big deal and it keeps
-        // the schema in the correct order.
-        self.schema.0.insert(
-            len,
-            SchemaRow {
-                field: self.path.join("."),
-                ty: core::any::type_name::<V>().to_string(),
-                offset: pos,
-                align: 0,
-                size: self.pos() - pos,
-            },
-        );
-        self.path.pop();
-        Ok(())
-    }
-
-    fn write_values<V: ZeroCopy>(&mut self, values: &[V]) -> Result<()> {
-        helpers::check_no_padding::<V>();
-        self.path.push("zero".to_string());
-        // A single row, also if the values are written in pieces. Note that we
-        // are writing the schema row of the field before having written its
-        // content.
-        self.schema.0.push(SchemaRow {
-            field: self.path.join("."),
-            ty: core::any::type_name::<V>().to_string(),
-            offset: self.pos(),
-            size: core::mem::size_of_val(values),
-            align: V::PAD_TO,
-        });
-        self.path.pop();
-        if V::NO_PADDING_BYTES {
-            self.write_all(helpers::bytes_of(values))
-        } else {
-            helpers::write_clearing_padding(values, self.pos(), |bytes| self.write_all(bytes))
-        }
-    }
-}

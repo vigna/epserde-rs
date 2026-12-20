@@ -42,7 +42,8 @@ std = ["anyhow/std", "thiserror/std", "mem_dbg?/std"]
 mmap = ["std", "dep:bitflags", "dep:mmap-rs", "mem_dbg?/mmap-rs"]
 # Implementations of MemDbg and MemSize
 mem_dbg = ["dep:mem_dbg"]
-# For compiling examples with schema output
+# Method Serialize::serialize_with_schema, returning a description of the
+# serialized data
 schema = []
 
 # The name is that of the fuzz target in fuzz/Cargo.toml: the paths of the fuzzed
@@ -52,64 +53,68 @@ schema = []
 name = "checked"
 path = "tests/test_checked_mutations.rs"
 
-# The examples use the safe (checked) methods
+[[test]]
+name = "test_schema"
+required-features = ["derive", "schema"]
+
+# The examples use the safe (checked) methods, and print the schema
 
 [[example]]
 name = "array"
-required-features = ["derive"]
+required-features = ["derive", "schema"]
 
 [[example]]
 name = "array_inner"
-required-features = ["derive"]
+required-features = ["derive", "schema"]
 
 [[example]]
 name = "enum"
-required-features = ["derive"]
+required-features = ["derive", "schema"]
 
 [[example]]
 name = "internal_param_deep"
-required-features = ["derive"]
+required-features = ["derive", "schema"]
 
 [[example]]
 name = "internal_param_zero"
-required-features = ["derive"]
+required-features = ["derive", "schema"]
 
 [[example]]
 name = "iter"
-required-features = ["derive"]
+required-features = ["derive", "schema"]
 
 [[example]]
 name = "nested"
-required-features = ["derive"]
+required-features = ["derive", "schema"]
 
 [[example]]
 name = "nested_file"
-required-features = ["derive"]
+required-features = ["derive", "schema"]
 
 [[example]]
 name = "newtype_zero_copy"
-required-features = ["derive"]
+required-features = ["derive", "schema"]
 
 [[example]]
 name = "onetuple_zero_copy"
-required-features = ["derive"]
+required-features = ["derive", "schema"]
 
 [[example]]
 name = "opt_vec"
-required-features = ["derive"]
+required-features = ["derive", "schema"]
 
 [[example]]
 name = "slice"
-required-features = ["derive"]
+required-features = ["derive", "schema"]
 
 [[example]]
 name = "struct_with_ref"
-required-features = ["derive"]
+required-features = ["derive", "schema"]
 
 [[example]]
 name = "vec_str"
-required-features = ["derive"]
+required-features = ["derive", "schema"]
 
 [[example]]
 name = "vec_struct"
-required-features = ["derive"]
+required-features = ["derive", "schema"]

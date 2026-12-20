@@ -7,18 +7,14 @@
 //! Code shared by the tests.
 
 /// Checks that full-copy and ε-copy deserialization return the serialized
-/// value, with and without a schema.
+/// value.
 ///
 /// The first argument is a star if ε-copy deserialization returns a reference.
 macro_rules! impl_test {
     ([$($star:tt)?] $ty:ty, $data:expr) => {
-        for with_schema in [true, false] {
+        {
             let mut cursor = <AlignedCursor<Aligned16>>::new();
-            if with_schema {
-                let _ = $data.serialize_with_schema(&mut cursor)?;
-            } else {
-                $data.serialize(&mut cursor)?;
-            }
+            $data.serialize(&mut cursor)?;
 
             cursor.set_position(0);
             let full_copy = unsafe { <$ty>::deserialize_full_unchecked(&mut cursor)? };

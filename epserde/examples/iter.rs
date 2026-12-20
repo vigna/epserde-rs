@@ -9,7 +9,8 @@
 //! Note that we deserialize into `Vec` or `Box<[T]>`, as iterators cannot be
 //! deserialized directly.
 //!
-//! Please compile with the "schema" feature to see the schema output.
+//! The example prints the schema of the serialized data, so it requires the
+//! feature "schema".
 
 use epserde::{impls::iter::SerIter, prelude::*, ser::SerType};
 
@@ -32,18 +33,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     let mut cursor = <AlignedCursor<Aligned16>>::new();
 
-    #[cfg(feature = "schema")]
-    {
-        let i = a.clone().into_iter();
-        let schema = SerIter::from(i).serialize_with_schema(&mut cursor)?;
-        println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
-        println!();
-    }
-    #[cfg(not(feature = "schema"))]
-    {
-        let i = a.clone().into_iter();
-        let _bytes_written = SerIter::from(i).serialize(&mut cursor)?;
-    }
+    let i = a.clone().into_iter();
+    let schema = SerIter::from(i).serialize_with_schema(&mut cursor)?;
+    println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
+    println!();
 
     cursor.set_position(0);
     let full = <Vec<i32>>::deserialize_full(&mut cursor)?;
@@ -92,14 +85,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
 
     cursor.set_position(0);
 
-    #[cfg(feature = "schema")]
-    {
-        let schema = d.serialize_with_schema(&mut cursor)?;
-        println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
-        println!();
-    }
-    #[cfg(not(feature = "schema"))]
-    let _bytes_written = d.serialize(&mut cursor)?;
+    let schema = d.serialize_with_schema(&mut cursor)?;
+    println!("{}", schema.to_csv_with_data(cursor.as_bytes()));
+    println!();
 
     cursor.set_position(0);
     let full = <Data<Vec<i32>>>::deserialize_full(&mut cursor)?;
@@ -128,7 +116,5 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     );
     println!("Value: {:x?}", eps);
 
-    #[cfg(not(feature = "schema"))]
-    println!("\nPlease compile with the \"schema\" feature to see the schema output");
     Ok(())
 }
