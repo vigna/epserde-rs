@@ -29,6 +29,7 @@ what 0.13 serialized, with the exception of types containing
 | `SliceWithPos::new` and `ReaderWithPos::new` create a backend in unchecked mode, `new_checked` in checked mode | `new` creates a backend in checked mode, the unsafe `new_unchecked` in unchecked mode |
 | `ReadWithPos` can be implemented, and has the run-time method `is_checked` | It is sealed; the mode is the associated constant `CHECKED`, written `B::CHECKED` in `_deser_full_inner` |
 | `PhantomDeserData<T>` | `PhantomData<T>`; the type hash changes |
+| The feature `std` enables `mem_dbg` | Enable `mem_dbg` if you use `MemDbg` or `MemSize` on the structures of ε-serde |
 | `serialize`, `serialize_with_schema`, `store`, `deserialize_full`, and `deserialize_eps` return `ser::Result` or `deser::Result` | They return `anyhow::Result`, as the loading methods: to match on the error, use `error.downcast_ref::<deser::Error>()` (or `ser::Error`) |
 
 The methods are renamed as follows:
@@ -103,6 +104,12 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   of type `ser::Error` and `deser::Error` can be recovered with
   `downcast_ref`. The methods of the inner traits return `ser::Result` and
   `deser::Result`, as before.
+
+- The feature `mem_dbg` is not enabled by default: the features `std` and
+  `mem_dbg` are independent, so `mem_dbg` is a dependency only if you enable
+  its feature, which is available also without the standard library. The
+  names `epserde-derive` and `mmap-rs` are not features: use `derive` and
+  `mmap`.
 
 - The feature `checked` does not exist: the module `checked`, the safe
   methods, and the attributes and macros asserting properties of types are

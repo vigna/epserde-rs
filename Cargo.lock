@@ -225,7 +225,6 @@ checksum = "b48a1086c746f4ee6ca5cb0acf856a14709bc4d2d20e03db150a12ddf2269e6d"
 dependencies = [
  "bitflags",
  "hashbrown 0.16.1",
- "maybe-dangling",
  "mem_dbg-derive",
  "mmap-rs",
 ]

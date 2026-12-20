@@ -19,7 +19,7 @@ rust-version = "1.85"
 all-features = true
 
 [dependencies]
-mem_dbg = { version = "0.4.4", features = [ "derive", "maybe-dangling"], default-features = false, optional = true }
+mem_dbg = { version = "0.4.4", features = ["derive"], default-features = false, optional = true }
 mmap-rs = { version = "0.7.0", optional = true }
 bitflags = { version = "2.9.4", default-features = false }
 sha2 = { version = "0.10.8", default-features = false }
@@ -35,14 +35,13 @@ trybuild = "1.0.111"
 [features]
 default = ["std", "mmap", "derive"]
 # Procedural macros
-derive = ["epserde-derive"]
-# Standard library support; without it, the crate is no_std (with alloc).
-# Note that std and mem_dbg enable each other.
-std = ["anyhow/std", "thiserror/std", "mem_dbg/std"]
+derive = ["dep:epserde-derive"]
+# Standard library support; without it, the crate is no_std (with alloc)
+std = ["anyhow/std", "thiserror/std", "mem_dbg?/std"]
 # Memory-mapped file support (requires std)
-mmap = ["std", "mmap-rs", "mem_dbg/mmap-rs"]
-# Implementations of MemDbg and MemSize (the mem_dbg derive macros require std)
-mem_dbg = ["dep:mem_dbg", "std"]
+mmap = ["std", "dep:mmap-rs", "mem_dbg?/mmap-rs"]
+# Implementations of MemDbg and MemSize
+mem_dbg = ["dep:mem_dbg"]
 # For compiling examples with schema output
 schema = []
 

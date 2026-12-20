@@ -1355,9 +1355,8 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
 
 - `derive` (default): the procedural macros [`Epserde`] and [`TypeInfo`].
 
-- `mem_dbg` (default): implementations of [`MemDbg`] and [`MemSize`] for the
-  ε-serde structures containing data; `std` and `mem_dbg` enable each other, as
-  the `mem_dbg` derive macros require the standard library.
+- `mem_dbg`: implementations of [`MemDbg`] and [`MemSize`] for the ε-serde
+  structures containing data.
 
 - `schema`: used only by the examples to print the [schema] of the serialized
   data.
@@ -1366,7 +1365,7 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
 
 The ε-serde structures containing data, such as [`MemCase`] and
 [`AlignedCursor`], implement the [`MemDbg`] and [`MemSize`] traits if the
-`mem_dbg` feature is enabled (which is the default).
+`mem_dbg` feature is enabled.
 
 ## Design
 

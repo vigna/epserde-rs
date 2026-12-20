@@ -25,8 +25,11 @@ cargo test -- --skip fail
 # Run compile-fail tests only
 cargo test fail
 
+# Run also the compile-fail tests in tests/fail/mem_dbg, as CI does
+cargo test --test fail --features mem_dbg
+
 # Regenerate compile-fail .stderr (use the current stable toolchain — see note below)
-TRYBUILD=overwrite cargo test --test fail
+TRYBUILD=overwrite cargo test --test fail --features mem_dbg
 
 # Run a single test
 cargo test test_name -- --skip fail
@@ -51,7 +54,7 @@ Checked deserialization allocates memory proportional to the input: every vector
 
 CI tests against Rust 1.85.0, stable, beta, and nightly, with three feature combinations: default, `--no-default-features --features 'derive'`, and `--all-features`. With Rust 1.85.0 `tests/test_checked.rs` yields three warnings about type aliases used only in constant items, which newer compilers do not report.
 
-**Compile-fail (`trybuild`) tests run on only one CI job — the `build` matrix entry with `rust: stable` and default features** (every other entry, plus `build-i686`, passes `--skip fail`). The committed `tests/fail/*.stderr` snapshots are tied to the compiler's diagnostic rendering, which changes between toolchains (e.g. 1.85.0 abbreviates long type arguments with `...` in some labels where newer rustc prints them in full). They must therefore match the **current stable** compiler — the one a developer runs `cargo test` with — so regenerate them with the default toolchain, never an old pinned one. The MSRV/`i686` job deliberately skips these tests for this reason. The rendering of these particular diagnostics is architecture-independent.
+**Compile-fail (`trybuild`) tests run on only one CI job — the `build` matrix entry with `rust: stable` and default features (it adds the feature `mem_dbg`, which `tests/fail/mem_dbg` requires)** (every other entry, plus `build-i686`, passes `--skip fail`). The committed `tests/fail/*.stderr` snapshots are tied to the compiler's diagnostic rendering, which changes between toolchains (e.g. 1.85.0 abbreviates long type arguments with `...` in some labels where newer rustc prints them in full). They must therefore match the **current stable** compiler — the one a developer runs `cargo test` with — so regenerate them with the default toolchain, never an old pinned one. The MSRV/`i686` job deliberately skips these tests for this reason. The rendering of these particular diagnostics is architecture-independent.
 
 ## Architecture
 
@@ -90,7 +93,7 @@ The user-facing methods without suffix are safe: those of `Serialize` (`serializ
 
 The loading methods allocate more memory than the data needs (for alignment, and to have zeros after the data), but only the data is passed to the deserialization code (`deser_from_backend` takes a range), or truncated data would be completed with zeros.
 
-The implementations of the traits of `mem_dbg` for `MemCase` are written by hand, with bounds on the deserialization type for all lifetimes (`for<'a>`), as those of `Debug` and of the operators: no safe trait may receive the instance with lifetime `'static`, or a safe implementation could store a reference outliving the backend (`tests/fail/mem_case_static_mem_size.rs`).
+The implementations of the traits of `mem_dbg` for `MemCase` are written by hand, with bounds on the deserialization type for all lifetimes (`for<'a>`), as those of `Debug` and of the operators: no safe trait may receive the instance with lifetime `'static`, or a safe implementation could store a reference outliving the backend (`tests/fail/mem_dbg/mem_case_static_mem_size.rs`).
 
 Public items that exist for derived code only are `#[doc(hidden)]` (e.g., `CovariantProof`, `EitherFullOrEpsCopy`, `DeepCopyInSeq`, `FullCopyConsistent`); `Schema` and `SchemaRow` are `#[non_exhaustive]`, so fields can be added. The helper traits (`SerHelper`, `DeserHelper`, `DeserFullHelper`, `DeserEpsHelper`) are deliberately public, as generic code needs them in bounds.
 
@@ -134,11 +137,11 @@ This project follows https://github.com/vigna/rust-dev-guidelines. Key conventio
 - `default = ["std", "mmap", "derive"]`; README examples use the safe methods (only `mmap` is unsafe), so keep new README examples checked and keep `unsafe` for the dedicated unchecked example
 - `derive`: Procedural macros
 - `std`: Standard library support (crate supports `no_std` with `alloc`); also
-  enables the `std` features of `anyhow` and `thiserror`, and `mem_dbg`
+  enables the `std` features of `anyhow`, `thiserror`, and, if enabled, `mem_dbg`
 - `mmap`: Memory-mapped file support (implies `std`)
-- `mem_dbg`: `MemDbg`/`MemSize` implementations; `std` and `mem_dbg` enable
-  each other, as the `mem_dbg` derive macros emit code that needs the standard
-  library
+- `mem_dbg`: `MemDbg`/`MemSize` implementations; it is not a default feature,
+  and no other feature enables it (`std` and `mmap` use `mem_dbg?/...`), so
+  users do not depend on a 0.x crate unless they ask for it
 - `schema`: Schema output for debugging (used only by the examples)
 - There is no feature for checked mode (the feature `checked` of 0.13 was
   removed in 1.0.0, and what it enabled is always available), and no trait

@@ -1,5 +1,5 @@
 error[E0599]: the method `mem_size` exists for struct `MemCase<Leak<Vec<u64>>>`, but its trait bounds were not satisfied
-  --> tests/fail/mem_case_static_mem_size.rs:31:10
+  --> tests/fail/mem_dbg/mem_case_static_mem_size.rs:31:10
    |
 15 | struct Leak<T>(T);
    | -------------- doesn't satisfy `Leak<&'a [u64]>: MemSize`

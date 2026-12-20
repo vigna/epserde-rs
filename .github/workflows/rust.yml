@@ -30,7 +30,7 @@ jobs:
         run: RUSTDOCFLAGS="-D warnings" cargo doc --no-deps --no-default-features --features derive
       - name: Features in isolation
         run: |
-          for feature in "" std mmap derive mem_dbg schema; do
+          for feature in "" std mmap derive mem_dbg mem_dbg,std mem_dbg,mmap schema; do
             cargo build -p epserde --no-default-features --features "$feature"
           done
       - name: Documentation tests (without the procedural macros)
@@ -74,7 +74,7 @@ jobs:
       # (and a single feature combination, as the errors are feature-independent).
       - name: Run trybuild compile-fail tests (current compiler only)
         if: matrix.rust == 'stable' && matrix.features == ''
-        run: cargo test --test fail --verbose
+        run: cargo test --test fail --features mem_dbg --verbose
       - name: Run examples
         working-directory: ./epserde
         run: for example in examples/*.rs ; do cargo run --example "$(basename "${example%.rs}")" ; done
