@@ -11,8 +11,7 @@
 //!
 //! [ε-copy deserialized]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
 
-use crate::deser::{Deser, DeserType};
-use aliasable::boxed::AliasableBox;
+use crate::deser::{Deser, DeserType, aligned_memory::AlignedMemory};
 use bitflags::bitflags;
 use core::fmt;
 use maybe_dangling::MaybeDangling;
@@ -72,12 +71,6 @@ impl core::default::Default for Flags {
     }
 }
 
-/// The alignment of the blocks used by the [`Memory`] variant of
-/// [`MemBackend`].
-///
-/// [`Memory`]: MemBackend::Memory
-pub(crate) type MemoryAlignment = crate::Aligned64;
-
 /// Possible backends of a [`MemCase`]. The [`None`] variant is used when the
 /// instance is owned; the [`Memory`] variant is used when the instance has
 /// been deserialized from a heap-allocated memory region; the [`Mmap`] variant
@@ -93,23 +86,13 @@ pub(crate) enum MemBackend {
     /// No backend. The instance is owned. This variant is returned by
     /// [`MemCase::encase`].
     None,
-    /// The backend is heap-allocated in a memory region aligned to 64 bytes.
-    /// This variant is returned by [`load_mem`], [`read_mem`],
-    /// and their unchecked versions.
+    /// The backend is heap-allocated in a memory region with the alignment
+    /// needed by the deserialized type. This variant is returned by
+    /// [`load_mem`], [`read_mem`], and their unchecked versions.
     ///
-    /// If the deserialized type needs a larger alignment, the serialized data
-    /// is stored at the first suitable address of the region.
-    ///
-    /// The allocation is held in an [`AliasableBox`] rather than a plain `Box`
-    /// because a [`MemCase`] also stores references pointing inside this
-    /// region: a plain `Box` asserts unique access to its contents, which
-    /// conflicts with those aliasing references under the stricter aliasing
-    /// models checked by Miri.
-    ///
-    /// [`AliasableBox`]: https://docs.rs/aliasable/latest/aliasable/boxed/struct.AliasableBox.html
     /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
     /// [`read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem
-    Memory(AliasableBox<[MemoryAlignment]>),
+    Memory(AlignedMemory),
     /// The backend is the result of a call to `mmap()`. This variant is
     /// returned by [`load_mmap`], [`read_mmap`],
     /// [`mmap`], and their unchecked versions.
@@ -126,26 +109,15 @@ impl MemBackend {
     /// [`None`][owned] (owned) variant.
     ///
     /// The serialized data might be followed by zeros. If the deserialized type
-    /// needs an alignment larger than that of the region, it might be also
-    /// preceded by zeros.
+    /// needs an alignment larger than the size of a page, in the [`Mmap`]
+    /// variant it might be also preceded by zeros.
     ///
+    /// [`Mmap`]: MemBackend::Mmap
     /// [owned]: MemBackend::None
     pub(crate) fn as_bytes(&self) -> Option<&[u8]> {
         match self {
             MemBackend::None => None,
-            MemBackend::Memory(mem) => {
-                // Deref-coerce the AliasableBox to the underlying slice.
-                let mem: &[MemoryAlignment] = mem;
-                // SAFETY: MemoryAlignment wraps an array of bytes whose
-                // length is its alignment, so it has no padding, and the
-                // memory of the slice is size_of_val(mem) initialized bytes
-                Some(unsafe {
-                    core::slice::from_raw_parts(
-                        mem.as_ptr() as *const MemoryAlignment as *const u8,
-                        size_of_val(mem),
-                    )
-                })
-            }
+            MemBackend::Memory(memory) => Some(memory.as_bytes()),
             #[cfg(feature = "mmap")]
             MemBackend::Mmap(mmap) => Some(mmap),
         }
@@ -198,9 +170,9 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 /// A wrapper keeping together an immutable instance and the backend it was
 /// deserialized from (or, possibly, an owned instance).
 ///
-/// The backend is either a heap-allocated memory region aligned to 64 bytes (see
-/// [`load_mem`] and [`read_mem`]) or a memory-mapped region (see [`load_mmap`],
-/// [`read_mmap`], and [`mmap`]). Owned instances have no backend.
+/// The backend is either a heap-allocated memory region (see [`load_mem`] and
+/// [`read_mem`]) or a memory-mapped region (see [`load_mmap`], [`read_mmap`], and
+/// [`mmap`]). Owned instances have no backend.
 ///
 /// [`MemCase`] instances can not be cloned, but references to such instances
 /// can be shared freely. For convenience we provide delegations for [`AsRef`]
@@ -483,7 +455,7 @@ impl<T> From<T> for MemCase<Owned<T>> {
 
 // SAFETY: a MemCase is the deserialized value plus its MemBackend. These impls
 // assert that every backend variant is Send/Sync: None trivially, Memory
-// because it is an aliasable box of plain bytes, and Mmap because
+// because it owns a region of immutable plain bytes, and Mmap because
 // mmap_rs::Mmap implements Send and Sync (in mmap-rs 0.7 all platform mapping
 // types implement them explicitly). The deserialized value is covered by the
 // where clauses, which require the deserialization type of S to be Send/Sync.

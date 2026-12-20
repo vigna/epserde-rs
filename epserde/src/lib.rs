@@ -87,8 +87,7 @@ pub struct Aligned16(pub [u8; 16]);
 /// A 64-byte (512-bit) aligned type.
 ///
 /// This is useful for creating [`AlignedCursor`] instances with 512-bit
-/// alignment. It is also the alignment of the memory allocated by the methods
-/// loading data into memory.
+/// alignment.
 ///
 /// [`AlignedCursor`]: crate::utils::AlignedCursor
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]

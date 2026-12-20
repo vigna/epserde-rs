@@ -175,14 +175,13 @@
 //! [`DeserializeFull::load_full`].
 //!
 //! [`DeserializeEps::read_mem`] and [`DeserializeEps::load_mem`] read the data
-//! in chunks of 1 MiB, zeroing each chunk before reading it, as safe code cannot
-//! pass uninitialized memory to a reader. The unsafe methods
-//! [`DeserializeEps::read_mem_unchecked`] and
-//! [`DeserializeEps::load_mem_unchecked`] read all data with a single operation
-//! and do not zero the memory, but they do not validate the data, either; the
-//! safe methods [`DeserializeEps::read_mmap`] and [`DeserializeEps::load_mmap`]
-//! read all data with a single operation into memory zeroed by the operating
-//! system.
+//! with a single operation into zeroed memory, as safe code cannot pass
+//! uninitialized memory to a reader. Usually, zeroing has no cost for large
+//! sizes, as the operating system provides memory that is already zeroed, but it
+//! has a cost if the allocator reuses memory that has been freed. The unsafe
+//! methods [`DeserializeEps::read_mem_unchecked`] and
+//! [`DeserializeEps::load_mem_unchecked`] do not zero the memory, but they do not
+//! validate the data, either.
 //!
 //! # Structures with padding
 //!
@@ -330,8 +329,6 @@
 //! [`DeserializeEps::load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
 //! [`DeserializeEps::read_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem_unchecked
 //! [`DeserializeEps::load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_unchecked
-//! [`DeserializeEps::read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
-//! [`DeserializeEps::load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
 //! [`DeserializeFull::load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
 //! [`DeserializeFull::deserialize_full`]: crate::deser::DeserializeFull::deserialize_full
 //! [`MemCase`]: crate::deser::MemCase

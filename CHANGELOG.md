@@ -223,9 +223,9 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 - `ser::helpers::ser_zero_unchecked` does not exist: use
   `WriteWithNames::write_values` on a slice of one element.
 
-- The enum `MemBackend` and the type alias `MemoryAlignment` are private: they
-  were not mentioned by any public method, and the variants of the former
-  depended on the enabled features and on types of other crates.
+- The enum `MemBackend` is private, and the type alias `MemoryAlignment` does
+  not exist: they were not mentioned by any public method, and the variants of
+  the former depended on the enabled features and on types of other crates.
 
 - `Schema` and `SchemaRow` are `#[non_exhaustive]`: their fields can be read,
   but instances cannot be created outside the crate, except for the default
@@ -257,6 +257,13 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 
 - Serialization of small zero-copy values, and in particular of those with
   padding, is up to twice as fast.
+
+- `read_mem` and `load_mem` read all data with a single operation, as their
+  unchecked versions, and request zeroed memory to the allocator, which makes
+  loading large files faster. The memory is allocated with the alignment
+  `EPS_ALIGN_OF`, whereas previously it was always aligned to at least 64 bytes.
+
+- The crate does not depend on `aliasable` any longer.
 
 - If the bound `DeepCopy` on a type parameter is missing, the compiler reports
   just one error for each field requiring it. Previously, many other errors

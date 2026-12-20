@@ -23,9 +23,10 @@
 use crate::ser::SerInner;
 use crate::traits::*;
 use crate::{MAGIC, MAGIC_REV, VERSION};
-use aliasable::boxed::AliasableBox;
 use maybe_dangling::MaybeDangling;
 
+mod aligned_memory;
+use aligned_memory::AlignedMemory;
 pub mod helpers;
 pub use helpers::*;
 pub mod mem_case;
@@ -375,20 +376,13 @@ unsafe fn deser_from_backend<S: DeserEpsInner>(
     Ok(MemCase(MaybeDangling::new(s), backend))
 }
 
-/// The number of bytes that [`read_mem_with`] zeroes, and then reads, at a
-/// time.
-const ZEROED_CHUNK_LEN: usize = 1 << 20;
-
 /// Reads data from a reader into heap-allocated memory and deserializes a
 /// data structure from it using `deser`, returning a [`MemCase`] containing
 /// the data structure and the memory.
 ///
-/// If `zeroed` is true, the memory is zeroed before being passed to
-/// [`ReadNoStd::read_exact`], which is called on chunks of
-/// [`ZEROED_CHUNK_LEN`] bytes.
-///
-/// The data is stored at an address that is a multiple of
-/// [`DeserEpsInner::EPS_ALIGN_OF`].
+/// The data is read with a single call to [`ReadNoStd::read_exact`] (see
+/// [`AlignedMemory::read`], to which `zeroed` is passed), and it is stored at
+/// an address that is a multiple of [`DeserEpsInner::EPS_ALIGN_OF`].
 ///
 /// See [`DeserializeEps::read_mem_unchecked`].
 ///
@@ -402,83 +396,22 @@ const ZEROED_CHUNK_LEN: usize = 1 << 20;
 ///   receives, which is uninitialized, and must fill it entirely when it returns
 ///   without errors.
 pub(crate) unsafe fn read_mem_with<S: DeserEpsInner>(
-    mut read: impl ReadNoStd,
+    read: impl ReadNoStd,
     size: usize,
     zeroed: bool,
     deser: impl FnOnce(&'static [u8]) -> Result<DeserType<'static, S>>,
 ) -> anyhow::Result<MemCase<S>> {
-    // The computations below are correct only for powers of two
     const {
         assert!(
             S::EPS_ALIGN_OF.is_power_of_two(),
             "EPS_ALIGN_OF must be a power of two"
         )
     };
-    let block_len = align_of::<MemoryAlignment>();
-    // The backend is made of blocks, so it is aligned to the length of a
-    // block: if the type needs a larger alignment, we allocate enough memory to
-    // be able to store the data at a suitable offset.
-    let align = S::EPS_ALIGN_OF.max(block_len);
-    // Round up to a multiple of the length of a block; the maximum with
-    // block_len guarantees a nonzero allocation size even when size is zero.
-    let capacity = size
-        .checked_add(align - block_len)
-        .and_then(|len| len.checked_add(crate::pad_align_to(len, block_len)))
-        .ok_or_else(|| anyhow::anyhow!("Size too large: adding alignment padding overflows usize"))?
-        .max(block_len);
-    // The data is read directly into the spare capacity of the vector
-    let mut aligned_vec = <Vec<MemoryAlignment>>::new();
-    aligned_vec
-        .try_reserve_exact(capacity / block_len)
-        .map_err(|_| Error::CapacityOverflow)?;
-    let start = aligned_vec.as_mut_ptr() as *mut u8;
-    // At most align - block_len, as start is a multiple of block_len
-    let offset = crate::pad_align_to(start as usize, align);
-    // SAFETY: offset + size is at most capacity
-    let bytes = unsafe {
-        start.write_bytes(0, offset);
-        start.add(offset)
-    };
-    // The memory is zeroed just before it is read into, and not all at once,
-    // so that it is not resident before it is needed (see open_content)
-    let chunk_len = if zeroed {
-        ZEROED_CHUNK_LEN
-    } else {
-        size.max(1)
-    };
-    let mut pos = 0;
-    while pos < size {
-        let len = chunk_len.min(size - pos);
-        // SAFETY: the chunk is within the size bytes starting at bytes. Its
-        // bytes are initialized if zeroed is true; otherwise, the caller
-        // guarantees that read_exact does not read them
-        let chunk = unsafe {
-            if zeroed {
-                bytes.add(pos).write_bytes(0, len);
-            }
-            core::slice::from_raw_parts_mut(bytes.add(pos), len)
-        };
-        read.read_exact(chunk)?;
-        pos += len;
-    }
-    // Fixes the last few bytes to guarantee zero-extension semantics
-    // for bit vectors and full-vector initialization.
-    //
-    // SAFETY: the allocation contains capacity - offset bytes starting at
-    // bytes. All its bytes are initialized when the length is set: the first
-    // offset bytes have been zeroed above, the next size bytes have been zeroed
-    // before being read, or, if zeroed is false, they have been filled by
-    // read_exact, as guaranteed by the caller, and the remaining ones are
-    // zeroed here.
-    unsafe {
-        bytes.add(size).write_bytes(0, capacity - offset - size);
-        aligned_vec.set_len(capacity / block_len);
-    }
-
-    let backend = MemBackend::Memory(AliasableBox::from(aligned_vec.into_boxed_slice()));
+    // SAFETY: the caller guarantees the behavior of read_exact if zeroed is false
+    let memory = unsafe { AlignedMemory::read(read, size, S::EPS_ALIGN_OF, zeroed)? };
 
     // SAFETY: the caller guarantees that deser is sound on the bytes read
-    unsafe { deser_from_backend(backend, offset..offset + size, deser) }
+    unsafe { deser_from_backend(MemBackend::Memory(memory), 0..size, deser) }
 }
 
 /// Reads data from a reader into `mmap()`-allocated memory and deserializes
@@ -954,12 +887,13 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// The data is stored with a [sufficient alignment] for this type, and it
     /// is validated as in [`deserialize_eps`].
     ///
-    /// The data is read in chunks of 1 MiB, each of which is zeroed just before
-    /// being read, as safe code cannot pass uninitialized memory to a reader.
-    /// If you need the data to be read with a single operation, without zeroing
-    /// the memory first, use [`read_mem_unchecked`], which is unsafe and does
-    /// not validate the data; [`read_mmap`] is safe, and reads the data with a
-    /// single operation into memory zeroed by the operating system.
+    /// The data is read directly into its final position with a single call to
+    /// [`read_exact`]. The memory is zeroed before being passed to the reader,
+    /// as safe code cannot pass uninitialized memory to it: usually this has no
+    /// cost for large sizes, as the operating system provides memory that is
+    /// already zeroed, but it has a cost if the allocator reuses memory that has
+    /// been freed. To avoid it, use [`read_mem_unchecked`], which is unsafe and
+    /// does not validate the data.
     ///
     /// For a version using a file path, see [`load_mem`].
     ///
@@ -980,7 +914,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`deserialize_eps`]: Self::deserialize_eps
     /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
     /// [`read_mem_unchecked`]: Self::read_mem_unchecked
-    /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
+    /// [`read_exact`]: ReadNoStd::read_exact
     fn read_mem(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: the memory is zeroed before being passed to the reader, and
         // checked deserialization is sound on every input
@@ -994,11 +928,11 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// The data is stored with a [sufficient alignment] for this type, and it
     /// is validated as in [`deserialize_eps`].
     ///
-    /// The content of a regular file is read in chunks of 1 MiB, as in
-    /// [`read_mem`]. If you need it to be read with a single operation, without
-    /// zeroing the memory first, use [`load_mem_unchecked`], which is unsafe and
-    /// does not validate the data; [`load_mmap`] is safe, and reads the content
-    /// with a single operation into memory zeroed by the operating system.
+    /// The content of a regular file is read directly into its final position
+    /// with a single read operation (or with as few as possible, if the
+    /// operating system limits the number of bytes read by an operation). As in
+    /// [`read_mem`], the memory is zeroed before reading: to avoid this cost, use
+    /// [`load_mem_unchecked`], which is unsafe and does not validate the data.
     ///
     /// For a version using a generic [`std::io::Read`], see
     /// [`read_mem`].
@@ -1013,7 +947,6 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`deserialize_eps`]: Self::deserialize_eps
     /// [`read_mem`]: Self::read_mem
     /// [`load_mem_unchecked`]: Self::load_mem_unchecked
-    /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
     #[cfg(feature = "std")]
     fn load_mem(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
         let (content, len) = open_content(path)?;

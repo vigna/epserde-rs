@@ -279,12 +279,15 @@ impl std::io::Read for Recorder<'_> {
     }
 }
 
+// Miri takes minutes on the larger length
+#[cfg(feature = "std")]
+const SINGLE_READ_LEN: usize = if cfg!(miri) { 300 } else { 300_000 };
+
 /// Unchecked methods read all data with a single call, as documented.
 #[cfg(feature = "std")]
 #[test]
 fn test_unchecked_single_read() -> anyhow::Result<()> {
-    // Longer than the chunks read by read_mem
-    let data = vec![1_u64; 300_000];
+    let data = vec![1_u64; SINGLE_READ_LEN];
     let mut bytes = Vec::new();
     data.serialize(&mut bytes)?;
 
@@ -314,13 +317,11 @@ fn test_unchecked_single_read() -> anyhow::Result<()> {
     Ok(())
 }
 
-/// Of the safe methods, read_mem reads the data in chunks of 1 MiB, and
-/// read_mmap with a single call, as documented.
+/// The safe methods read all data with a single call, as documented.
 #[cfg(feature = "std")]
 #[test]
-fn test_checked_reads() -> anyhow::Result<()> {
-    const MIB: usize = 1 << 20;
-    let data = vec![1_u64; 300_000];
+fn test_single_read() -> anyhow::Result<()> {
+    let data = vec![1_u64; SINGLE_READ_LEN];
     let mut bytes = Vec::new();
     data.serialize(&mut bytes)?;
 
@@ -331,7 +332,7 @@ fn test_checked_reads() -> anyhow::Result<()> {
     };
     let case = <Vec<u64>>::read_mem(reader, bytes.len())?;
     assert_eq!(**case.uncase(), data);
-    assert_eq!(lens, [MIB, MIB, bytes.len() - 2 * MIB]);
+    assert_eq!(lens, [bytes.len()]);
 
     #[cfg(feature = "mmap")]
     {
