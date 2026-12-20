@@ -174,6 +174,16 @@
 //! which is slower: to deserialize the content of a file, use
 //! [`DeserializeFull::load_full`].
 //!
+//! [`DeserializeEps::read_mem`] and [`DeserializeEps::load_mem`] read the data
+//! in chunks of 1 MiB, zeroing each chunk before reading it, as safe code cannot
+//! pass uninitialized memory to a reader. The unsafe methods
+//! [`DeserializeEps::read_mem_unchecked`] and
+//! [`DeserializeEps::load_mem_unchecked`] read all data with a single operation
+//! and do not zero the memory, but they do not validate the data, either; the
+//! safe methods [`DeserializeEps::read_mmap`] and [`DeserializeEps::load_mmap`]
+//! read all data with a single operation into memory zeroed by the operating
+//! system.
+//!
 //! # Structures with padding
 //!
 //! The padding bytes of a zero-copy structure (e.g., the three bytes after a
@@ -316,6 +326,12 @@
 //! [`Deserialize`]: crate::deser::Deserialize
 //! [`DeserializeEps::deserialize_eps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.deserialize_eps
 //! [`DeserializeEps::mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap
+//! [`DeserializeEps::read_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem
+//! [`DeserializeEps::load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
+//! [`DeserializeEps::read_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mem_unchecked
+//! [`DeserializeEps::load_mem_unchecked`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem_unchecked
+//! [`DeserializeEps::read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
+//! [`DeserializeEps::load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
 //! [`DeserializeFull::load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
 //! [`DeserializeFull::deserialize_full`]: crate::deser::DeserializeFull::deserialize_full
 //! [`MemCase`]: crate::deser::MemCase

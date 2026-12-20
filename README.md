@@ -92,8 +92,8 @@ All that is asked of you is to
 
 The bound [`DeepCopy`] on `B` is necessary because `B` is the type of the elements
 of an array: it tells ε-serde that they are not plain data, but have to be
-deserialized one by one. If you forget it, ε-serde will help you: the first
-error you get is
+deserialized one by one. If you forget it, ε-serde will help you: the error you
+get is
 
 ```text
 error[E0277]: type parameter `B` must be deep-copy: it occurs as an element of a vector, boxed slice, or array in an ε-copy field

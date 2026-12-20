@@ -313,3 +313,36 @@ fn test_unchecked_single_read() -> anyhow::Result<()> {
     }
     Ok(())
 }
+
+/// Of the safe methods, read_mem reads the data in chunks of 1 MiB, and
+/// read_mmap with a single call, as documented.
+#[cfg(feature = "std")]
+#[test]
+fn test_checked_reads() -> anyhow::Result<()> {
+    const MIB: usize = 1 << 20;
+    let data = vec![1_u64; 300_000];
+    let mut bytes = Vec::new();
+    data.serialize(&mut bytes)?;
+
+    let mut lens = vec![];
+    let reader = Recorder {
+        data: &bytes,
+        lens: &mut lens,
+    };
+    let case = <Vec<u64>>::read_mem(reader, bytes.len())?;
+    assert_eq!(**case.uncase(), data);
+    assert_eq!(lens, [MIB, MIB, bytes.len() - 2 * MIB]);
+
+    #[cfg(feature = "mmap")]
+    {
+        let mut lens = vec![];
+        let reader = Recorder {
+            data: &bytes,
+            lens: &mut lens,
+        };
+        let case = <Vec<u64>>::read_mmap(reader, bytes.len(), Flags::empty())?;
+        assert_eq!(**case.uncase(), data);
+        assert_eq!(lens, [bytes.len()]);
+    }
+    Ok(())
+}

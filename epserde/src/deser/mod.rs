@@ -954,6 +954,13 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// The data is stored with a [sufficient alignment] for this type, and it
     /// is validated as in [`deserialize_eps`].
     ///
+    /// The data is read in chunks of 1 MiB, each of which is zeroed just before
+    /// being read, as safe code cannot pass uninitialized memory to a reader.
+    /// If you need the data to be read with a single operation, without zeroing
+    /// the memory first, use [`read_mem_unchecked`], which is unsafe and does
+    /// not validate the data; [`read_mmap`] is safe, and reads the data with a
+    /// single operation into memory zeroed by the operating system.
+    ///
     /// For a version using a file path, see [`load_mem`].
     ///
     /// # Examples
@@ -972,6 +979,8 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [sufficient alignment]: Deserialize#alignment
     /// [`deserialize_eps`]: Self::deserialize_eps
     /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
+    /// [`read_mem_unchecked`]: Self::read_mem_unchecked
+    /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
     fn read_mem(read: impl ReadNoStd, size: usize) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: the memory is zeroed before being passed to the reader, and
         // checked deserialization is sound on every input
@@ -985,6 +994,12 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// The data is stored with a [sufficient alignment] for this type, and it
     /// is validated as in [`deserialize_eps`].
     ///
+    /// The content of a regular file is read in chunks of 1 MiB, as in
+    /// [`read_mem`]. If you need it to be read with a single operation, without
+    /// zeroing the memory first, use [`load_mem_unchecked`], which is unsafe and
+    /// does not validate the data; [`load_mmap`] is safe, and reads the content
+    /// with a single operation into memory zeroed by the operating system.
+    ///
     /// For a version using a generic [`std::io::Read`], see
     /// [`read_mem`].
     ///
@@ -997,6 +1012,8 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [sufficient alignment]: Deserialize#alignment
     /// [`deserialize_eps`]: Self::deserialize_eps
     /// [`read_mem`]: Self::read_mem
+    /// [`load_mem_unchecked`]: Self::load_mem_unchecked
+    /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
     #[cfg(feature = "std")]
     fn load_mem(path: impl AsRef<Path>) -> anyhow::Result<MemCase<Self>> {
         let (content, len) = open_content(path)?;
@@ -1013,6 +1030,9 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// The behavior of `mmap()` can be modified by passing some [`Flags`];
     /// otherwise, just pass `Flags::empty()`.
+    ///
+    /// The data is read directly into its final position with a single call to
+    /// [`read_exact`].
     ///
     /// For a version using a file path, see [`load_mmap`].
     ///
@@ -1035,6 +1055,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [sufficient alignment]: Deserialize#alignment
     /// [`deserialize_eps`]: Self::deserialize_eps
     /// [`load_mmap`]: Self::load_mmap
+    /// [`read_exact`]: ReadNoStd::read_exact
     #[cfg(feature = "mmap")]
     fn read_mmap(read: impl ReadNoStd, size: usize, flags: Flags) -> anyhow::Result<MemCase<Self>> {
         // SAFETY: anonymous memory mappings are zero-initialized, and checked
@@ -1051,6 +1072,10 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// The behavior of `mmap()` can be modified by passing some [`Flags`];
     /// otherwise, just pass `Flags::empty()`.
+    ///
+    /// The content of a regular file is read directly into its final position
+    /// with a single read operation (or with as few as possible, if the
+    /// operating system limits the number of bytes read by an operation).
     ///
     /// For a version using a generic [`std::io::Read`], see
     /// [`read_mmap`].
