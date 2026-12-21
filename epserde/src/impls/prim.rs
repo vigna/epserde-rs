@@ -5,8 +5,14 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-//! Implementations for primitive types, `()`, function pointers,
-//! [`PhantomData`] and [`Option`].
+//! Implementations for primitive types, nonzero integers, `()`,
+//! [`PhantomData`], and [`Option`], and implementations of [`TypeHash`] only
+//! for function pointers, so that they can be used in a [`PhantomData`] (e.g.,
+//! `PhantomData<fn() -> T>`).
+//!
+//! Values of primitive types are written in native byte order; an [`Option`]
+//! is written as a one-byte tag (0 for `None`, 1 for `Some`) followed, for
+//! `Some`, by the value.
 
 use crate::{check_covariance, prelude::*, traits::*};
 use core::marker::PhantomData;

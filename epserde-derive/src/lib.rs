@@ -66,10 +66,14 @@ mod utils;
 /// - `#[epserde(bound(ser = "...", deser = "..."))]` adds [trait bounds] to the
 ///   generated implementations.
 ///
+/// Several `deser(...)` attributes accumulate their kinds.
+///
 /// There is also an attribute that applies to a field:
 ///
 /// - `#[epserde(force_full_copy)]` forces [full-copy deserialization of the
 ///   field].
+///
+/// Attributes cannot be applied to the variants of an enum.
 ///
 /// # Zero-copy and deep-copy types
 ///
@@ -82,7 +86,14 @@ mod utils;
 /// fields are zero-copy and the type has no lifetime parameters, a compile-time
 /// error (a `const` assertion in the generated `_ser_inner`) will be raised when
 /// you serialize an instance of the type, unless you add the explicit attribute
-/// `#[epserde(deep_copy)]`.
+/// `#[epserde(deep_copy)]`. The two attributes cannot be used together.
+///
+/// A type parameter `T` occurring as the element type of a vector, a boxed
+/// slice, or an array in an ε-copy field (e.g., `Vec<T>`) must be bounded by
+/// [`DeepCopy`]: if `T` were zero-copy, ε-copy deserialization would replace
+/// the sequence with a reference to a slice, which cannot be expressed by
+/// replacing `T`. Without the bound, the error states that the parameter must
+/// be deep-copy.
 ///
 /// # Type hash
 ///
@@ -94,6 +105,12 @@ mod utils;
 /// fields (and, for an enum, on the names of its variants): moving the type to
 /// another module, renaming the type, a field, or the crate containing the
 /// type makes the data serialized before unreadable.
+///
+/// The hash depends also on whether the type is zero-copy or deep-copy, on the
+/// names and values of its const parameters, and, for zero-copy types, on the
+/// `repr` attributes and on the discriminants of the variants of enums. A
+/// change in the layout of zero-copy data (sizes, alignments, or padding)
+/// makes deserialization return the error [`AlignHashMismatch`].
 ///
 /// # Kinds of deserialization
 ///
@@ -228,10 +245,11 @@ mod utils;
 /// You can specify additional where-clause bounds for the generated
 /// (de)serialization implementations using `#[epserde(bound(deser = "...", ser
 /// = "..."))]`. This is useful when a field type involves an associated type
-/// of an ε-copy type parameter, as the associated type needs to be pinned
-/// to remain the same after replacement. The bounds of `deser` concern
-/// deserialization types, so they are added to the implementations of
-/// [`Deser`] and [`DeserEpsInner`]. The attribute is rejected on zero-copy
+/// of an ε-copy type parameter, as the associated type must be the same after
+/// the replacement. The predicates are added verbatim: those of `ser` to the
+/// implementation of [`SerInner`], and those of `deser`, which concern
+/// deserialization types, to the implementations of [`Deser`] and
+/// [`DeserEpsInner`]. The attribute is rejected on zero-copy
 /// types, as they perform no substitution: write the bounds in the declaration
 /// of the type. For example:
 ///
@@ -387,6 +405,8 @@ mod utils;
 /// [lifetime parameter]: #lifetime-parameters
 /// [kind of deserialization]: #the-deser-type-level-attribute
 /// [`TypeHashMismatch`]: https://docs.rs/epserde/latest/epserde/deser/enum.Error.html#variant.TypeHashMismatch
+/// [`AlignHashMismatch`]: https://docs.rs/epserde/latest/epserde/deser/enum.Error.html#variant.AlignHashMismatch
+/// [`DeepCopy`]: https://docs.rs/epserde/latest/epserde/traits/trait.DeepCopy.html
 /// [`CopyType`]: https://docs.rs/epserde/latest/epserde/traits/trait.CopyType.html
 /// [`Copy`]: https://doc.rust-lang.org/core/marker/trait.Copy.html
 /// [`ZeroCopy`]: https://docs.rs/epserde/latest/epserde/traits/trait.ZeroCopy.html

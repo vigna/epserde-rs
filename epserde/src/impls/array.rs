@@ -6,6 +6,12 @@
  */
 
 //! Implementations for arrays.
+//!
+//! Arrays of zero-copy types are zero-copy: they are written as a block of
+//! memory, and ε-copy deserialized as a reference to an array (`&[T; N]`).
+//! Arrays of deep-copy types are written element by element, and their
+//! deserialization type is an array of the deserialization types of the
+//! elements.
 
 use crate::prelude::*;
 use crate::traits::*;

@@ -6,6 +6,12 @@
  */
 
 //! Implementations for boxed slices.
+//!
+//! Boxed slices have the same serialization type as vectors, so a serialized
+//! boxed slice can be deserialized both as a boxed slice and as a vector. The
+//! deserialization type of a boxed slice of zero-copy values is a reference to
+//! a slice; that of a boxed slice of deep-copy values is a boxed slice of the
+//! deserialization types of the elements.
 
 use crate::deser::helpers::*;
 use crate::prelude::*;

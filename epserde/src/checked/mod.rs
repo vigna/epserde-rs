@@ -403,7 +403,8 @@ pub const fn __chain_assertions<T: SerInner + ?Sized>() {
 ///   validates strings.
 ///
 /// The values, which can be any constant Boolean expression, are combined
-/// by conjunction with the constants of the types.
+/// by conjunction with the constants of the types. The list of types can be
+/// empty (e.g., `chain_constants!(; no_utf8_scan = false)`).
 ///
 /// # Examples
 ///

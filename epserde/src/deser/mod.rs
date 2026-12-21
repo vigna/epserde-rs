@@ -1138,6 +1138,10 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// The behavior of `mmap()` can be modified by passing some [`Flags`];
     /// otherwise, just pass `Flags::empty()`.
     ///
+    /// The mapping is aligned to the size of a page, so this method returns
+    /// [`AlignmentError`] if the type has a larger [`EPS_ALIGN_OF`]; in this
+    /// case, use [`load_mmap`].
+    ///
     /// Requires the `mmap` feature.
     ///
     /// # Safety
@@ -1153,6 +1157,8 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`load_mmap`]: Self::load_mmap
     /// [`load_mem`]: Self::load_mem
     /// [mmap's `with_file`'s documentation]: https://docs.rs/mmap-rs/latest/mmap_rs/struct.MmapOptions.html#method.with_file
+    /// [`AlignmentError`]: Error::AlignmentError
+    /// [`EPS_ALIGN_OF`]: DeserEpsInner::EPS_ALIGN_OF
     #[cfg(feature = "mmap")]
     unsafe fn mmap(path: impl AsRef<Path>, flags: Flags) -> anyhow::Result<MemCase<Self>> {
         const { <Self as SerInner>::ASSERTIONS };
@@ -1189,7 +1195,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// serialization.
     ///
     /// The data is read directly into its final position with a single call to
-    /// [`read_exact`].
+    /// [`read_exact`]. The memory is not zeroed before reading.
     ///
     /// # Safety
     ///
@@ -1214,7 +1220,8 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     ///
     /// The content of a regular file is read directly into its final position
     /// with a single read operation (or with as few as possible, if the
-    /// operating system limits the number of bytes read by an operation).
+    /// operating system limits the number of bytes read by an operation). The
+    /// memory is not zeroed before reading.
     ///
     /// # Safety
     ///
@@ -1431,8 +1438,13 @@ fn open_content(path: impl AsRef<Path>) -> anyhow::Result<(Box<dyn std::io::Read
 /// of the inner workings of [`MemCase`].
 ///
 /// The user should not implement this trait directly, but rather derive it.
+/// Hand-written implementations define [`__check_covariance`] with the macro
+/// [`check_covariance!`] or, for generic containers, with the macro
+/// [`unsafe_assume_covariance!`].
 ///
 /// [`__check_covariance`]: Self::__check_covariance
+/// [`check_covariance!`]: crate::check_covariance
+/// [`unsafe_assume_covariance!`]: crate::unsafe_assume_covariance
 #[diagnostic::on_unimplemented(
     message = "`{Self}` has no deserialization type",
     note = "the deserialization type is what ε-copy deserialization returns: types supporting full-copy deserialization only have none"

@@ -232,6 +232,8 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
     /// Serializes the type using the given backend, returning the number of
     /// bytes written.
     ///
+    /// The backend is flushed at the end of serialization.
+    ///
     /// This method checks at compile time the [assertions] of the attributes
     /// of the types involved. See the [`checked`] module for more details.
     ///
@@ -246,6 +248,8 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
 
     /// Serializes the type using the given backend and returns a [schema]
     /// describing the data that has been written.
+    ///
+    /// The backend is flushed at the end of serialization.
     ///
     /// This method is mainly useful for debugging and to check cross-language
     /// interoperability.
@@ -262,6 +266,13 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
 
     /// Convenience method to serialize to a file, returning the number of
     /// bytes written.
+    ///
+    /// The file is created, or truncated if it exists, and written through a
+    /// [`BufWriter`]. If the file cannot be created, the method returns a
+    /// [`FileOpenError`] containing its path.
+    ///
+    /// [`BufWriter`]: std::io::BufWriter
+    /// [`FileOpenError`]: Error::FileOpenError
     #[cfg(feature = "std")]
     fn store(&self, path: impl AsRef<Path>) -> anyhow::Result<usize> {
         let path = path.as_ref();
@@ -282,6 +293,12 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
 /// of the recursion tree (e.g., to write the endianness marker).
 ///
 /// The user should not implement this trait directly, but rather derive it.
+/// Hand-written implementations define the constants of the trait with the
+/// macro [`chain_constants!`] (see the section [hand-written code] of the
+/// module `checked`).
+///
+/// [`chain_constants!`]: crate::chain_constants
+/// [hand-written code]: crate::checked#hand-written-code
 #[diagnostic::on_unimplemented(
     message = "`{Self}` cannot be serialized by ε-serde, as it does not implement `SerInner`",
     label = "`{Self}` does not implement `SerInner`",

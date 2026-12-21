@@ -11,6 +11,12 @@
 //! These types are deep-copy, as they are not `repr(C)` ([`BuildHasherDefault`]
 //! is not even [`Copy`]), except for [`RangeFull`], which is empty and
 //! zero-copy.
+//!
+//! Ranges are written as their bounds (an exhausted [`RangeInclusive`] cannot
+//! be serialized), and the enums ([`Bound`], [`ControlFlow`], and [`Result`])
+//! as a one-byte tag followed by the value of the variant; their
+//! deserialization types replace the type parameters with their
+//! deserialization types.
 
 use ser::WriteWithNames;
 

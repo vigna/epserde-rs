@@ -8,6 +8,8 @@
 //! Implementations for tuples.
 //!
 //! We only support tuples of up to 12 elements of the same [`ZeroCopy`] type.
+//! Such tuples are zero-copy, and they are ε-copy deserialized as a reference
+//! to the tuple.
 //! There is no `repr(C)` for tuples, so we [cannot guarantee that the storage
 //! order of the fields is well-defined], albeit we assume that it is
 //! for homogeneous tuples. That the elements of a homogeneous tuple fill it

@@ -309,7 +309,15 @@ the file into `mmap()`-allocated memory.
 The deserialization methods validate the data they deserialize, and they are
 those you should use by default; [another
 example](#checked-and-unchecked-methods) describes them, together with
-their unchecked variants.
+their unchecked variants. The documentation of [`Deserialize`] contains a table
+of the deserialization methods, with the kind of deserialization they perform,
+the source they read from, and the memory containing the result.
+
+All methods return an [`anyhow::Result`], whose error contains a stack trace if
+[backtraces are enabled]. The error of ε-serde describing what happened can be
+recovered with [`downcast_ref`] (e.g., `error.downcast_ref::<deser::Error>()`):
+see the sections on errors of the documentation of [`Serialize`] and
+[`Deserialize`].
 
 The type alias [`DeserType`] can be used to derive the deserialization type
 associated with a type. It contains a lifetime, which is the lifetime of the
@@ -1934,6 +1942,9 @@ European Union nor the Italian MUR can be held responsible for them.
 [`Deserialize`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html
 [`SerInner`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html
 [`Serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html
+[`anyhow::Result`]: https://docs.rs/anyhow/latest/anyhow/type.Result.html
+[backtraces are enabled]: https://doc.rust-lang.org/std/backtrace/index.html#environment-variables
+[`downcast_ref`]: https://docs.rs/anyhow/latest/anyhow/struct.Error.html#method.downcast_ref
 [`TypeInfo`]: https://docs.rs/epserde/latest/epserde/derive.TypeInfo.html
 [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 [`core::any::type_name`]: https://doc.rust-lang.org/core/any/fn.type_name.html
