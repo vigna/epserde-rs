@@ -1120,6 +1120,9 @@ let t: Data<&[i32]> = <Data<Box<[i32]>>>::deserialize_eps(b.as_ref())?;
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+Serialization consumes the iterator, so a [`SerIter`] can be serialized only
+once: a second serialization returns an error.
+
 ### Several structures in the same file
 
 You can serialize several structures one after the other, as the serialized form

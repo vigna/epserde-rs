@@ -95,6 +95,14 @@ pub enum Error {
         "Cannot serialize an exhausted RangeInclusive, as deserialization cannot reconstruct it"
     )]
     ExhaustedRange,
+    /// A [`SerIter`] can be serialized only once, as serialization consumes
+    /// its iterator.
+    ///
+    /// [`SerIter`]: crate::impls::iter::SerIter
+    #[error(
+        "Cannot serialize a SerIter a second time, as the first serialization consumed its iterator"
+    )]
+    IteratorConsumed,
 }
 
 /// Main serialization trait. It is separated from [`SerInner`] to prevent users

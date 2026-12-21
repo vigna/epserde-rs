@@ -114,6 +114,10 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 
 ### Changed
 
+- Serializing a `SerIter` a second time returns the new error
+  `ser::Error::IteratorConsumed`, in place of serializing an empty sequence,
+  as the first serialization consumed the iterator.
+
 - The type and alignment hashes pass bytes to the hasher only through
   `Hasher::write`, using the new functions `hash_str` and `hash_usize` of
   `traits`, so they do not depend on the bytes that the implementations of

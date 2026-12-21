@@ -151,11 +151,56 @@ fn test_ser_iter_serialized_twice() -> anyhow::Result<()> {
     iter.serialize(&mut cursor)?;
 
     // Serialization consumes the wrapped iterator: a second serialization
-    // must produce a valid, empty sequence.
+    // fails, and writes nothing beyond the header
+    let mut cursor = <AlignedCursor<Aligned16>>::new();
+    match typed(iter.serialize(&mut cursor)) {
+        Err(ser::Error::IteratorConsumed) => {}
+        res => anyhow::bail!("wrong result: {:?}", res),
+    }
+
+    // The same happens for a SerIter in a field, also when the elements
+    // are deep-copy
+    #[derive(Epserde)]
+    struct Data<A> {
+        a: A,
+    }
+    let data = ["a".to_string(), "b".to_string()];
+    let data = Data {
+        a: SerIter::<String, _>::new(data.iter()),
+    };
+    let mut cursor = <AlignedCursor<Aligned16>>::new();
+    data.serialize(&mut cursor)?;
+    cursor.set_position(0);
+    let full = <Data<Vec<String>>>::deserialize_full(&mut cursor)?;
+    assert_eq!(full.a, ["a", "b"]);
+    let mut cursor = <AlignedCursor<Aligned16>>::new();
+    match typed(data.serialize(&mut cursor)) {
+        Err(ser::Error::IteratorConsumed) => {}
+        res => anyhow::bail!("wrong result: {:?}", res),
+    }
+    Ok(())
+}
+
+#[test]
+fn test_ser_iter_empty() -> anyhow::Result<()> {
+    // An empty iterator is serialized as an empty sequence
+    let iter = SerIter::<i32, _>::new(core::iter::empty::<&i32>());
     let mut cursor = <AlignedCursor<Aligned16>>::new();
     iter.serialize(&mut cursor)?;
     cursor.set_position(0);
-    let full = unsafe { <Vec<i32>>::deserialize_full_unchecked(&mut cursor)? };
-    assert_eq!(full, Vec::<i32>::new());
+    assert_eq!(
+        <Vec<i32>>::deserialize_full(&mut cursor)?,
+        Vec::<i32>::new()
+    );
     Ok(())
+}
+
+#[test]
+fn test_ser_iter_debug() {
+    let data = [1_i32, 2];
+    let iter = SerIter::<i32, _>::new(data.iter());
+    assert_eq!(format!("{iter:?}"), "SerIter(Iter([1, 2]))");
+    let mut cursor = <AlignedCursor<Aligned16>>::new();
+    let _ = iter.serialize(&mut cursor);
+    assert_eq!(format!("{iter:?}"), "SerIter(<consumed>)");
 }

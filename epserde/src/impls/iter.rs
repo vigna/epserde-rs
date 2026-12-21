@@ -16,13 +16,15 @@
 //! convenience.
 //!
 //! Note, however, that you must deserialize the iterator as a vector or a
-//! boxed slice; see the [example] in the crate documentation.
+//! boxed slice; see the [example] in the crate documentation. Moreover,
+//! serialization consumes the iterator, so a [`SerIter`] can be serialized only
+//! once.
 //!
 //! [exact-size iterators]: core::iter::ExactSizeIterator
 //! [`Borrow<T>`]: core::borrow::Borrow
 //! [wraps]: SerIter::new
 //! [example]: crate#structures-containing-iterators
-use core::{borrow::Borrow, cell::RefCell, ops::DerefMut};
+use core::{borrow::Borrow, cell::RefCell};
 
 use crate::prelude::*;
 use ser::*;
@@ -32,20 +34,29 @@ use alloc::boxed::Box;
 
 /// A wrapper serializing an exact-size iterator as a boxed slice.
 ///
-/// Note that serialization consumes the wrapped iterator: serializing the
-/// same [`SerIter`] a second time serializes an empty sequence, since the
-/// exhausted iterator reports a length of zero.
+/// Serialization consumes the wrapped iterator, so a [`SerIter`] can be
+/// serialized only once: a second serialization returns the error
+/// [`IteratorConsumed`].
 ///
 /// For more information, see the [module-level documentation].
 ///
 /// [module-level documentation]: crate::impls::iter
-pub struct SerIter<T, I: ExactSizeIterator>(RefCell<I>, core::marker::PhantomData<T>);
+/// [`IteratorConsumed`]: crate::ser::Error::IteratorConsumed
+pub struct SerIter<T, I: ExactSizeIterator>(RefCell<Option<I>>, core::marker::PhantomData<T>);
 
 impl<T, I: ExactSizeIterator> SerIter<T, I> {
     /// Wraps an exact-size iterator so that it can be serialized as a boxed
     /// slice of `T`.
     pub const fn new(iter: I) -> Self {
-        SerIter(RefCell::new(iter), core::marker::PhantomData)
+        SerIter(RefCell::new(Some(iter)), core::marker::PhantomData)
+    }
+
+    /// Takes the wrapped iterator, which can be done only once.
+    fn take(&self) -> ser::Result<I> {
+        match self.0.borrow_mut().take() {
+            Some(iter) => Ok(iter),
+            None => Err(ser::Error::IteratorConsumed),
+        }
     }
 }
 
@@ -100,11 +111,11 @@ where
     zero_seq_constants!(T);
 
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        let mut iter = self.0.borrow_mut();
+        let mut iter = self.take()?;
         let len = iter.len();
         backend.write("len", &len)?;
         backend.align::<T>()?;
-        write_items(iter.deref_mut(), len, |item| {
+        write_items(&mut iter, len, |item| {
             backend.write_values(core::slice::from_ref(item.borrow()))
         })
     }
@@ -119,14 +130,12 @@ where
     crate::chain_constants!(T);
 
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> ser::Result<()> {
-        let mut iter = self.0.borrow_mut();
+        let mut iter = self.take()?;
         let len = iter.len();
         backend.write("len", &len)?;
         // We go through write so that schema-recording backends see the same
         // per-item structure as the serialization of a vector.
-        write_items(iter.deref_mut(), len, |item| {
-            backend.write("item", item.borrow())
-        })
+        write_items(&mut iter, len, |item| backend.write("item", item.borrow()))
     }
 }
 
@@ -134,7 +143,13 @@ impl<T, I: ExactSizeIterator + core::fmt::Debug> core::fmt::Debug for SerIter<T,
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         // Print the wrapped iterator, not the internal RefCell.
         match self.0.try_borrow() {
-            Ok(iter) => f.debug_tuple("SerIter").field(&&*iter).finish(),
+            Ok(iter) => match &*iter {
+                Some(iter) => f.debug_tuple("SerIter").field(iter).finish(),
+                None => f
+                    .debug_tuple("SerIter")
+                    .field(&format_args!("<consumed>"))
+                    .finish(),
+            },
             Err(_) => f
                 .debug_tuple("SerIter")
                 .field(&format_args!("<borrowed>"))
