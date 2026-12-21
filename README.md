@@ -234,7 +234,8 @@ These are the main limitations you should be aware of before choosing to use
   the padding with zeros, so it can be up to twice as slow as that of types
   without padding, whose values are written directly from memory.
 
-- The serialized format is endianness-dependent.
+- The serialized format depends on the endianness and on the pointer width
+  (the size of `usize`).
 
 ## Who
 
@@ -295,7 +296,7 @@ assert_eq!(s, **u.uncase());
 
 Note how we serialize an array, but we deserialize a reference. The reference
 points inside `b`, so there is no copy performed. The call to
-[`deserialize_full`] creates a new array instead. The fourth call maps
+[`load_full`] creates a new array instead. The fourth call maps
 the data structure into memory, possibly using some [`Flags`], and returns a
 [`MemCase`], whose [`uncase`] method yields a reference to the deserialized
 instance it contains (here, a reference to the array); moreover, the [`MemCase`]
@@ -312,9 +313,9 @@ their unchecked variants.
 
 The type alias [`DeserType`] can be used to derive the deserialization type
 associated with a type. It contains a lifetime, which is the lifetime of the
-memory region containing the serialized data. When deserializing into a
-[`MemCase`], however, the lifetime is `'static`, as [`MemCase`] is an owned
-type.
+memory region containing the serialized data. A [`MemCase`] owns that
+memory, so the lifetime of the instance returned by [`uncase`] is that of the
+borrow of the [`MemCase`].
 
 The memory passed to [`deserialize_eps`] must be sufficiently aligned,
 as the deserialized structure contains references to it: in general, it is
@@ -588,7 +589,7 @@ struct MyStructRec<A: DeepCopy> {
     data: Vec<A>,
 }
 
-// Create a structure where A is a Vec<isize>
+// Create a structure where A is a Vec<i32>
 let s = MyStructRec { data: vec![vec![0, 1, 2, 3], vec![4, 5, 6, 7]] };
 // Serialize it
 let file = std::env::temp_dir().join("nested_vectors");
@@ -1009,9 +1010,8 @@ Without the `bound` attribute, this would fail to compile because the
 deserialization type `Data<DeserType<'a, B>>` expects a field of type
 `<DeserType<'a, B> as HasMask>::Mask`, but the generated code produces a value
 of type `<B as HasMask>::Mask`. The bound tells the compiler these are the same
-type. This works because we expect `Mask` to be a primitive type, whose
-deserialization type is itself, but in general more complex bounds might be
-needed.
+type. The field `mask` is full-copy, as its type is a projection, so this
+works for every type `Mask`.
 
 ### `impl` blocks for nested types
 
@@ -1571,12 +1571,13 @@ with their deserialization associated types, is correctly ε-copy deserialized b
 the recursive process described in the next section.
 
 When this does not happen, the derive emits (when possible) code that fails
-to type-check at the call site, or the compiler detects type inconsistencies.
-The user can restore stability by adding `#[epserde(force_full_copy)]` to a
-suitable field, a copy-kind bound (`T: DeepCopy` or `T: ZeroCopy`) on a
-parameter, or add a parameter to the `#[epserde(full_copy(T, U, …))]` list. Note
-that by making all fields full-copy, or all type parameters deep-copy, one can
-always obtain stability, but losing the usefulness of ε-copy deserialization.
+to type-check where the type is defined, or the compiler detects type
+inconsistencies. The user can restore stability by adding
+`#[epserde(force_full_copy)]` to a suitable field, a bound `T: DeepCopy` on a
+parameter, or by adding a parameter to the `#[epserde(full_copy(T, U, …))]`
+list. Note that by making all fields full-copy, or all type parameters
+deep-copy, one can always obtain stability, but losing the usefulness of ε-copy
+deserialization.
 
 ### Serialization and deserialization
 
@@ -1652,7 +1653,8 @@ fly.
 The deserialization type, instead, is the main technical novelty of ε-serde: it
 is a reference, instead of an instance, for zero-copy types (except for
 primitive types, which are copied), and a reference to a slice, rather than
-owned data, for vectors, boxed slices, and arrays of such types. For vectors,
+owned data, for vectors and boxed slices of such types (arrays of zero-copy
+types are zero-copy). For vectors,
 boxed slices, and arrays of deep-copy types it is obtained by replacing their
 type parameter with its deserialization type. For more complex types, it is
 obtained by replacing ε-copy parameters with their deserialization type.
