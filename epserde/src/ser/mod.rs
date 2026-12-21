@@ -63,13 +63,13 @@ pub enum Error {
     #[cfg(feature = "std")]
     #[error("I/O error during ε-serde serialization: {0}")]
     IoError(#[source] std::io::Error),
-    /// The underlying writer could not complete a write (e.g., an
-    /// [`AlignedCursor`] reached the `usize::MAX` length limit in a `no_std`
-    /// build).
+    /// The position of the writer would overflow `usize`, or the underlying
+    /// writer could not complete a write in a `no_std` build (e.g., an
+    /// [`AlignedCursor`] reached the `usize::MAX` length limit).
     ///
-    /// When the `std` feature is enabled, writers report their failures
-    /// through [`IoError`] instead (in the example above, as
-    /// an [`InvalidInput`] error).
+    /// When the `std` feature is enabled, failures of the underlying writer are
+    /// reported through [`IoError`] (in the example above, as an
+    /// [`InvalidInput`] error).
     ///
     /// [`AlignedCursor`]: crate::utils::AlignedCursor
     /// [`IoError`]: https://docs.rs/epserde/latest/epserde/ser/enum.Error.html#variant.IoError

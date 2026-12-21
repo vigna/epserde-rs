@@ -149,8 +149,8 @@ macro_rules! impl_prim_ser_des_via {
 
         impl DeserFullInner for $ty {
             #[inline(always)]
-            // The transmute used for booleans, unlike the coercion suggested by
-            // clippy, makes the unchecked-conversion contract explicit: no
+            // The transmute used for booleans, unlike the comparison suggested
+            // by clippy, makes the unchecked-conversion contract explicit: no
             // validation happens there.
             #[allow(clippy::transmute_int_to_bool)]
             fn _deser_full_inner<B: ReadWithPos>(backend: &mut B) -> deser::Result<Self> {

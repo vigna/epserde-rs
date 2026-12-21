@@ -108,9 +108,10 @@ pub(crate) struct FieldClassification<'a> {
     pub(crate) eps_params: HashSet<&'a syn::Ident>,
     /// The full-copy parameters: the [replaceable] parameters of a field marked
     /// with `#[epserde(force_full_copy)]`, plus those listed in
-    /// `#[epserde(full_copy(...))]`. Used for the ε/full conflict diagnostic;
-    /// its union with [`eps_params`](Self::eps_params) is the `SerType`
-    /// substitution set (all [replaceable] parameters).
+    /// `#[epserde(full_copy(...))]` occurring in an unmarked field. Used for
+    /// the ε/full conflict diagnostic; its union with
+    /// [`eps_params`](Self::eps_params) is the `SerType` substitution set (all
+    /// [replaceable] parameters).
     ///
     /// [replaceable]: collect_repl_param_occs
     pub(crate) full_params: HashSet<&'a syn::Ident>,

@@ -119,6 +119,15 @@ pub enum Error {
     /// overflows `usize` or exceeds the maximum allocation size, or because the
     /// allocator is out of memory. This usually means the serialized data is
     /// truncated or corrupted.
+    ///
+    /// It is also returned when the memory for the size passed to [`read_mem`]
+    /// or [`read_mmap`] (for [`load_mem`] and [`load_mmap`], the length of the
+    /// file) cannot be allocated.
+    ///
+    /// [`read_mem`]: crate::deser::DeserializeEps::read_mem
+    /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
+    /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
+    /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
     #[error("Capacity overflow while allocating a collection during ε-serde deserialization")]
     CapacityOverflow,
     /// The file is from ε-serde but the endianness is wrong.
@@ -541,10 +550,10 @@ unsafe fn mmap_in_mode<
 /// | [`load_mmap`]        | ε-copy          | file       | `mmap()`-allocated  |
 /// | [`mmap`]             | ε-copy          | file       | memory-mapped file  |
 ///
-/// Each method reads only the bytes of the serialized value, and ignores the
-/// bytes following them: a byte slice, a reader, or a file can contain other
-/// data after the value (see the [example] of several structures in the same
-/// file).
+/// Each method deserializes only the bytes of the serialized value, and ignores
+/// the bytes following them: a byte slice, a reader, or a file can contain
+/// other data after the value (see the [example] of several structures in the
+/// same file).
 ///
 /// ε-serde supports many [standard types]; you can make your own types
 /// deserializable with the [`Epserde`] derive macro, which can be controlled by
@@ -571,8 +580,8 @@ unsafe fn mmap_in_mode<
 /// Each checked method has an _unchecked_ version, whose name ends with
 /// `_unchecked` (e.g., [`deserialize_eps_unchecked`]), which performs no
 /// validation (that of [`read_full`] is [`deserialize_full_unchecked`], which
-/// does not need the size). The unchecked methods can be faster, and they are
-/// available for all types, but they are unsafe: they must be used only on data
+/// does not need the size). The unchecked methods can be faster, but they are
+/// unsafe: they must be used only on data
 /// coming from a correct serialization (see [below](#safety)). On such data, a
 /// checked method and its unchecked version return the same value.
 ///

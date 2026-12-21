@@ -8,8 +8,9 @@
 //! Implementations for ranges, [`Bound`], [`ControlFlow`], [`Result`], and
 //! [`BuildHasherDefault`].
 //!
-//! Note that none of these types is zero-copy, except for [`RangeFull`], which
-//! is empty, because they are not `repr(C)`.
+//! These types are deep-copy, as they are not `repr(C)` ([`BuildHasherDefault`]
+//! is not even [`Copy`]), except for [`RangeFull`], which is empty and
+//! zero-copy.
 
 use ser::WriteWithNames;
 

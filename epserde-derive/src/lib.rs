@@ -127,8 +127,8 @@ mod utils;
 /// methods of [`Deserialize`] are available for it; if `S` supports ε-copy
 /// deserialization only, `Pair<S>` supports ε-copy deserialization only, and
 /// just the methods of [`DeserializeEps`] are available for it. The type of a
-/// field that mentions no type or lifetime parameter must support full-copy
-/// deserialization.
+/// full-copy field (e.g., a field whose type mentions no type or lifetime
+/// parameter) must support full-copy deserialization.
 ///
 /// # The `deser(...)` type-level attribute
 ///
@@ -251,14 +251,14 @@ mod utils;
 /// A field-level marker (no arguments) that pins a field to full-copy
 /// deserialization and keeps its type verbatim in `Deser::Type<'_>`.
 ///
-/// By default, when a field type mentions a type parameter, that field is
-/// deserialized via the ε-copy path and the parameter is ε-copy: in
-/// `Self::Type<'a>` it is substituted with `<T as Deser>::Type<'a>`.
-/// Occurrences nested inside `PhantomData<…>` are transparent
-/// and do not count. The same happens when a field type mentions a [lifetime
-/// parameter], which is substituted with `'a`. Fields whose type mentions no
-/// type or lifetime parameter default to full-copy: there is nothing to
-/// substitute.
+/// By default, when a type parameter occurs in a field type by itself, and not
+/// only inside a projection such as `T::Assoc`, that field is deserialized via
+/// the ε-copy path and the parameter is ε-copy: in `Self::Type<'a>` it is
+/// substituted with `<T as Deser>::Type<'a>`. Occurrences nested inside
+/// `PhantomData<…>` are transparent and do not count. The same happens when a
+/// field type mentions a [lifetime parameter], which is substituted with `'a`.
+/// Fields whose type mentions no type or lifetime parameter default to
+/// full-copy: there is nothing to substitute.
 ///
 /// `#[epserde(force_full_copy)]` opts a single field out of the default:
 ///
@@ -280,8 +280,8 @@ mod utils;
 /// sequence of raw bytes with no field-level choice between
 /// `_deser_full_inner` and `_deser_eps_inner`, so the marker has no
 /// operational meaning there. It is rejected also on a field that is full-copy
-/// by default, that is, whose type mentions no type or lifetime parameter to
-/// be substituted, as it has no effect.
+/// by default, that is, whose type contains no type parameter by itself and no
+/// lifetime parameter, as it has no effect.
 ///
 /// Example:
 ///
@@ -344,12 +344,14 @@ mod utils;
 /// throughout the type. It takes a comma-separated list of type parameters of
 /// the item: `#[epserde(phantom(T, U))]`.
 ///
-/// A parameter may be listed only if every occurrence of it in field types is
-/// inside a `PhantomData`. Listed parameters are excluded from the
-/// replaceable-parameter walk entirely: neither `SerType` nor `Deser::Type<'_>`
-/// substitutes them, and no bounds on the (de)serialization traits are emitted
-/// for them, so they can be instantiated with non-serializable types such as
-/// `str`.
+/// List a parameter only if the field types hold it only in `PhantomData`
+/// slots, possibly nested in other types, as in the example below. The derive
+/// cannot check this condition: other occurrences of a listed parameter are not
+/// substituted, so the fields containing them are full-copy. Listed parameters
+/// are excluded from the replaceable-parameter walk entirely: neither `SerType`
+/// nor `Deser::Type<'_>` substitutes them, and no bounds on the
+/// (de)serialization traits are emitted for them, so they can be instantiated
+/// with non-serializable types such as `str`.
 ///
 /// It shares the rejections of `full_copy(...)`: it is rejected on a
 /// `#[epserde(zero_copy)]` type, on a const parameter, and on an identifier

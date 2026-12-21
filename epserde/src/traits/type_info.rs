@@ -174,9 +174,9 @@ pub trait TypeHash {
 ///
 /// More precisely, at each call a zero-copy type looks at `offset_of`, assuming
 /// that the type is stored at that offset in the structure, hashes in the
-/// padding necessary to make `offset_of` a multiple of [`core::mem::align_of`]
-/// the type, hashes in the type size, and finally increases `offset_of` by
-/// [`core::mem::size_of`] the type.
+/// padding necessary to make `offset_of` a multiple of the alignment of the
+/// type, hashes in the size of the type, and finally increases `offset_of` by
+/// the padding and the size.
 ///
 /// Deep-copy containers whose serialized form embeds zero-copy data (e.g.,
 /// boxed slices, options, results) must forward [`align_hash`] to each such
