@@ -169,3 +169,18 @@ fn test_erasure_struct() -> Result<()> {
 
     Ok(())
 }
+
+#[cfg(feature = "std")]
+#[test]
+fn test_store_returns_len() -> Result<()> {
+    let data = vec![1_u64, 2, 3];
+    let path = std::env::temp_dir().join(format!("epserde-test-store-{}", std::process::id()));
+    let result = (|| -> Result<()> {
+        let len: usize = data.store(&path)?;
+        assert_eq!(len as u64, std::fs::metadata(&path)?.len());
+        assert_eq!(len, data.serialize(&mut Vec::new())?);
+        Ok(())
+    })();
+    std::fs::remove_file(&path)?;
+    result
+}

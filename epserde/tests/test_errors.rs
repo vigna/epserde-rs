@@ -81,7 +81,7 @@ fn test_files() {
     assert_deser_err!(Data::load_full(&path), deser::Error::FileOpenError(_));
     assert_deser_err!(Data::load_mem(&path), deser::Error::FileOpenError(_));
 
-    let result: Result<()> = Data::new().store(&path);
+    let result: Result<usize> = Data::new().store(&path);
     let err = result.unwrap_err();
     assert!(matches!(
         err.downcast_ref::<ser::Error>(),

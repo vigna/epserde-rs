@@ -114,6 +114,8 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 
 ### Changed
 
+- `Serialize::store` returns the number of bytes written, as `serialize`.
+
 - Serializing a `SerIter` a second time returns the new error
   `ser::Error::IteratorConsumed`, in place of serializing an empty sequence,
   as the first serialization consumed the iterator.

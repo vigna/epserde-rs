@@ -254,14 +254,14 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
         Ok(schema_writer.schema)
     }
 
-    /// Convenience method to serialize to a file.
+    /// Convenience method to serialize to a file, returning the number of
+    /// bytes written.
     #[cfg(feature = "std")]
-    fn store(&self, path: impl AsRef<Path>) -> anyhow::Result<()> {
+    fn store(&self, path: impl AsRef<Path>) -> anyhow::Result<usize> {
         let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
         let mut buf_writer = BufWriter::new(file);
         // The method flushes the writer, so no error is ignored when dropping it
-        self.serialize(&mut buf_writer)?;
-        Ok(())
+        self.serialize(&mut buf_writer)
     }
 }
 
