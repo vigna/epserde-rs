@@ -8,6 +8,7 @@
 //! Implementations for arrays.
 
 use crate::prelude::*;
+use crate::traits::*;
 use core::mem::MaybeUninit;
 use deser::{helpers::*, *};
 use ser::{helpers::*, *};

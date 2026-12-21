@@ -27,6 +27,7 @@
 use core::{borrow::Borrow, cell::RefCell};
 
 use crate::prelude::*;
+use crate::traits::*;
 use ser::*;
 
 #[cfg(not(feature = "std"))]

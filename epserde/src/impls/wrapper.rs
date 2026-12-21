@@ -94,7 +94,7 @@
 //! [`string`]: crate::impls::string
 //! [`PhantomData`]: core::marker::PhantomData
 
-use crate::{check_covariance, prelude::*};
+use crate::{check_covariance, prelude::*, traits::*};
 use ser::*;
 
 macro_rules! impl_ser {

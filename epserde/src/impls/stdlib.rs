@@ -15,6 +15,7 @@ use ser::WriteWithNames;
 
 use super::prim::{impl_enum, impl_unit_ser_des};
 use crate::prelude::*;
+use crate::traits::*;
 use core::hash::BuildHasherDefault;
 use core::ops::{
     Bound, ControlFlow, Range, RangeBounds, RangeFrom, RangeFull, RangeInclusive, RangeTo,

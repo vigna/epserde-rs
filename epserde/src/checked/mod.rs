@@ -1254,6 +1254,7 @@ macro_rules! assert_no_utf8_scan {
 ///
 /// ```
 /// use epserde::prelude::*;
+/// use epserde::traits::Deep;
 /// use epserde::deser::{self, SliceWithPos};
 /// use epserde::ser::{self, WriteWithNames};
 ///
@@ -1291,6 +1292,7 @@ macro_rules! assert_no_utf8_scan {
 ///
 /// ```compile_fail
 /// use epserde::prelude::*;
+/// use epserde::traits::Deep;
 /// use epserde::deser::{self, SliceWithPos};
 /// use epserde::ser::{self, WriteWithNames};
 ///
@@ -1332,6 +1334,7 @@ macro_rules! assert_no_utf8_scan {
 /// ```
 /// use core::mem::MaybeUninit;
 /// use epserde::prelude::*;
+/// use epserde::traits::Zero;
 /// use epserde::deser::{self, SliceWithPos};
 /// use epserde::deser::helpers::{deser_eps_zero, deser_full_zero};
 /// use epserde::ser::{self, WriteWithNames};
@@ -1394,6 +1397,7 @@ macro_rules! assert_no_utf8_scan {
 /// ```compile_fail
 /// use core::mem::MaybeUninit;
 /// use epserde::prelude::*;
+/// use epserde::traits::Zero;
 /// use epserde::deser::{self, SliceWithPos};
 /// use epserde::deser::helpers::{deser_eps_zero, deser_full_zero};
 /// use epserde::ser::{self, WriteWithNames};

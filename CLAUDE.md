@@ -181,7 +181,7 @@ The speed of this code depends on inlining, and it has been tuned by benchmarkin
 
 This project follows https://github.com/vigna/rust-dev-guidelines. Key conventions:
 
-- Each public item has a single path, besides those in the prelude: the submodules of `ser`, `deser`, and `traits` are private and re-exported with a glob, except for `ser::helpers` and `deser::helpers`, which are public and not re-exported; those of `impls` are public, as they contain documentation
+- Each public item has a single path, besides those in the prelude, which lists the items of `traits` explicitly, excluding `Zero` and `Deep` (ambiguous with other glob imports, e.g., the trait `Zero` of num-traits: `tests/test_prelude.rs`) and the hashing helpers: the submodules of `ser`, `deser`, and `traits` are private and re-exported with a glob, except for `ser::helpers` and `deser::helpers`, which are public and not re-exported; those of `impls` are public, as they contain documentation
 - Modules use directories with `mod.rs`; plural names for countables (`traits`, `impls`)
 - Source file order: declaration → derivable trait impls → macros → inherent impls → crate trait impls → external crate impls → stdlib impls
 - Tests return `anyhow::Result<()>` with `?`; avoid `unwrap`/`expect`; actual value first in asserts

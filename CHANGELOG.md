@@ -19,6 +19,7 @@ what 0.13 serialized, with the exception of types containing
 | `unsafe fn _ser_inner`, `_deser_full_inner`, `_deser_eps_inner`; `unsafe` blocks to invoke them and the helpers | Safe functions; `_deser_full_inner` has the parameter `B: ReadWithPos`, the type of the backend, and `_deser_eps_inner` the parameter `const CHECKED: bool` |
 | `unsafe impl CopyType`, with the optional items `ANY_BITS`, `is_valid_bits`, `NO_PADDING`, `clear_padding` | `impl CopyType`; zero-copy types also `unsafe impl ZeroCopy`, with the required items `ANY_BITS`, `is_valid_bits`, `NO_PADDING_BYTES`, `clear_padding_bytes` |
 | `use epserde::prelude::*` brings the methods into scope | The same: the prelude exports the new traits |
+| `use epserde::prelude::*` brings `Zero` and `Deep` into scope | `use epserde::traits::{Deep, Zero}` |
 | `use epserde::deser::Deserialize` brings the methods into scope | The methods are in `DeserializeFull` and `DeserializeEps`; code with a bound `T: Deserialize` invokes them on `T` without imports |
 | `<T as DeserInner>::DeserType<'a>`, bounds `T: DeserInner<DeserType<'a> = ...>` | `<T as Deser>::Type<'a>`, bounds `T: Deser<Type<'a> = ...>`, with the addition of `T: DeserFullInner` or `T: DeserEpsInner` if the code deserializes `T`, too, as `Deser` provides the type only; the alias `DeserType<'a, T>` is unchanged |
 | `<T as DeserInner>::eps_align_of()` | The constant `<T as DeserEpsInner>::EPS_ALIGN_OF` |
@@ -115,6 +116,11 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 ### Changed
 
 - `Serialize::store` returns the number of bytes written, as `serialize`.
+
+- The prelude does not export `Zero` and `Deep`, whose names would be
+  ambiguous with those of other glob imports (e.g., the trait `Zero` of
+  num-traits): hand-written implementations of `CopyType` import them from
+  `traits`.
 
 - Serializing a `SerIter` a second time returns the new error
   `ser::Error::IteratorConsumed`, in place of serializing an empty sequence,

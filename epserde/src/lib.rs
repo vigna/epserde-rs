@@ -49,7 +49,9 @@ pub mod prelude {
     pub use crate::ser::SerHelper;
     pub use crate::ser::SerInner;
     pub use crate::ser::Serialize;
-    pub use crate::traits::*;
+    pub use crate::traits::{
+        AlignHash, CopySelector, CopyType, CryptoHasher, DeepCopy, PadTo, TypeHash, ZeroCopy,
+    };
     pub use crate::utils::*;
     #[cfg(feature = "derive")]
     pub use epserde_derive::Epserde;

@@ -404,6 +404,7 @@ mod declared {
     use epserde::prelude::*;
     use epserde::ser::WriteWithNames;
     use epserde::ser::helpers::ser_zero;
+    use epserde::traits::Zero;
 
     #[repr(C, align(16))]
     #[derive(Clone, Copy, Debug, PartialEq)]

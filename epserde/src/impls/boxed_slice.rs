@@ -9,6 +9,7 @@
 
 use crate::deser::helpers::*;
 use crate::prelude::*;
+use crate::traits::*;
 use deser::*;
 use ser::*;
 

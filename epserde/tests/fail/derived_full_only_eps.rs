@@ -6,6 +6,7 @@
 
 use core::hash::Hash;
 use epserde::prelude::*;
+use epserde::traits::Deep;
 use epserde::ser::WriteWithNames;
 
 /// Supports full-copy deserialization only: it has no deserialization type.

@@ -24,7 +24,11 @@
 //! feature "schema".
 
 use epserde::{
-    deser::helpers::deser_eps_slice_zero, prelude::*, ser::SerType, ser::WriteWithNames,
+    deser::helpers::deser_eps_slice_zero,
+    prelude::*,
+    ser::SerType,
+    ser::WriteWithNames,
+    traits::{Deep, hash_str},
 };
 
 #[derive(Debug)]

@@ -25,6 +25,7 @@
 
 use crate::check_covariance;
 use crate::prelude::*;
+use crate::traits::*;
 use deser::{helpers::*, *};
 use ser::{helpers::*, *};
 

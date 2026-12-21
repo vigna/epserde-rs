@@ -17,9 +17,9 @@ extern crate alloc;
 use alloc::{vec, vec::Vec};
 
 use anyhow::Result;
-use core::hash::Hash;
 use epserde::prelude::*;
 use epserde::ser::WriteWithNames;
+use epserde::traits::{Deep, hash_str};
 
 /// A hand-written generic type, whose deserialization type mentions that of
 /// its parameter.
@@ -32,7 +32,7 @@ impl<T> CopyType for Holder<T> {
 
 impl<T: TypeHash> TypeHash for Holder<T> {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "Holder".hash(hasher);
+        hash_str(hasher, "Holder");
         T::type_hash(hasher);
     }
 }

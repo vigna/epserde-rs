@@ -8,6 +8,7 @@
 //! No-std support for reading while keeping track of the current position.
 
 use crate::prelude::*;
+use crate::traits::*;
 use sealed::sealed;
 
 /// [`std::io::Read`]-like trait for deserialization that does not depend on

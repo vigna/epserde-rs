@@ -8,6 +8,7 @@
 //! A reader keeping track of the current position.
 
 use crate::prelude::*;
+use crate::traits::*;
 
 use super::{ReadNoStd, read};
 use sealed::sealed;

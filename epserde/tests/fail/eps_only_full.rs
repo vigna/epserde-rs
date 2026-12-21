@@ -7,6 +7,7 @@
 use core::hash::Hash;
 use epserde::deser::helpers::deser_eps_slice_zero;
 use epserde::prelude::*;
+use epserde::traits::Deep;
 use epserde::ser::WriteWithNames;
 
 /// Supports ε-copy deserialization only: a view on a sequence of bytes.

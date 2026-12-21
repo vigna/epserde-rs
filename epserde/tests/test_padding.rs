@@ -585,6 +585,7 @@ mod hand {
     use epserde::prelude::*;
     use epserde::ser::WriteWithNames;
     use epserde::ser::helpers::ser_zero;
+    use epserde::traits::Zero;
 
     #[repr(C)]
     #[derive(Clone, Copy, Debug, PartialEq)]

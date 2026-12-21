@@ -20,7 +20,7 @@
 //! [slices]: crate::impls::slice
 //! [`PhantomData`]: core::marker::PhantomData
 
-use crate::{check_covariance, prelude::*};
+use crate::{check_covariance, prelude::*, traits::*};
 use deser::{helpers::*, *};
 use ser::{helpers::*, *};
 

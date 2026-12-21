@@ -7,6 +7,7 @@
 use core::hash::Hash;
 use epserde::deser::SliceWithPos;
 use epserde::prelude::*;
+use epserde::traits::Zero;
 use epserde::ser::WriteWithNames;
 
 // Declaring a type zero-copy has no effect without the unsafe implementation

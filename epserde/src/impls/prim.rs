@@ -8,7 +8,7 @@
 //! Implementations for primitive types, `()`, function pointers,
 //! [`PhantomData`] and [`Option`].
 
-use crate::{check_covariance, prelude::*};
+use crate::{check_covariance, prelude::*, traits::*};
 use core::marker::PhantomData;
 use core::mem::size_of;
 use core::num::{

@@ -1,10 +1,10 @@
 error[E0599]: `Pair<EpsOnly<'_>>` does not support full-copy deserialization
-  --> tests/fail/derived_eps_only_full.rs:62:30
+  --> tests/fail/derived_eps_only_full.rs:63:30
    |
-53 | struct Pair<T> {
+54 | struct Pair<T> {
    | -------------- associated function or constant `deserialize_full` not found for this struct because it doesn't satisfy `Pair<EpsOnly<'_>>: DeserFullInner` or `Pair<EpsOnly<'_>>: epserde::deser::DeserializeFull`
 ...
-62 |     let _ = <Pair<EpsOnly>>::deserialize_full(&mut &[][..]);
+63 |     let _ = <Pair<EpsOnly>>::deserialize_full(&mut &[][..]);
    |                              ^^^^^^^^^^^^^^^^ associated function or constant cannot be called on `Pair<EpsOnly<'_>>` due to unsatisfied trait bounds
    |
    = note: the following trait bounds were not satisfied:
