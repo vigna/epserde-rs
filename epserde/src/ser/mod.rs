@@ -51,7 +51,7 @@ pub enum Error {
     ///
     /// [`Serialize::store`]: crate::ser::Serialize::store
     #[cfg(feature = "std")]
-    #[error("Error opening file {} during ε-serde serialization: {source}", path.display())]
+    #[error("error opening file {} during ε-serde serialization: {source}", path.display())]
     FileOpenError {
         /// The path of the file.
         path: std::path::PathBuf,
@@ -74,7 +74,7 @@ pub enum Error {
     /// [`AlignedCursor`]: crate::utils::AlignedCursor
     /// [`IoError`]: https://docs.rs/epserde/latest/epserde/ser/enum.Error.html#variant.IoError
     /// [`InvalidInput`]: https://doc.rust-lang.org/std/io/enum.ErrorKind.html#variant.InvalidInput
-    #[error("Write error during ε-serde serialization")]
+    #[error("write error during ε-serde serialization")]
     WriteError,
     /// The declared length of an iterator did not match
     /// the actual length.
@@ -84,7 +84,7 @@ pub enum Error {
     /// consumed to detect the mismatch), so `actual` is just a lower bound
     /// (the declared length plus one).
     #[error(
-        "Iterator length mismatch during ε-serde serialization: expected {expected} items, got {actual}"
+        "iterator length mismatch during ε-serde serialization: expected {expected} items, got {actual}"
     )]
     IteratorLengthMismatch {
         /// The number of items actually yielded by the iterator (a lower
@@ -98,7 +98,7 @@ pub enum Error {
     ///
     /// [`RangeInclusive`]: core::ops::RangeInclusive
     #[error(
-        "Cannot serialize an exhausted `RangeInclusive`, as deserialization cannot reconstruct it"
+        "cannot serialize an exhausted `RangeInclusive`, as deserialization cannot reconstruct it"
     )]
     ExhaustedRange,
     /// A [`SerIter`] can be serialized only once, as serialization consumes
@@ -106,7 +106,7 @@ pub enum Error {
     ///
     /// [`SerIter`]: crate::impls::iter::SerIter
     #[error(
-        "Cannot serialize a `SerIter` a second time, as the first serialization consumed its iterator"
+        "cannot serialize a `SerIter` a second time, as the first serialization consumed its iterator"
     )]
     IteratorConsumed,
 }

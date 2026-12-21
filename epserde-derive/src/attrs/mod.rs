@@ -243,7 +243,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
         return Err(syn::Error::new_spanned(
             &input.ident,
             format!(
-                "Type `{}` is declared as zero-copy, but it is not `repr(C)`",
+                "type `{}` is declared as zero-copy, but it is not `repr(C)`",
                 input.ident
             ),
         ));
@@ -252,7 +252,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
         return Err(syn::Error::new_spanned(
             &input.ident,
             format!(
-                "Type `{}` is declared as both zero-copy and deep-copy",
+                "type `{}` is declared as both zero-copy and deep-copy",
                 input.ident
             ),
         ));

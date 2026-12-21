@@ -276,7 +276,7 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
         Data::Union(_) => {
             return Err(syn::Error::new_spanned(
                 &derive_input.ident,
-                "Union types are not supported",
+                "union types are not supported",
             ));
         }
         _ if ctx.attrs.is_zero_copy => gen_zero_copy_impl(&ctx),

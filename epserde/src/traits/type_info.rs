@@ -126,7 +126,7 @@ impl core::hash::Hasher for CryptoHasher {
     }
 
     fn finish(&self) -> u64 {
-        unreachable!("CryptoHasher produces a 256-bit digest; use CryptoHasher::finalize")
+        unreachable!("`CryptoHasher` produces a 256-bit digest; use `CryptoHasher::finalize`")
     }
 }
 

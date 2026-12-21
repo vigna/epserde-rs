@@ -126,6 +126,6 @@ pub(crate) fn gen_epserde_enum_impl(
     let full_body = gen_deser_body(quote!(Self), &variant_full_des);
     let eps_body = gen_deser_body(quote!(Self::Type::<'_>), &variant_eps_des);
     Ok(gen_deep_copy_impl(
-        ctx, &parts, "Enum", ser_body, full_body, eps_body,
+        ctx, &parts, "enum", ser_body, full_body, eps_body,
     ))
 }

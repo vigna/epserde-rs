@@ -599,7 +599,7 @@ macro_rules! assert_no_padding {
     ($($ty:ty),+ $(,)?) => {
         $crate::__assert_constant!(
             NO_PADDING,
-            "Serialization of ",
+            "serialization of ",
             " copies zero-copy values to replace their padding with zeros",
             $($ty),+
         );
@@ -637,7 +637,7 @@ macro_rules! assert_no_bit_scan {
     ($($ty:ty),+ $(,)?) => {
         $crate::__assert_constant!(
             NO_BIT_SCAN,
-            "Checked deserialization of ",
+            "checked deserialization of ",
             " validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length",
             $($ty),+
         );
@@ -674,7 +674,7 @@ macro_rules! assert_no_utf8_scan {
     ($($ty:ty),+ $(,)?) => {
         $crate::__assert_constant!(
             NO_UTF8_SCAN,
-            "Checked deserialization of ",
+            "checked deserialization of ",
             " checks that strings are valid UTF-8, in time linear in their length",
             $($ty),+
         );

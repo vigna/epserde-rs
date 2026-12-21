@@ -381,7 +381,7 @@ pub(crate) fn type_info_derive_impl(
         Data::Enum(e) => Ok(gen_enum_type_info_impl(ctx, e)),
         Data::Union(_) => Err(syn::Error::new_spanned(
             &derive_input.ident,
-            "Union types are not supported",
+            "union types are not supported",
         )),
     }
 }

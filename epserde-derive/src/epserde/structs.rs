@@ -54,7 +54,7 @@ pub(crate) fn gen_epserde_struct_impl(
     Ok(gen_deep_copy_impl(
         ctx,
         &parts,
-        "Structure",
+        "structure",
         quote! {
             #(
                 WriteWithNames::write(backend, stringify!(#field_names), &self.#field_names)?;

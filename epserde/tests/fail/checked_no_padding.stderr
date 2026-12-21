@@ -1,10 +1,10 @@
-error[E0080]: evaluation panicked: Zero-copy type `Padded` has padding (its fields do not fill it), so serialization copies its values to replace the padding with zeros (`#[epserde(no_padding)]`)
+error[E0080]: evaluation panicked: zero-copy type `Padded` has padding (its fields do not fill it), so serialization copies its values to replace the padding with zeros (`#[epserde(no_padding)]`)
  --> tests/fail/checked_no_padding.rs:8:8
   |
 8 | struct Padded {
   |        ^^^^^^ evaluation of `_` failed here
 
-error[E0080]: evaluation panicked: Serialization of field type `Vec<AlsoPadded>` of `Holder` copies zero-copy values to replace their padding with zeros (`#[epserde(no_padding)]`)
+error[E0080]: evaluation panicked: serialization of field type `Vec<AlsoPadded>` of `Holder` copies zero-copy values to replace their padding with zeros (`#[epserde(no_padding)]`)
   --> tests/fail/checked_no_padding.rs:25:8
    |
 25 |     v: Vec<AlsoPadded>,

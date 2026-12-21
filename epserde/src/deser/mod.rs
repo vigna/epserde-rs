@@ -92,7 +92,7 @@ pub enum Error {
     ///
     /// [`DeserializeFull::load_full`]: crate::deser::DeserializeFull::load_full
     #[cfg(feature = "std")]
-    #[error("Error opening or inspecting file {} during ε-serde deserialization: {source}", path.display())]
+    #[error("error opening or inspecting file {} during ε-serde deserialization: {source}", path.display())]
     FileOpenError {
         /// The path of the file.
         path: std::path::PathBuf,
@@ -112,7 +112,7 @@ pub enum Error {
     /// [`ReaderWithPos`] whose position would overflow `usize`.
     ///
     /// [`IoError`]: https://docs.rs/epserde/latest/epserde/deser/enum.Error.html#variant.IoError
-    #[error("Read error during ε-serde deserialization")]
+    #[error("read error during ε-serde deserialization")]
     ReadError,
     /// A length prefix read from the stream requests more capacity than can be
     /// addressed or allocated, either because the resulting size in bytes
@@ -128,16 +128,16 @@ pub enum Error {
     /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
     /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
     /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
-    #[error("Capacity overflow while allocating a collection during ε-serde deserialization")]
+    #[error("capacity overflow while allocating a collection during ε-serde deserialization")]
     CapacityOverflow,
     /// The file is from ε-serde but the endianness is wrong.
     #[cfg_attr(
         target_endian = "big",
-        error("The current arch is big-endian but the data is little-endian.")
+        error("the current architecture is big-endian, but the data is little-endian")
     )]
     #[cfg_attr(
         target_endian = "little",
-        error("The current arch is little-endian but the data is big-endian.")
+        error("the current architecture is little-endian, but the data is big-endian")
     )]
     EndiannessMismatch,
     /// Some fields are not properly aligned.
@@ -146,56 +146,56 @@ pub enum Error {
     ///
     /// [alignment section]: Deserialize#alignment
     #[error(
-        "Alignment error. Most likely you are deserializing from a memory region with insufficient alignment (`DeserEpsInner::EPS_ALIGN_OF` is a sufficient alignment)."
+        "alignment error: most likely you are deserializing from a memory region with insufficient alignment (`DeserEpsInner::EPS_ALIGN_OF` is a sufficient alignment)"
     )]
     AlignmentError,
     /// The file was serialized with a version of ε-serde that is not
     /// compatible.
-    #[error("Major version mismatch. Expected {major} but got {0}.", major = VERSION.0)]
+    #[error("major version mismatch: expected {major}, got {0}", major = VERSION.0)]
     MajorVersionMismatch(u16),
     /// The data was serialized by a newer version of ε-serde with the same
     /// major version, which may use features this version does not support.
-    #[error("Minor version mismatch. Expected {minor} but got {0}.", minor = VERSION.1)]
+    #[error("minor version mismatch: expected at most {minor}, got {0}", minor = VERSION.1)]
     MinorVersionMismatch(u16),
     /// The pointer width of the serialized file is different from the pointer
     /// width of the current architecture. For example, the file was serialized
     /// on a 64-bit machine and we are trying to deserialize it on a 32-bit
     /// machine.
-    #[error("The file was serialized on an architecture where a `usize` has size {0}, but on the current architecture it has size {size}.", size = core::mem::size_of::<usize>())]
+    #[error("the data was serialized on an architecture where a `usize` has size {0}, but on the current architecture it has size {size}", size = core::mem::size_of::<usize>())]
     UsizeSizeMismatch(usize),
     /// The magic cookie is wrong. The byte sequence does not come from ε-serde.
-    #[error("Wrong magic cookie 0x{0:016x}. The byte stream does not come from ε-serde.")]
+    #[error("wrong magic cookie 0x{0:016x}: the byte stream does not come from ε-serde")]
     InvalidMagicCookie(u64),
     /// A tag of a deep-copy enum is wrong (e.g., for [`Option`]). The tags of
     /// zero-copy enums are validated with the rest of their bits, and yield
     /// [`InvalidValue`].
     ///
     /// [`InvalidValue`]: Error::InvalidValue
-    #[error("Invalid tag: 0x{0:02x}")]
+    #[error("invalid tag: 0x{0:02x}")]
     InvalidTag(usize),
     /// The bit pattern of a value is invalid for its type (e.g., a [`bool`]
     /// byte different from `0` and `1`, or an invalid tag of a zero-copy enum).
     /// Only checked deserialization detects this error.
-    #[error("Invalid value for type `{0}`")]
+    #[error("invalid value for type `{0}`")]
     InvalidValue(&'static str),
     /// A string is not valid UTF-8. Only checked deserialization detects this
     /// error.
-    #[error("Invalid UTF-8 string: {0}")]
+    #[error("invalid UTF-8 string: {0}")]
     InvalidUtf8(#[source] core::str::Utf8Error),
     /// The type hash is wrong. Probably the user is trying to deserialize a
     /// file with the wrong type.
     #[error(
-        r#"Wrong type hash
-Actual: 0x{ser_type_hash}; expected: 0x{self_type_hash}.
+        r#"wrong type hash
+actual: 0x{ser_type_hash}; expected: 0x{self_type_hash}
 
-The serialized type is
+the serialized type is
     {ser_type_name},
 but the deserializing type on which the deserialization method was invoked is
     {self_type_name},
 which has serialization type
     {self_ser_type_name}.
 
-You are trying to deserialize a file with the wrong type."#
+you are trying to deserialize data with the wrong type"#
     )]
     TypeHashMismatch {
         /// The name of the type that was serialized.
@@ -215,18 +215,18 @@ You are trying to deserialize a file with the wrong type."#
     /// representations on the serialization architecture and on the current
     /// one, usually because of alignment issues.
     #[error(
-        r#"Wrong alignment hash
-Actual: 0x{ser_align_hash}; expected: 0x{self_align_hash}.
+        r#"wrong alignment hash
+actual: 0x{ser_align_hash}; expected: 0x{self_align_hash}
 
-The serialized type is
+the serialized type is
     {ser_type_name},
 but the deserializing type on which the deserialization method was invoked is
     {self_type_name},
 which has serialization type
     {self_ser_type_name}.
 
-You are trying to deserialize a file that was serialized on an
-architecture with incompatible alignment requirements."#
+you are trying to deserialize data that was serialized on an
+architecture with incompatible alignment requirements"#
     )]
     AlignHashMismatch {
         /// The name of the type that was serialized.
@@ -1343,7 +1343,7 @@ fn open_with_len(path: impl AsRef<Path>) -> anyhow::Result<(std::fs::File, usize
         .len();
     anyhow::ensure!(
         file_len <= isize::MAX as u64,
-        "File too large for the current architecture (longer than isize::MAX)"
+        "file too large for the current architecture (longer than `isize::MAX`)"
     );
     Ok((file, file_len as usize))
 }
