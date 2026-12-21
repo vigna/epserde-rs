@@ -403,8 +403,9 @@ pub const fn __chain_assertions<T: SerInner + ?Sized>() {
 ///   validates strings.
 ///
 /// The values, which can be any constant Boolean expression, are combined
-/// by conjunction with the constants of the types. The list of types can be
-/// empty (e.g., `chain_constants!(; no_utf8_scan = false)`).
+/// by conjunction with the constants of the types. Other options are errors.
+/// The list of types can be empty (e.g., `chain_constants!(; no_utf8_scan =
+/// false)`).
 ///
 /// # Examples
 ///
@@ -476,6 +477,8 @@ macro_rules! chain_constants {
 
 /// Expands to the given value if the two given names of options of
 /// [`chain_constants!`] are the same, and to `true` if they are different.
+/// If the second name is not an option, it expands to a compile error for the
+/// constant `no_padding`, so that the error is reported once.
 #[doc(hidden)]
 #[macro_export]
 macro_rules! __chain_option {
@@ -495,6 +498,17 @@ macro_rules! __chain_option {
         true
     };
     ($option:ident no_utf8_scan $value:expr) => {
+        true
+    };
+    // An unknown option is reported once, when the first constant is defined
+    (no_padding $option:ident $value:expr) => {
+        ::core::compile_error!(::core::concat!(
+            "unknown option `",
+            ::core::stringify!($option),
+            "` of chain_constants!: the options are `no_padding`, `no_bit_scan`, and `no_utf8_scan`"
+        ))
+    };
+    ($constant:ident $option:ident $value:expr) => {
         true
     };
 }

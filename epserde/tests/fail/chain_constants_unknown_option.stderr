@@ -1,0 +1,7 @@
+error: unknown option `no_utf8_scn` of chain_constants!: the options are `no_padding`, `no_bit_scan`, and `no_utf8_scan`
+  --> tests/fail/chain_constants_unknown_option.rs:17:5
+   |
+17 |     epserde::chain_constants!(Vec<u8>; no_utf8_scn = false);
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: this error originates in the macro `$crate::__chain_option` which comes from the expansion of the macro `epserde::chain_constants` (in Nightly builds, run with -Z macro-backtrace for more info)
