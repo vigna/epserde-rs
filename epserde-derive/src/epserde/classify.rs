@@ -142,7 +142,7 @@ pub(crate) struct FieldClassification<'a> {
     /// `#[epserde(full_copy(...))]`-pinned parameter. Such a field is sound
     /// only when its type holds the pinned parameter full-copy; the caller
     /// emits a [consistency assertion] for each, so a field that instead
-    /// ε-copy deserializes the pinned parameter (e.g. `ControlFlow<F, E>`)
+    /// ε-copy deserializes the pinned parameter (e.g., `ControlFlow<F, E>`)
     /// gets a readable diagnostic rather than a raw slot mismatch.
     ///
     /// [consistency assertion]: crate::epserde::checks::gen_full_copy_consistency_check
@@ -175,7 +175,7 @@ impl<'a> FieldClassification<'a> {
     ///
     /// The walk matches against the type parameters in [`repl_params`], which
     /// excludes const parameters (never [replaceable]: a bare occurrence of a
-    /// const parameter in a field type, e.g. as a forwarded generic argument,
+    /// const parameter in a field type, e.g., as a forwarded generic argument,
     /// is indistinguishable from a type at the syntactic level, but must be
     /// left untouched by the substitution) as well as the parameters declared
     /// with the type-level `#[epserde(phantom(...))]` attribute, which are

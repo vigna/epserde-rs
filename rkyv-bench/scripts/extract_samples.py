@@ -18,7 +18,7 @@ criterion saves the timings of each benchmark as soon as it ends, so there are
 timings also for failed or interrupted launches.
 
 The output maps `group/arm/param` to the `times` and `iters` criterion
-recorded in each launch, e.g.
+recorded in each launch, e.g.,
 
     {"ef_rank_unchecked/rkyv/1G_l=8":
         {"runs": {"s1-1": {"iters": [...], "times": [...], ...}, ...}}}

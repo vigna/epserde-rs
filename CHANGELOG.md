@@ -823,7 +823,7 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   have made them equivalent as parameters in `PhantomData`.
 
 - The derive macro no longer requires a spurious `DeepCopy` bound on a type
-  parameter that occurs only inside a `PhantomData` sequence (e.g.
+  parameter that occurs only inside a `PhantomData` sequence (e.g.,
   `PhantomData<Vec<U>>`) sharing a field with an ε-copy sequence.
 
 - The derive macro no longer breaks on an enum named-variant field called

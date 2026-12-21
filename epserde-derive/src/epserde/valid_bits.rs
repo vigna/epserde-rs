@@ -11,9 +11,9 @@
 //! Zero-copy enums are `repr(C)`, possibly with an integer type for the tag:
 //! by RFC 2195, such an enum is laid out as a `repr(C)` structure containing
 //! the tag, followed by a `repr(C)` union of `repr(C)` structures containing
-//! the fields of each variant. The tag is a field-less enum with the same
+//! the fields of each variant. The tag is a fieldless enum with the same
 //! discriminants, which is `repr(C)`, or has the given integer type. Thus, we
-//! generate a local field-less enum mirroring the tag (the same used by the
+//! generate a local fieldless enum mirroring the tag (the same used by the
 //! type hash), whose values give the valid tags, and we compute the offsets of
 //! the fields of each variant using the `repr(C)` layout algorithm (each field
 //! is placed at the first offset after the previous field that is a multiple of
@@ -26,13 +26,13 @@ use crate::utils::mentions_self;
 use quote::{format_ident, quote};
 use syn::{Data, DataEnum};
 
-/// Returns the name of the field-less enum mirroring the tag of a zero-copy
+/// Returns the name of the fieldless enum mirroring the tag of a zero-copy
 /// enum.
 pub(crate) fn tag_name() -> syn::Ident {
     format_ident!("__Epserde__Tag")
 }
 
-/// Generates the definition of a local field-less enum with the
+/// Generates the definition of a local fieldless enum with the
 /// representation and the discriminants of the tag of the given enum (see
 /// [`gen_tag_mirror`]), and of a constant `__EPSERDE__TAGS` containing its
 /// values in order of declaration.
@@ -203,7 +203,7 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
                     let valid = |bytes: &[u8]| -> bool {
                         let tag_bytes = &bytes[..tag_size];
                         let ::core::option::Option::Some(variant) = ::core::iter::Iterator::position(&mut <[_]>::iter(&__EPSERDE__TAGS), |t| {
-                            // SAFETY: a field-less enum has no padding, so all
+                            // SAFETY: a fieldless enum has no padding, so all
                             // its bytes are initialized
                             let valid = unsafe {
                                 ::core::slice::from_raw_parts(

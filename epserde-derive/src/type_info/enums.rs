@@ -83,7 +83,7 @@ pub(crate) fn int_repr(repr_hints: &[String]) -> Option<syn::Ident> {
 /// The mirror needs the repr that fixes the discriminant values. A primitive
 /// integer repr sets both the discriminant type and its wrapping, so when one
 /// is present it alone is mirrored: pairing it with C (as the original
-/// data-carrying enum may, e.g. repr(C, u8)) is a conflicting-repr error on a
+/// data-carrying enum may, e.g., repr(C, u8)) is a conflicting-repr error on a
 /// fieldless enum, where C would independently pick the discriminant type.
 /// Otherwise C is mirrored, giving C-int-sized discriminants. align/packed
 /// govern layout, not discriminant values, and are dropped.

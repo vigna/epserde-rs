@@ -73,7 +73,7 @@ pub enum Signed {
     Next(NonZeroU16) = 301,
 }
 
-/// A field-less zero-copy enumeration with sparse, negative discriminants.
+/// A fieldless zero-copy enumeration with sparse, negative discriminants.
 #[derive(Epserde, Debug, Clone, Copy, PartialEq)]
 #[repr(C)]
 #[epserde(zero_copy, no_padding)]

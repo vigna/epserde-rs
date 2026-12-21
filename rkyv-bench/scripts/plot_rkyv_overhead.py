@@ -91,7 +91,7 @@ BAR_WIDTH = 0.6
 #: Fraction of its slot a bar fills; the rest separates it from its neighbour.
 BAR_FILL = 0.8
 
-#: criterion parameter labels, e.g. `1M_l=8` or `1G_l=8_t=4`.
+#: criterion parameter labels, e.g., `1M_l=8` or `1G_l=8_t=4`.
 PARAM_RE = re.compile(r"^(\d+[KMG]?)_l=(\d+)(?:_t=(\d+))?$")
 
 
