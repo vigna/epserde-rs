@@ -116,9 +116,10 @@ pub trait CopyType: Sized {
 ///   values of zero-sized types;
 ///
 /// - [`is_valid_bits`] returns `true` only on the representation of valid
-///   values, and [`ANY_BITS`] is `true` only if every bit pattern is a valid
-///   value, as checked deserialization creates values, and references to
-///   values, from the bytes these items accept;
+///   values, for every slice of bytes at any address, and [`ANY_BITS`] is
+///   `true` only if every bit pattern is a valid value, as checked
+///   deserialization creates values, and references to values, from the bytes
+///   these items accept;
 ///
 /// - [`NO_PADDING_BYTES`] is `true` only if the type has no padding, and
 ///   [`clear_padding_bytes`] writes a zero at the position of each padding
@@ -179,11 +180,16 @@ pub unsafe trait ZeroCopy:
     /// [`chunks_exact(size_of::<Self>())`], if the size of the type is not zero
     /// (values of zero-sized zero-copy types are always valid).
     ///
-    /// Padding bytes are not inspected. A type for which [`ANY_BITS`] is `true`
-    /// returns `true`.
+    /// The bytes can be at any address, so they must be read as bytes (e.g.,
+    /// with [`from_ne_bytes`] or [`read_unaligned`]), and never through a
+    /// reference to a value or an aligned read of a type with alignment larger
+    /// than one. Padding bytes can have any value, and are not inspected. A
+    /// type for which [`ANY_BITS`] is `true` returns `true`.
     ///
     /// [`size_of::<Self>()`]: core::mem::size_of
     /// [`chunks_exact(size_of::<Self>())`]: slice::chunks_exact
+    /// [`from_ne_bytes`]: u32::from_ne_bytes
+    /// [`read_unaligned`]: core::ptr::read_unaligned
     /// [`ANY_BITS`]: ZeroCopy::ANY_BITS
     fn is_valid_bits(bytes: &[u8]) -> bool;
 

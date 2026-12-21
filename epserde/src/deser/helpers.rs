@@ -265,10 +265,10 @@ pub fn deser_eps_vec_deep<'a, T: DeepCopy + DeserEpsInner, const CHECKED: bool>(
 /// current position, which must follow the padding for `T`, and moves the
 /// position after the sequence.
 ///
-/// In checked mode (see [`ReadWithPos::CHECKED`]), the values are
-/// validated with [`ZeroCopy::is_valid_bits`]. In both modes, the address of
-/// the values is tested, and [`AlignmentError`] is returned if it is not
-/// sufficiently aligned for `T`.
+/// In both modes, the address of the values is tested, and [`AlignmentError`]
+/// is returned if it is not sufficiently aligned for `T`. Then, in checked mode
+/// (see [`ReadWithPos::CHECKED`]), the values are validated with
+/// [`ZeroCopy::is_valid_bits`].
 ///
 /// [`AlignmentError`]: deser::Error::AlignmentError
 fn eps_values<'a, T: ZeroCopy, const CHECKED: bool>(
@@ -289,14 +289,14 @@ fn eps_values<'a, T: ZeroCopy, const CHECKED: bool>(
     let Some(block) = backend.data.get(..bytes) else {
         return Err(deser::Error::ReadError);
     };
-    if CHECKED {
-        check_zero_bits::<T>(block)?;
-    }
-    // The address is tested before the reference is created, as the block
-    // contains the bytes of len values of T only when read from its start
+    // The address is tested before the values are validated, so misaligned
+    // data is rejected without scanning it
     let ptr = block.as_ptr();
     if ptr.addr() % core::mem::align_of::<T>() != 0 {
         return Err(deser::Error::AlignmentError);
+    }
+    if CHECKED {
+        check_zero_bits::<T>(block)?;
     }
     // SAFETY: the block contains the bytes of len values of T, at an address
     // aligned for T, as just tested, and it lives for 'a; T is zero-copy, so
