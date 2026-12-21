@@ -262,7 +262,7 @@ let s = [0_usize; 1000];
 
 // Serialize it
 let file = std::env::temp_dir().join("array");
-s.serialize(&mut std::fs::File::create(&file)?)?;
+s.store(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
@@ -280,7 +280,7 @@ assert_eq!(s, *t);
 
 // This is a traditional deserialization instead
 let t: [usize; 1000] =
-    <[usize; 1000]>::deserialize_full(&mut std::fs::File::open(&file)?)?;
+    <[usize; 1000]>::load_full(&file)?;
 assert_eq!(s, t);
 
 // In this case we map the file into memory: this is the only unsafe
@@ -341,7 +341,7 @@ let s = vec![0; 1000];
 
 // Serialize it
 let file = std::env::temp_dir().join("vector");
-s.serialize(&mut std::fs::File::create(&file)?)?;
+s.store(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
@@ -404,7 +404,7 @@ let s = vec![Data { foo: 0, bar: 0 }; 1000];
 
 // Serialize it
 let file = std::env::temp_dir().join("zero_copy_structs");
-s.serialize(&mut std::fs::File::create(&file)?)?;
+s.store(&file)?;
 // Load the serialized form in a buffer
 let b = std::fs::read(&file)?;
 
@@ -886,9 +886,7 @@ let t: &[i32] = <&[i32]>::deserialize_eps(b.as_ref())?;
 
 // Or as a vector, which supports full-copy deserialization, too
 let t: &[i32] = <Vec<i32>>::deserialize_eps(b.as_ref())?;
-let t: Vec<i32> = <Vec<i32>>::deserialize_full(
-        &mut std::fs::File::open(&file)?
-    )?;
+let t: Vec<i32> = <Vec<i32>>::load_full(&file)?;
 let t: MemCase<Vec<i32>> = <Vec<i32>>::load_mmap(&file, Flags::empty())?;
 
 // Or as a boxed slice
@@ -911,9 +909,7 @@ let t: Data<&[i32]> = <Data<&[i32]>>::deserialize_eps(b.as_ref())?;
 
 // Or as a vector, which supports full-copy deserialization, too
 let t: Data<&[i32]> = <Data<Vec<i32>>>::deserialize_eps(b.as_ref())?;
-let t: Data<Vec<i32>> = <Data<Vec<i32>>>::deserialize_full(
-        &mut std::fs::File::open(&file)?
-    )?;
+let t: Data<Vec<i32>> = <Data<Vec<i32>>>::load_full(&file)?;
 let t: MemCase<Data<Vec<i32>>> = <Data<Vec<i32>>>::load_mmap(&file, Flags::empty())?;
 
 // Or as a boxed slice
@@ -1087,9 +1083,7 @@ let b = std::fs::read(&file)?;
 
 // We deserialize as a vector, even if we are getting back a reference
 let t: &[i32] = <Vec<i32>>::deserialize_eps(b.as_ref())?;
-let t: Vec<i32> = <Vec<i32>>::deserialize_full(
-        &mut std::fs::File::open(&file)?
-    )?;
+let t: Vec<i32> = <Vec<i32>>::load_full(&file)?;
 let t: MemCase<Vec<i32>> = <Vec<i32>>::load_mmap(&file, Flags::empty())?;
 
 // Or as a boxed slice
@@ -1109,9 +1103,7 @@ let b = std::fs::read(&file)?;
 
 // We deserialize the field as a vector, even if we are getting back a reference
 let t: Data<&[i32]> = <Data<Vec<i32>>>::deserialize_eps(b.as_ref())?;
-let t: Data<Vec<i32>> = <Data<Vec<i32>>>::deserialize_full(
-        &mut std::fs::File::open(&file)?
-    )?;
+let t: Data<Vec<i32>> = <Data<Vec<i32>>>::load_full(&file)?;
 let t: MemCase<Data<Vec<i32>>> = <Data<Vec<i32>>>::load_mmap(&file, Flags::empty())?;
 
 // Or as a boxed slice
