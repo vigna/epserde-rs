@@ -146,7 +146,7 @@ pub enum Error {
     ///
     /// [alignment section]: Deserialize#alignment
     #[error(
-        "Alignment error. Most likely you are deserializing from a memory region with insufficient alignment (DeserEpsInner::EPS_ALIGN_OF is a sufficient alignment)."
+        "Alignment error. Most likely you are deserializing from a memory region with insufficient alignment (`DeserEpsInner::EPS_ALIGN_OF` is a sufficient alignment)."
     )]
     AlignmentError,
     /// The file was serialized with a version of ε-serde that is not
@@ -161,7 +161,7 @@ pub enum Error {
     /// width of the current architecture. For example, the file was serialized
     /// on a 64-bit machine and we are trying to deserialize it on a 32-bit
     /// machine.
-    #[error("The file was serialized on an architecture where a usize has size {0}, but on the current architecture it has size {size}.", size = core::mem::size_of::<usize>())]
+    #[error("The file was serialized on an architecture where a `usize` has size {0}, but on the current architecture it has size {size}.", size = core::mem::size_of::<usize>())]
     UsizeSizeMismatch(usize),
     /// The magic cookie is wrong. The byte sequence does not come from ε-serde.
     #[error("Wrong magic cookie 0x{0:016x}. The byte stream does not come from ε-serde.")]
@@ -176,7 +176,7 @@ pub enum Error {
     /// The bit pattern of a value is invalid for its type (e.g., a [`bool`]
     /// byte different from `0` and `1`, or an invalid tag of a zero-copy enum).
     /// Only checked deserialization detects this error.
-    #[error("Invalid value for type {0}")]
+    #[error("Invalid value for type `{0}`")]
     InvalidValue(&'static str),
     /// A string is not valid UTF-8. Only checked deserialization detects this
     /// error.
@@ -422,7 +422,7 @@ unsafe fn read_mem_in_mode<
     const {
         assert!(
             S::EPS_ALIGN_OF.is_power_of_two(),
-            "EPS_ALIGN_OF must be a power of two"
+            "`EPS_ALIGN_OF` must be a power of two"
         )
     };
     // SAFETY: in unchecked mode, the caller guarantees the behavior of the reader
@@ -458,7 +458,7 @@ unsafe fn read_mmap_in_mode<
     const {
         assert!(
             S::EPS_ALIGN_OF.is_power_of_two(),
-            "EPS_ALIGN_OF must be a power of two"
+            "`EPS_ALIGN_OF` must be a power of two"
         )
     };
     // The memory is aligned to the size of a page: if the type needs a larger

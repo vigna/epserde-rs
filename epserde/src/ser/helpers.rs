@@ -22,7 +22,7 @@ pub(crate) fn check_no_padding<V: ZeroCopy>() {
     const {
         assert!(
             <V as SerInner>::NO_PADDING == <V as ZeroCopy>::NO_PADDING_BYTES,
-            "the constants SerInner::NO_PADDING and ZeroCopy::NO_PADDING_BYTES of a zero-copy type must be equal"
+            "the constants `SerInner::NO_PADDING` and `ZeroCopy::NO_PADDING_BYTES` of a zero-copy type must be equal"
         )
     };
 }

@@ -1,4 +1,4 @@
-error[E0080]: evaluation panicked: Checked deserialization of an instantiation of Holder validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])
+error[E0080]: evaluation panicked: Checked deserialization of an instantiation of `Holder` validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (`#[epserde(no_bit_scan)]`)
  --> tests/fail/checked_field_assertions.rs:3:10
   |
 3 | #[derive(Epserde)]
@@ -10,7 +10,7 @@ note: erroneous constant encountered
 16 |     bad: Holder<bool>,
    |          ^^^^^^
 
-error[E0080]: evaluation panicked: Checked deserialization of an instantiation of Holder validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])
+error[E0080]: evaluation panicked: Checked deserialization of an instantiation of `Holder` validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (`#[epserde(no_bit_scan)]`)
  --> tests/fail/checked_field_assertions.rs:3:10
   |
 3 | #[derive(Epserde)]

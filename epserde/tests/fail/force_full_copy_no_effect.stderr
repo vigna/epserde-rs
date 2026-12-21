@@ -1,22 +1,22 @@
-error: "force_full_copy" has no effect, as the field is full-copy also without it: its type contains no type or lifetime parameter to be replaced
+error: `force_full_copy` has no effect, as the field is full-copy also without it: its type contains no type or lifetime parameter to be replaced
   --> tests/fail/force_full_copy_no_effect.rs:13:15
    |
 13 |     #[epserde(force_full_copy)]
    |               ^^^^^^^^^^^^^^^
 
-error: "force_full_copy" has no effect, as the field is full-copy also without it: its type contains no type or lifetime parameter to be replaced
+error: `force_full_copy` has no effect, as the field is full-copy also without it: its type contains no type or lifetime parameter to be replaced
   --> tests/fail/force_full_copy_no_effect.rs:20:15
    |
 20 |     #[epserde(force_full_copy)]
    |               ^^^^^^^^^^^^^^^
 
-error: "force_full_copy" has no effect, as the field is full-copy also without it: its type contains no type or lifetime parameter to be replaced
+error: `force_full_copy` has no effect, as the field is full-copy also without it: its type contains no type or lifetime parameter to be replaced
   --> tests/fail/force_full_copy_no_effect.rs:27:15
    |
 27 |     #[epserde(force_full_copy)]
    |               ^^^^^^^^^^^^^^^
 
-error: "force_full_copy" has no effect, as the field is full-copy also without it: its type contains no type or lifetime parameter to be replaced
+error: `force_full_copy` has no effect, as the field is full-copy also without it: its type contains no type or lifetime parameter to be replaced
   --> tests/fail/force_full_copy_no_effect.rs:34:19
    |
 34 |     Len(#[epserde(force_full_copy)] usize),

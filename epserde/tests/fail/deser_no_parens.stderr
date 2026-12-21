@@ -1,10 +1,10 @@
-error: "deser" requires a parenthesized list of kinds of deserialization, e.g. #[epserde(deser(eps))]
+error: `deser` requires a parenthesized list of kinds of deserialization, e.g., `#[epserde(deser(eps))]`
   --> tests/fail/deser_no_parens.rs:10:11
    |
 10 | #[epserde(deser)]
    |           ^^^^^
 
-error: expected "full" or "eps"
+error: expected `full` or `eps`
   --> tests/fail/deser_no_parens.rs:16:11
    |
 16 | #[epserde(deser())]

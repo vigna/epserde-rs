@@ -1,4 +1,4 @@
-error[E0080]: evaluation panicked: Checked deserialization of field type Vec<Entry> of Holder validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])
+error[E0080]: evaluation panicked: Checked deserialization of field type `Vec<Entry>` of `Holder` validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (`#[epserde(no_bit_scan)]`)
   --> tests/fail/checked_no_bit_scan_field.rs:16:8
    |
 16 |     v: Vec<Entry>,

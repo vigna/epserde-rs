@@ -280,7 +280,7 @@ impl<'a> FieldClassification<'a> {
                 syn::Error::new_spanned(
                     occ,
                     format!(
-                        "lifetime `{occ}` occurs in an ε-copy field, so the deserialization type replaces it: it cannot occur in a field marked force_full_copy"
+                        "lifetime `{occ}` occurs in an ε-copy field, so the deserialization type replaces it: it cannot occur in a field marked `force_full_copy`"
                     ),
                 )
             });

@@ -101,7 +101,9 @@ fn resolve_param_list<'a, 'b>(
         } else if const_params.iter().any(|p| p.ident == *ident) {
             return Err(syn::Error::new_spanned(
                 ident,
-                format!("{attr_name} expects a type parameter, but `{ident}` is a const parameter"),
+                format!(
+                    "`{attr_name}(...)` expects a type parameter, but `{ident}` is a const parameter"
+                ),
             ));
         } else {
             return Err(syn::Error::new_spanned(
@@ -133,13 +135,13 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
         if let Some(ident) = attrs.full_copy_params.first() {
             return Err(syn::Error::new_spanned(
                 ident,
-                "full_copy(...) has no effect with deser(full), as every field is read in full",
+                "`full_copy(...)` has no effect with `deser(full)`, as every field is read in full",
             ));
         }
         if let Some(pred) = attrs.deser_bounds.first() {
             return Err(syn::Error::new_spanned(
                 pred,
-                "bound(deser = \"...\") has no effect with deser(full), as the type has no deserialization type",
+                "`bound(deser = \"...\")` has no effect with `deser(full)`, as the type has no deserialization type",
             ));
         }
     }
@@ -150,7 +152,7 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
     ) {
         return Err(syn::Error::new_spanned(
             pred,
-            "bound(...) cannot be used on a zero-copy type, as it performs no substitution: \
+            "`bound(...)` cannot be used on a zero-copy type, as it performs no substitution: \
              write the bound in the declaration of the type",
         ));
     }
@@ -161,7 +163,7 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
         &attrs.full_copy_params,
         "full_copy",
         attrs.is_zero_copy,
-        "full_copy(...) cannot be used on a zero-copy type, as its deserialization type is a reference",
+        "`full_copy(...)` cannot be used on a zero-copy type, as its deserialization type is a reference",
         &type_params,
         &const_params,
         &derive_input.ident,
@@ -178,7 +180,7 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
         &attrs.phantom_params,
         "phantom",
         attrs.is_zero_copy,
-        "phantom(...) cannot be used on a zero-copy type, as it performs no substitution",
+        "`phantom(...)` cannot be used on a zero-copy type, as it performs no substitution",
         &type_params,
         &const_params,
         &derive_input.ident,
@@ -186,7 +188,7 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
         if forced_params.contains(decl) {
             return Err(syn::Error::new_spanned(
                 ident,
-                format!("`{ident}` cannot be listed both in phantom(...) and full_copy(...)"),
+                format!("`{ident}` cannot be listed both in `phantom(...)` and `full_copy(...)`"),
             ));
         }
         repl_params.remove(decl);
@@ -205,18 +207,18 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
                 if meta.path.is_ident("force_full_copy") {
                     if meta.input.peek(syn::token::Paren) {
                         return Err(meta.error(
-                            "\"force_full_copy\" is a field-level marker and takes no arguments; \
-                             use #[epserde(force_full_copy)]",
+                            "`force_full_copy` is a field-level marker and takes no arguments; \
+                             use `#[epserde(force_full_copy)]`",
                         ));
                     }
                     if attrs.is_zero_copy {
                         return Err(
-                            meta.error("\"force_full_copy\" cannot appear inside a zero-copy type")
+                            meta.error("`force_full_copy` cannot appear inside a zero-copy type")
                         );
                     }
                     if !attrs.deser_eps {
                         return Err(meta.error(
-                            "\"force_full_copy\" has no effect with deser(full), as every field is read in full",
+                            "`force_full_copy` has no effect with `deser(full)`, as every field is read in full",
                         ));
                     }
                     let ty = &field.ty;
@@ -226,13 +228,13 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
                             .any(|lifetime| lifetime_params.contains(&lifetime))
                     {
                         return Err(meta.error(
-                            "\"force_full_copy\" has no effect, as the field is full-copy also without it: \
+                            "`force_full_copy` has no effect, as the field is full-copy also without it: \
                              its type contains no type or lifetime parameter to be replaced",
                         ));
                     }
                     return Ok(());
                 }
-                Err(meta.error("expected \"force_full_copy\""))
+                Err(meta.error("expected `force_full_copy`"))
             })?;
         }
         Ok(())
@@ -250,8 +252,8 @@ pub(crate) fn derive(mut derive_input: DeriveInput) -> syn::Result<proc_macro2::
         Data::Enum(e) => e.variants.iter().try_for_each(|v| {
             reject_epserde_attrs(
                 &v.attrs,
-                "#[epserde(...)] attributes are not supported on enum variants; \
-                 place field-level markers such as force_full_copy on the fields of the variant",
+                "`#[epserde(...)]` attributes are not supported on enum variants; \
+                 place field-level markers such as `force_full_copy` on the fields of the variant",
             )?;
             validate_fields(&v.fields)
         }),

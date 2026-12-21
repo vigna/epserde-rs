@@ -513,7 +513,7 @@ pub(crate) fn gen_deep_copy_impl(
     let is_deep_copy = ctx.attrs.is_deep_copy;
     let assertion_constants = gen_assertion_constants(ctx);
     let msg = format!(
-        "{kind} {name} could be zero-copy, but it has not been declared as such; use either #[epserde(zero_copy)] or #[epserde(deep_copy)] to silence this error"
+        "{kind} `{name}` could be zero-copy, but it has not been declared as such; use either `#[epserde(zero_copy)]` or `#[epserde(deep_copy)]` to silence this error"
     );
     let EpserdeParts {
         generics_for_ser_type,

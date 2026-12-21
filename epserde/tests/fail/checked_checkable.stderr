@@ -1,16 +1,16 @@
-error: "checkable" does not exist in ε-serde 1.0.0: every type is serialized and deserialized safely; remove the attribute
+error: `checkable` does not exist in ε-serde 1.0.0: every type is serialized and deserialized safely; remove the attribute
  --> tests/fail/checked_checkable.rs:7:11
   |
 7 | #[epserde(checkable)]
   |           ^^^^^^^^^
 
-error: "checkable" does not exist in ε-serde 1.0.0: every type is serialized and deserialized safely; remove the attribute
+error: `checkable` does not exist in ε-serde 1.0.0: every type is serialized and deserialized safely; remove the attribute
   --> tests/fail/checked_checkable.rs:14:24
    |
 14 | #[epserde(no_bit_scan, checkable)]
    |                        ^^^^^^^^^
 
-error: "checkable" does not exist in ε-serde 1.0.0: every type is serialized and deserialized safely; remove the attribute
+error: `checkable` does not exist in ε-serde 1.0.0: every type is serialized and deserialized safely; remove the attribute
   --> tests/fail/checked_checkable.rs:18:11
    |
 18 | #[epserde(checkable)]

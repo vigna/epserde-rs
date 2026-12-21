@@ -556,7 +556,7 @@ macro_rules! __assert_constant {
             const _: () = <$ty as $crate::ser::SerInner>::ASSERTIONS;
             const _: () = ::core::assert!(
                 <$ty as $crate::ser::SerInner>::$constant,
-                ::core::concat!($before, ::core::stringify!($ty), $after)
+                ::core::concat!($before, "`", ::core::stringify!($ty), "`", $after)
             );
         )+
     };

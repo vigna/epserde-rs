@@ -141,8 +141,8 @@ fn parse_param_list(
 ) -> syn::Result<()> {
     if !meta.input.peek(token::Paren) {
         return Err(meta.error(format!(
-            "\"{attr_name}\" is a type-level attribute and requires a parenthesized \
-             list of type parameters, e.g. #[epserde({attr_name}(T))]"
+            "`{attr_name}` is a type-level attribute and requires a parenthesized \
+             list of type parameters, e.g., `#[epserde({attr_name}(T))]`"
         )));
     }
     meta.parse_nested_meta(|inner| {
@@ -179,7 +179,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                     Ok(())
                 } else if meta.path.is_ident("checkable") {
                     Err(meta.error(
-                        "\"checkable\" does not exist in ε-serde 1.0.0: every type is serialized and deserialized safely; remove the attribute",
+                        "`checkable` does not exist in ε-serde 1.0.0: every type is serialized and deserialized safely; remove the attribute",
                     ))
                 } else if meta.path.is_ident("bound") {
                     meta.parse_nested_meta(|inner| {
@@ -198,8 +198,8 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                 } else if meta.path.is_ident("deser") {
                     if !meta.input.peek(token::Paren) {
                         return Err(meta.error(
-                            "\"deser\" requires a parenthesized list of kinds of \
-                             deserialization, e.g. #[epserde(deser(eps))]",
+                            "`deser` requires a parenthesized list of kinds of \
+                             deserialization, e.g., `#[epserde(deser(eps))]`",
                         ));
                     }
                     // The list is parsed by hand, as an empty list must
@@ -208,7 +208,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                     syn::parenthesized!(content in meta.input);
                     let kinds = content.parse_terminated(<syn::Ident as syn::parse::Parse>::parse, token::Comma)?;
                     if kinds.is_empty() {
-                        return Err(meta.error("expected \"full\" or \"eps\""));
+                        return Err(meta.error("expected `full` or `eps`"));
                     }
                     for kind in kinds {
                         if kind == "full" {
@@ -218,7 +218,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                         } else {
                             return Err(syn::Error::new_spanned(
                                 kind,
-                                "expected \"full\" or \"eps\"",
+                                "expected `full` or `eps`",
                             ));
                         }
                     }
@@ -226,7 +226,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
                     Ok(())
                 } else {
                     Err(meta.error(
-                        "expected \"zero_copy\", \"deep_copy\", \"no_padding\", \"no_bit_scan\", \"no_utf8_scan\", \"bound\", \"full_copy\", \"phantom\", or \"deser\"",
+                        "expected `zero_copy`, `deep_copy`, `no_padding`, `no_bit_scan`, `no_utf8_scan`, `bound`, `full_copy`, `phantom`, or `deser`",
                     ))
                 }
             })?;
@@ -243,7 +243,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
         return Err(syn::Error::new_spanned(
             &input.ident,
             format!(
-                "Type {} is declared as zero-copy, but it is not repr(C)",
+                "Type `{}` is declared as zero-copy, but it is not `repr(C)`",
                 input.ident
             ),
         ));
@@ -252,7 +252,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
         return Err(syn::Error::new_spanned(
             &input.ident,
             format!(
-                "Type {} is declared as both zero-copy and deep-copy",
+                "Type `{}` is declared as both zero-copy and deep-copy",
                 input.ident
             ),
         ));
@@ -260,7 +260,7 @@ pub(crate) fn parse_epserde_attrs(input: &DeriveInput) -> syn::Result<EpserdeAtt
     if let (true, Some(path)) = (attrs.is_zero_copy, &attrs.deser_attr) {
         return Err(syn::Error::new_spanned(
             path,
-            "deser(...) cannot be used on a zero-copy type, which supports both kinds of deserialization",
+            "`deser(...)` cannot be used on a zero-copy type, which supports both kinds of deserialization",
         ));
     }
 

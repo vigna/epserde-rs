@@ -1,10 +1,10 @@
-error[E0080]: evaluation panicked: Checked deserialization of field type &'a [bool] of View validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])
+error[E0080]: evaluation panicked: Checked deserialization of field type `&'a [bool]` of `View` validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (`#[epserde(no_bit_scan)]`)
   --> tests/fail/checked_lifetime_field.rs:14:12
    |
 14 |     flags: &'a [bool],
    |            ^ evaluation of `_` failed here
 
-error[E0080]: evaluation panicked: Checked deserialization of field type &'a str of View checks that strings are valid UTF-8, in time linear in their length (#[epserde(no_utf8_scan)])
+error[E0080]: evaluation panicked: Checked deserialization of field type `&'a str` of `View` checks that strings are valid UTF-8, in time linear in their length (`#[epserde(no_utf8_scan)]`)
   --> tests/fail/checked_lifetime_field.rs:15:11
    |
 15 |     name: &'a str,

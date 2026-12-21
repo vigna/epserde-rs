@@ -1,4 +1,4 @@
-error: full_copy(...) has no effect with deser(full), as every field is read in full
+error: `full_copy(...)` has no effect with `deser(full)`, as every field is read in full
   --> tests/fail/deser_full_full_copy.rs:10:34
    |
 10 | #[epserde(deser(full), full_copy(T))]

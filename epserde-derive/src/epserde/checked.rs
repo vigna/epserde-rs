@@ -37,7 +37,7 @@ fn invalid_attribute(ctx: &EpserdeContext) -> Option<syn::Error> {
         return Some(syn::Error::new_spanned(
             name,
             format!(
-                "#[epserde(no_utf8_scan)] cannot be used on zero-copy type {name}, as zero-copy types contain no strings"
+                "`#[epserde(no_utf8_scan)]` cannot be used on zero-copy type `{name}`, as zero-copy types contain no strings"
             ),
         ));
     }
@@ -48,7 +48,7 @@ fn invalid_attribute(ctx: &EpserdeContext) -> Option<syn::Error> {
         return Some(syn::Error::new_spanned(
             name,
             format!(
-                "The tags of zero-copy enum {name} have invalid bit patterns, so checked deserialization validates the elements of a sequence of {name}, in time linear in its length: #[epserde(no_bit_scan)] cannot hold"
+                "The tags of zero-copy enum `{name}` have invalid bit patterns, so checked deserialization validates the elements of a sequence of `{name}`, in time linear in its length: `#[epserde(no_bit_scan)]` cannot hold"
             ),
         ));
     }
@@ -82,7 +82,7 @@ fn assertions(ctx: &EpserdeContext) -> Vec<Assertion> {
             constant: quote!(NO_PADDING),
             msg: Box::new(move |subject, _| {
                 format!(
-                    "Serialization of {subject} of {name} copies zero-copy values to replace their padding with zeros (#[epserde(no_padding)])"
+                    "Serialization of {subject} of `{name}` copies zero-copy values to replace their padding with zeros (`#[epserde(no_padding)]`)"
                 )
             }),
         });
@@ -97,7 +97,7 @@ fn assertions(ctx: &EpserdeContext) -> Vec<Assertion> {
             msg: Box::new(move |subject, this| {
                 let subject = format!("{}{}", subject[..1].to_uppercase(), &subject[1..]);
                 format!(
-                    "{subject} of zero-copy type {name} has invalid bit patterns, so checked deserialization validates the elements of a sequence of {this}, in time linear in its length (#[epserde(no_bit_scan)])"
+                    "{subject} of zero-copy type `{name}` has invalid bit patterns, so checked deserialization validates the elements of a sequence of {this}, in time linear in its length (`#[epserde(no_bit_scan)]`)"
                 )
             }),
         });
@@ -109,7 +109,7 @@ fn assertions(ctx: &EpserdeContext) -> Vec<Assertion> {
             constant: quote!(NO_BIT_SCAN),
             msg: Box::new(move |subject, _| {
                 format!(
-                    "Checked deserialization of {subject} of {name} validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (#[epserde(no_bit_scan)])"
+                    "Checked deserialization of {subject} of `{name}` validates the elements of a sequence of zero-copy values whose type has invalid bit patterns, in time linear in its length (`#[epserde(no_bit_scan)]`)"
                 )
             }),
         });
@@ -120,7 +120,7 @@ fn assertions(ctx: &EpserdeContext) -> Vec<Assertion> {
             constant: quote!(NO_UTF8_SCAN),
             msg: Box::new(move |subject, _| {
                 format!(
-                    "Checked deserialization of {subject} of {name} checks that strings are valid UTF-8, in time linear in their length (#[epserde(no_utf8_scan)])"
+                    "Checked deserialization of {subject} of `{name}` checks that strings are valid UTF-8, in time linear in their length (`#[epserde(no_utf8_scan)]`)"
                 )
             }),
         });
@@ -250,7 +250,10 @@ pub(crate) fn gen_attribute_assertions(ctx: &EpserdeContext) -> proc_macro2::Tok
     } in assertions(ctx)
     {
         for (ty, static_ty) in &assertable {
-            let msg = msg(&format!("field type {}", type_string(ty)), &name_str);
+            let msg = msg(
+                &format!("field type `{}`", type_string(ty)),
+                &format!("`{name_str}`"),
+            );
             // The message is an argument, and not the format string, as the type
             // might contain braces
             push_assert(
@@ -267,11 +270,11 @@ pub(crate) fn gen_attribute_assertions(ctx: &EpserdeContext) -> proc_macro2::Tok
         // the fields, so it must be in an implementation if they mention Self
         let msg = if is_enum {
             format!(
-                "Zero-copy enum {name_str} has padding (its tag and the fields of some variant do not fill it), so serialization copies its values to replace the padding with zeros (#[epserde(no_padding)])"
+                "Zero-copy enum `{name_str}` has padding (its tag and the fields of some variant do not fill it), so serialization copies its values to replace the padding with zeros (`#[epserde(no_padding)]`)"
             )
         } else {
             format!(
-                "Zero-copy type {name_str} has padding (its fields do not fill it), so serialization copies its values to replace the padding with zeros (#[epserde(no_padding)])"
+                "Zero-copy type `{name_str}` has padding (its fields do not fill it), so serialization copies its values to replace the padding with zeros (`#[epserde(no_padding)]`)"
             )
         };
         let layout_padding = gen_layout_padding(ctx, &quote!(#name));

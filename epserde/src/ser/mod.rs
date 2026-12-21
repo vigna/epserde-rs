@@ -98,7 +98,7 @@ pub enum Error {
     ///
     /// [`RangeInclusive`]: core::ops::RangeInclusive
     #[error(
-        "Cannot serialize an exhausted RangeInclusive, as deserialization cannot reconstruct it"
+        "Cannot serialize an exhausted `RangeInclusive`, as deserialization cannot reconstruct it"
     )]
     ExhaustedRange,
     /// A [`SerIter`] can be serialized only once, as serialization consumes
@@ -106,7 +106,7 @@ pub enum Error {
     ///
     /// [`SerIter`]: crate::impls::iter::SerIter
     #[error(
-        "Cannot serialize a SerIter a second time, as the first serialization consumed its iterator"
+        "Cannot serialize a `SerIter` a second time, as the first serialization consumed its iterator"
     )]
     IteratorConsumed,
 }
