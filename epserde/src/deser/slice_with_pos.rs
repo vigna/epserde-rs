@@ -15,14 +15,17 @@ use sealed::sealed;
 /// depend on [`std`].
 ///
 /// Hand-written [`DeserEpsInner`] implementations can read the still-unread
-/// backing bytes with `data()` starting at the current position `pos()`, and
-/// advance the cursor with `skip()`, to build ε-copy references into the
+/// backing bytes with [`data`] starting at the current position [`pos`], and
+/// advance the cursor with [`skip`], to build ε-copy references into the
 /// backing slice.
 ///
 /// The parameter `CHECKED` is the [mode] of the backend.
 ///
 /// [mode]: ReadWithPos::CHECKED
 /// [`DeserEpsInner`]: super::DeserEpsInner
+/// [`data`]: SliceWithPos::data
+/// [`pos`]: SliceWithPos::pos
+/// [`skip`]: SliceWithPos::skip
 ///
 /// [`std`]: https://doc.rust-lang.org/std/
 #[derive(Debug, Clone)]

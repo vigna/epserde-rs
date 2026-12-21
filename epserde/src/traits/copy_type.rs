@@ -16,8 +16,7 @@ use crate::{
 use core::mem::MaybeUninit;
 use sealed::sealed;
 
-/// Internal trait used to select whether a type is zero-copy
-/// or deep-copy.
+/// Sealed trait used to select whether a type is zero-copy or deep-copy.
 ///
 /// It has only two implementations, [`Zero`] and [`Deep`].
 ///
@@ -55,18 +54,18 @@ impl CopySelector for Deep {}
 /// implementations for the two flavors of `CopySelector` are mutually
 /// exclusive].
 ///
-/// Since we cannot use negative trait bounds, every type that is used as a
-/// parameter of an array, vector or boxed slice must implement either
-/// [`ZeroCopy`] or [`DeepCopy`]. In the first case, vectors and boxed slices
-/// can be ε-copy deserialized using a reference to a slice. In the second case,
-/// slices will be deserialized element by element, and the result will be a
-/// newly allocated vector or boxed slice of deserialized elements. If you do
-/// not implement either of these traits, the type will not be serializable
-/// inside vectors or boxed slices.
+/// Since we cannot use negative trait bounds, every type that is used as the
+/// element type of an array, a vector, a boxed slice, or a slice must implement
+/// either [`ZeroCopy`] or [`DeepCopy`]. In the first case, vectors and boxed
+/// slices can be ε-copy deserialized using a reference to a slice. In the
+/// second case, vectors and boxed slices will be deserialized element by
+/// element, and the result will be a newly allocated vector or boxed slice of
+/// deserialized elements. If you do not implement either of these traits, the
+/// type will not be serializable inside sequences.
 ///
-/// If you use the provided derive macros all this logic will be hidden from
-/// you. You'll just have to add `#[epserde(zero_copy)]` to your structures (if
-/// you want them to be zero-copy) and ε-serde will do the rest.
+/// If you use the provided derive macros, all this logic will be hidden from
+/// you. You'll just have to add `#[epserde(zero_copy)]` to your types (if you
+/// want them to be zero-copy) and ε-serde will do the rest.
 ///
 /// [derive macro]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [working around the bug that prevents the compiler from understanding that implementations for the two flavors of `CopySelector` are mutually exclusive]: https://github.com/rust-lang/rfcs/pull/1672#issuecomment-1405377983
@@ -83,9 +82,10 @@ pub trait CopyType: Sized {
 
 /// Trait for zero-copy types, which are serialized by writing their memory
 /// representation, and ε-copy deserialized as references to the serialized
-/// data.
+/// data (primitive types and the zero-sized types of the standard library
+/// are instead copied).
 ///
-/// A zero-copy type is a [copy type] with a fixed memory layout that does not
+/// A zero-copy type is a [`Copy`] type with a fixed memory layout that does not
 /// contain any reference (in particular, it has `'static` lifetime); for
 /// structures, a fixed memory layout requires `repr(C)`. Vectors and boxed
 /// slices of a zero-copy type `T` can be ε-copy deserialized using a reference
@@ -96,8 +96,9 @@ pub trait CopyType: Sized {
 /// [`NO_PADDING_BYTES`] and [`clear_padding_bytes`]).
 ///
 /// You should not implement this trait manually, but rather use the provided
-/// [derive macro] with the attribute `#[epserde(zero_copy)]`, which checks at
-/// compile time the conditions above.
+/// [derive macro] with the attribute `#[epserde(zero_copy)]`, which generates
+/// the items of the trait and checks at compile time the conditions of the
+/// section [Safety](#safety) that can be checked.
 ///
 /// Note that we require `SerInner<SerType = Self>` but just `DeserEpsInner` and
 /// not, say, `Deser<Type<'_> = &Self>`, which would be natural for
@@ -134,7 +135,6 @@ pub trait CopyType: Sized {
 /// [`NO_PADDING_BYTES`]: ZeroCopy::NO_PADDING_BYTES
 /// [`clear_padding_bytes`]: ZeroCopy::clear_padding_bytes
 /// [derive macro]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
-/// [copy type]: Copy
 #[diagnostic::on_unimplemented(
     message = "`{Self}` is not zero-copy, as it does not implement `ZeroCopy`",
     label = "`{Self}` does not implement `ZeroCopy`",

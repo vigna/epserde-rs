@@ -7,9 +7,8 @@
 
 //! Traits and implementations to write named fields during serialization.
 //!
-//! [`SerInner::_ser_inner`] writes on a [`WriteWithNames`], rather
-//! than on a [`WriteWithPos`], with the purpose of easily recording write
-//! events happening during a serialization.
+//! [`SerInner::_ser_inner`] writes on a [`WriteWithNames`], so that the write
+//! events happening during a serialization can be easily recorded.
 
 use super::*;
 

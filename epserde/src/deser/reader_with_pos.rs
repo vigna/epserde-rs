@@ -97,7 +97,7 @@ impl<F: ReadNoStd, const CHECKED: bool> ReadNoStd for ReaderWithPos<'_, F, CHECK
         self.backend.read_exact(buf)?;
         // Checked arithmetic: on a stream longer than usize::MAX bytes (e.g.,
         // a file on a 32-bit target) a wrapped position would corrupt padding
-        // computations, mirroring WriterWithPos.
+        // computations, as in WriterWithPos.
         //
         // We do not use ok_or because it would build and drop an error at each
         // read, which is much slower.

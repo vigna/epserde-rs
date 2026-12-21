@@ -41,10 +41,10 @@ macro_rules! impl_prim_type_hash {
             type Copy = Zero;
         }
 
-        // SAFETY: the type is primitive, so it has a fixed layout without
-        // padding and contains no references; the function, if any, accepts
-        // only the representations of valid values, and without a function
-        // every bit pattern is a valid value
+        // SAFETY: the type is primitive or a nonzero integer, so it has a fixed
+        // layout without padding and contains no references; the function, if
+        // any, accepts only the representations of valid values, and without a
+        // function every bit pattern is a valid value
         unsafe impl ZeroCopy for $ty {
             impl_prim_type_hash!(@valid_bits $($is_valid)?);
             crate::traits::no_padding_bytes!();

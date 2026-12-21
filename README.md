@@ -147,7 +147,8 @@ We provide procedural macros implementing serialization and deserialization
 methods, basic (de)serialization for primitive types, vectors, etc., convenience
 memory-mapping methods based on [mmap_rs], and a [`MemCase`] structure that
 couples a deserialized instance with its backend (e.g., a slice of memory or a
-memory-mapped region). A [`MemCase`] can also contain an owned instance, making
+memory-mapped region). A [`MemCase`] can also contain an owned instance (see
+[`encase`] and [`MemOwned`]), making
 it possible to use the same code for both owned and, say, memory-mapped
 instances.
 
@@ -155,7 +156,7 @@ instances.
 
 - **You get back your own type.** The instance you get by deserialization has
   essentially the same type as the one you serialized, except that type
-  parameters will be replaced by their deserialization associated type (e.g.,
+  parameters will be replaced by their deserialization type (e.g.,
   vectors will become references to slices). This is not the case with [rkyv],
   which requires you to reimplement all methods on a new, different
   deserialization type, in which, in particular, all primitive types are
@@ -204,12 +205,12 @@ These are the main limitations you should be aware of before choosing to use
   parameters must implement [`Deser`], which associates with them a
   [deserialization type] that will replace them. For example, we provide
   implementations for `Vec<T>`/`Box<[T]>`, where `T` is zero-copy, or
-  `String`/`Box<str>`, which have deserialization associated type `&[T]` or
+  `String`/`Box<str>`, which have deserialization type `&[T]` or
   `&str`, respectively. Vectors and boxed slices whose elements are not
   zero-copy will be deserialized recursively in memory instead.
 
 - After deserialization of an instance of type `T`, you will obtain an instance
-  of a deserialization associated type [`DeserType<'_,T>`], which is just an
+  of a deserialization type [`DeserType<'_,T>`], which is just an
   instance of `T` with different values for the type parameters (e.g.,
   `&[usize]` instead of `Vec<usize>`), and which will usually reference the
   underlying serialized support (e.g., a memory-mapped region); hence the need
@@ -340,8 +341,8 @@ sufficiently aligned for the types we use, but there is no guarantee that it is.
 
 Zero-copy deserialization is not that interesting because it can be applied only
 to data whose memory layout and size are fixed and known at compile time. This
-time, let us serialize a `Vec` containing a thousand zeros: ε-serde will
-deserialize its deserialization associated type, which is a reference to a
+time, let us serialize a `Vec` containing a thousand zeros: ε-copy
+deserialization returns its deserialization type, which is a reference to a
 slice.
 
 ```rust
@@ -448,7 +449,7 @@ error.
 
 More flexibility can be obtained by defining types with fields whose types are
 defined by parameters. In this case, ε-serde will deserialize instances of the
-type replacing its type parameters with the deserialization associated type.
+type replacing its type parameters with the deserialization type.
 
 Let us design a structure that will contain an integer, which will be copied,
 and a vector of integers that we want to ε-copy:
@@ -614,9 +615,10 @@ assert_eq!(&s.data[1], t.data[1]);
 ```
 
 In this case we have to bound `A` to be `DeepCopy` because a zero-copy `A` would
-make the type [_unstable_](#specification)—ε-copy deserialization would require
-replacing `Vec<A>` with `&[A]`, which is impossible. The rules governing type
-replacement are discussed in the [specification](#specification).
+make the type [_unstable_](#ε-copy--full-copy-fields-and-parameters)—ε-copy
+deserialization would require replacing `Vec<A>` with `&[A]`, which is
+impossible. The rules governing type replacement are discussed in the
+[specification](#specification).
 
 ### User-defined deep-copy structures without parameters
 
@@ -930,7 +932,7 @@ let t: Data<&[i32]> = <Data<Box<[i32]>>>::deserialize_eps(b.as_ref())?;
 ### Pinning a field with `force_full_copy`
 
 By default the derive substitutes every occurrence of a type parameter with its
-deserialization associated type, and deserializes every field by ε-copy
+deserialization type, and deserializes every field by ε-copy
 deserialization if it contains some type parameter. The field-level attribute
 `#[epserde(force_full_copy)]` opts a specific field out of that default: the field is
 fully deserialized.
@@ -966,8 +968,10 @@ the marker has no meaning there, or on a field whose type contains no type or
 lifetime parameter to be replaced, as the field is full-copy also without it.
 
 Marking a field whose type contains a parameter that also appears in another
-unmarked field is inconsistent: we use a helper trait and the `#[diagnostic]`
-attribute to report to the user a helpful error message in this case.
+unmarked field is inconsistent, and it is a compile-time error, which suggests
+three remedies: restricting the parameter with `T: for<'a> Deser<Type<'a> =
+T>`, marking the other field, or listing the parameter in
+`#[epserde(full_copy(T))]`.
 
 There is also a type-level companion, `#[epserde(full_copy(T, U, …))]`, which pins
 the listed type parameters to full-copy deserialization across the whole type.
@@ -1043,7 +1047,7 @@ impl <A: AsRef<[usize]>> MyStruct<A> {
 }
 ```
 
-However, if we start to nest opaque types, `impl` section needs to be written
+However, if we nest generic types, the `impl` section needs to be written
 by unrolling the nested type, as we need to bound the inner type parameters:
 
 ```rust
@@ -1219,11 +1223,12 @@ The support for references is limited:
 
 - the only references are `&[T]`, where `T` is zero-copy, `&str`, and `&T`, where
   `T` is a zero-copy type ε-copy deserialized as a reference (e.g., a zero-copy
-  structure, a tuple, or an array). There is no support for references to
-  primitive types, which are ε-copy deserialized by value as their serialized
-  data might not be aligned, to deep-copy values, and to slices of deep-copy
-  values, which are not contained in the serialized data, and for mutable
-  references;
+  structure, a tuple, or an array). There is no support for:
+  - references to primitive types, which are ε-copy deserialized by value, as
+    their serialized data might not be aligned;
+  - references to deep-copy values and to slices of deep-copy values, which are
+    not contained in the serialized data;
+  - mutable references;
 
 - the lifetime of a reference must be a parameter of the type: a structure
   with a field of type `&'static [u8]` does not compile, as the type of the
@@ -1249,9 +1254,10 @@ the [schema] of the serialized data, and thus require the feature `schema`
 ## References and wrappers
 
 You can serialize using just a (mutable) reference. Moreover, wrappers such as
-[`Box`], [`Rc`], and [`Arc`] are supported by _erasure_—they are dynamically
-removed from the type and dynamically reinstated at deserialization if you
-require them. Please see the documentation of the [`wrapper`] module for more
+[`Box`], [`Rc`], and [`Arc`] are supported by _erasure_—they are removed from
+the serialization type, and they can be reinstated at deserialization if you
+require them; they cannot be elements of sequences, as they do not implement
+[`CopyType`]. Please see the documentation of the [`wrapper`] module for more
 details.
 
 ## Vectors and boxed slices
@@ -1379,7 +1385,7 @@ orthogonal, but that in practice often condition one another:
 
 - the type has a _serialization type_, which is the type we write when
   serializing;
-- the type has a _deserialization associated type_, which is the type you
+- the type has a _deserialization type_, which is the type you
   obtain after an ε-copy deserialization invoked on the type (a type supporting
   full-copy deserialization only has none);
 - the type can be either deep-copy, or zero-copy, or without a copy type.
@@ -1403,7 +1409,7 @@ deserialized in allocated memory.
 
 Sequences of zero-copy types are ε-copy deserialized using a reference to a
 slice, whereas sequences of deep-copy types are deserialized in allocated memory
-(to sequences of the deserialization associated types). It is important to
+(to sequences of the deserialization types). It is important to
 remark that you cannot serialize a sequence whose elements are of a type that
 implements neither [`ZeroCopy`] nor [`DeepCopy`], even if in that case
 ε-serde considers the type as deep-copy (see the following section and the
@@ -1473,6 +1479,14 @@ it possible, for example, to serialize iterators as boxed slices.
 _deserialization type_ [`Deser::Type<'_>`], which has a lifetime and will be used
 to deserialize instances from in-memory data, mostly referencing to such data
 instead of copying it: we call this process _ε-copy deserialization_.
+
+The traits concerning serialization are in the module [`ser`], those concerning
+deserialization in the module [`deser`], and those describing types (copy
+types, hashes) in the module [`traits`]. Sequences select the code for
+zero-copy or deep-copy elements through the helper traits [`SerHelper`],
+[`DeserHelper`], [`DeserFullHelper`], and [`DeserEpsHelper`], which generic code
+serializing or deserializing sequences of a type parameter `T` needs in its
+bounds (e.g., `[T]: SerHelper<<T as CopyType>::Copy>`).
 
 The approximation above is due to the fact that when user-defined types are
 involved the serialization type might not be expressible in source code: for
@@ -1561,7 +1575,7 @@ structure (a pointer and an integer) will need to be allocated—hence, the term
 
 This replacement happens recursively thanks to Rust's type system. As long as
 `impl` sections are written in terms of traits implemented by both the original
-type and on its deserialization associated type, the code will work
+type and on its deserialization type, the code will work
 transparently on both types; in this case, methods should be written with the
 bound `A: AsRef<[Z]>`.
 
@@ -1576,7 +1590,7 @@ wrappers such as smart pointers.
 For the replacement to work, the type `S` must be _locally ε-copy stable_
 with respect to the kind of parameters in `S`, meaning that its deserialization
 type, obtained by replacing the concrete types of its ε-copy type parameters
-with their deserialization associated types, is correctly ε-copy deserialized by
+with their deserialization types, is correctly ε-copy deserialized by
 the recursive process described in the next section.
 
 When this does not happen, the derive emits (when possible) code that fails
@@ -1606,13 +1620,15 @@ as [`Rc`] are erased). Moreover, a few types that are not really serializable
 have a convenience serialization type (e.g., iterators become boxed slices
 through the wrapper [`SerIter`]).
 
-When you invoke serialize on an instance of type `S`, ε-serde writes a magic
-cookie containing version information, a [type hash] which is derived from
-[`S::SerType`], and which represents the definition of the serialization type
-(copy type, field names, types, etc.), an [alignment hash] which is derived from
-the alignment of [`S::SerType`] (essentially, recording where padding had been
-inserted in the zero-copy parts of the type), the name of [`S::SerType`] for
-debugging, and then recursively the data contained in the instance.
+When you invoke serialize on an instance of type `S`, ε-serde writes a header
+containing a magic cookie ([`MAGIC`]), which is also an endianness marker, the
+major and minor version of the format ([`VERSION`]), the size of `usize`, a
+[type hash] which is derived from [`S::SerType`], and which represents the
+definition of the serialization type (copy type, field names, types, etc.), an
+[alignment hash] which is derived from the alignment of [`S::SerType`]
+(essentially, recording where padding had been inserted in the zero-copy parts
+of the type), the name of [`S::SerType`] for debugging, and then recursively the
+data contained in the instance.
 
 The type hash of a type deriving [`Epserde`] depends also on the path of the
 module containing the type and on its name: moving the type to another module,
@@ -1632,11 +1648,9 @@ a buffer, where padding bytes are replaced with zeros by
 between the tag and the fields, and those following the fields of a variant that
 is shorter than the enum, are padding, too.
 
-Note that the [type hash] depends on the serialization type only, and not on
-[`SerType`] itself. Recalling our example, `S(Rc<Vec<usize>>)` has [`SerType`]
-equal to `Self`, but its serialization type is actually `S(Box<[usize]>)`, and
-the type hash is computed on the latter, even if the type is not expressible in
-source code.
+Note that the [type hash] depends on the serialization type only, which, as
+discussed in the section on [types](#types), might not be expressible in source
+code.
 
 An ε-serde deserialization process involves instead three types:
 
@@ -1726,9 +1740,10 @@ serialized data does not contain a structural copy of any type: it is the
 responsibility of the code invoking the deserialization method to know the type
 of the data it is reading.
 
-We have previously introduced the notion of structural ε-copy stability: the first
-and foremost cause of instability is ε-copy deserialization of (sequences of) zero-copy
-types, but at the border of a type:
+We have previously introduced the notion of [local ε-copy
+stability](#ε-copy--full-copy-fields-and-parameters): the first and foremost
+cause of instability is ε-copy deserialization of (sequences of) zero-copy types
+occurring directly in a field:
 
 ```ignore
 # use epserde::prelude::*;
@@ -1888,7 +1903,8 @@ must satisfy [a few prerequisites].
 
 The macro provides also an `#[epserde(bound(ser = ..., deser = ...))]` attribute,
 which can be used to add trait bounds to the generated code of a deep-copy type
-(see the example above on pinning associated types).
+(see the [example above](#pinning-associated-types-with-bound) on pinning
+associated types).
 
 The type-level attributes `#[epserde(deser(full))]` and `#[epserde(deser(eps))]`
 select the [kinds of deserialization] that the macro implements (by default,
@@ -1919,6 +1935,10 @@ necessarily reflect those of the European Union or the Italian MUR. Neither the
 European Union nor the Italian MUR can be held responsible for them.
 
 [`MemCase`]: https://docs.rs/epserde/latest/epserde/deser/struct.MemCase.html
+[`encase`]: https://docs.rs/epserde/latest/epserde/deser/struct.MemCase.html#method.encase
+[`MemOwned`]: https://docs.rs/epserde/latest/epserde/deser/type.MemOwned.html
+[`MAGIC`]: https://docs.rs/epserde/latest/epserde/constant.MAGIC.html
+[`VERSION`]: https://docs.rs/epserde/latest/epserde/constant.VERSION.html
 [`store`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.store
 [`Flags`]: https://docs.rs/epserde/latest/epserde/deser/struct.Flags.html
 [`AlignedCursor`]: https://docs.rs/epserde/latest/epserde/utils/struct.AlignedCursor.html
@@ -1941,6 +1961,13 @@ European Union nor the Italian MUR can be held responsible for them.
 [`Deser`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deser.html
 [`Deserialize`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html
 [`SerInner`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerInner.html
+[`ser`]: https://docs.rs/epserde/latest/epserde/ser/index.html
+[`deser`]: https://docs.rs/epserde/latest/epserde/deser/index.html
+[`traits`]: https://docs.rs/epserde/latest/epserde/traits/index.html
+[`SerHelper`]: https://docs.rs/epserde/latest/epserde/ser/trait.SerHelper.html
+[`DeserHelper`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserHelper.html
+[`DeserFullHelper`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserFullHelper.html
+[`DeserEpsHelper`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserEpsHelper.html
 [`Serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html
 [`anyhow::Result`]: https://docs.rs/anyhow/latest/anyhow/type.Result.html
 [backtraces are enabled]: https://doc.rust-lang.org/std/backtrace/index.html#environment-variables

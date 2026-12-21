@@ -6,11 +6,12 @@
 
 //! Safe serialization and deserialization.
 //!
-//! The methods of [`Serialize`] and the _checked_ methods of [`Deserialize`]
-//! (e.g., [`DeserializeEps::deserialize_eps`]) are safe: arbitrary input bytes
-//! cannot cause undefined behavior, but at most an error, a panic, or a value
-//! different from the one that was serialized. They are available for all types:
-//! no annotation is necessary.
+//! The methods of [`Serialize`] and the _checked_ methods of
+//! [`DeserializeFull`] and [`DeserializeEps`] (e.g.,
+//! [`DeserializeEps::deserialize_eps`]) are safe: arbitrary input bytes cannot
+//! cause undefined behavior, but at most an error, a panic, or a value
+//! different from the one that was serialized. They are available for all
+//! types: no annotation is necessary.
 //!
 //! In checked mode, deserialization validates the data it reads:
 //!
@@ -27,9 +28,10 @@
 //! structures containing only such types, accept every bit pattern, so their
 //! values are not inspected.
 //!
-//! The _unchecked_ methods of [`Deserialize`] (whose names end with
-//! `_unchecked`) are unsafe, as they perform no validation. The two families of
-//! methods read the same format. In serialization there is nothing to validate.
+//! The _unchecked_ methods of [`DeserializeFull`] and [`DeserializeEps`] (whose
+//! names end with `_unchecked`) are unsafe, as they perform no validation. The
+//! two families of methods read the same format. In serialization there is
+//! nothing to validate.
 //!
 //! Memory mapping a file ([`DeserializeEps::mmap`]) is still unsafe, as
 //! the file might be modified while it is mapped; its only safety requirement
@@ -269,11 +271,11 @@
 //!   checked deserialization of the type does not scan strings (see
 //!   [`SerInner::NO_UTF8_SCAN`]).
 //!
-//! A zero-copy type contains neither sequences nor strings. Thus, on such a
-//! type `#[epserde(no_bit_scan)]` asserts instead that the type accepts every
-//! bit pattern, so that sequences of the type are not scanned (the
-//! corresponding macro assertion is `assert_no_bit_scan!(Vec<T>)`); it cannot
-//! be used on zero-copy enums, whose tags have invalid bit patterns. The
+//! A zero-copy type contains no vectors, boxed slices, slices, or strings.
+//! Thus, on such a type `#[epserde(no_bit_scan)]` asserts instead that the type
+//! accepts every bit pattern, so that sequences of the type are not scanned
+//! (the corresponding macro assertion is `assert_no_bit_scan!(Vec<T>)`); it
+//! cannot be used on zero-copy enums, whose tags have invalid bit patterns. The
 //! attribute `#[epserde(no_utf8_scan)]` cannot be used on zero-copy types.
 //!
 //! If an assertion does not hold, the compiler reports an error pointing at the
@@ -291,8 +293,8 @@
 //!
 //! The attributes of the types involved are checked, too (see
 //! [`SerInner::ASSERTIONS`]): for example, if a type `Holder<T>` containing a
-//! `Vec<T>` has the attribute `#[epserde(no_bit_scan)]`, any of the three
-//! attributes reports a field of type `Holder<bool>`.
+//! `Vec<T>` has the attribute `#[epserde(no_bit_scan)]`, the attributes of a
+//! type with a field of type `Holder<bool>` report an error.
 //!
 //! # Reserialization
 //!
@@ -328,6 +330,8 @@
 //!
 //! [`Serialize`]: crate::ser::Serialize
 //! [`Deserialize`]: crate::deser::Deserialize
+//! [`DeserializeFull`]: crate::deser::DeserializeFull
+//! [`DeserializeEps`]: crate::deser::DeserializeEps
 //! [`DeserializeEps::deserialize_eps`]: crate::deser::DeserializeEps::deserialize_eps
 //! [`DeserializeEps::mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap
 //! [`DeserializeEps::read_mem`]: crate::deser::DeserializeEps::read_mem
@@ -1267,8 +1271,8 @@ macro_rules! assert_no_utf8_scan {
 /// let _ = unsafe { <Holder<Vec<bool>>>::mmap("", Flags::empty()) };
 /// ```
 ///
-/// The methods loading data into memory require the alignment of a type to
-/// be a power of two:
+/// The methods loading data into memory require the constant
+/// [`EPS_ALIGN_OF`] of a type to be a power of two:
 ///
 /// ```
 /// use epserde::prelude::*;
@@ -1500,5 +1504,6 @@ macro_rules! assert_no_utf8_scan {
 /// [`assert_no_padding!`]: crate::assert_no_padding
 /// [`assert_no_bit_scan!`]: crate::assert_no_bit_scan
 /// [`assert_no_utf8_scan!`]: crate::assert_no_utf8_scan
+/// [`EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
 #[cfg(all(doctest, feature = "derive", feature = "std"))]
 pub struct CompileChecks;

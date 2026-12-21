@@ -5,7 +5,11 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-//! Basic traits that must be implemented by all types using ε-serde.
+//! Traits describing types: their copy type ([`CopyType`], [`ZeroCopy`], and
+//! [`DeepCopy`]), their type and alignment hashes ([`TypeHash`] and
+//! [`AlignHash`], computed with a [`CryptoHasher`] and the functions
+//! [`hash_str`] and [`hash_usize`]), and the boundary zero-copy data is padded
+//! to ([`PadTo`]).
 //!
 //! If you use the procedural macro [`Epserde`], you do not need to worry about
 //! these traits, as they will be implemented for you.

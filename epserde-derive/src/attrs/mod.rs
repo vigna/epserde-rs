@@ -60,8 +60,8 @@ pub(crate) struct EpserdeAttrs {
     pub(crate) full_copy_params: Vec<syn::Ident>,
     /// Type-parameter idents listed in `#[epserde(phantom(...))]`. These are
     /// declared phantom throughout the type and left completely untouched: no
-    /// `SerType`/`DeserType` substitution and no `SerInner`/`DeserFullInner`/`DeserEpsInner`
-    /// bounds.
+    /// `SerType`/`DeserType` substitution and no
+    /// `SerInner`/`DeserFullInner`/`DeserEpsInner` bounds.
     pub(crate) phantom_params: Vec<syn::Ident>,
     /// The path of `#[epserde(deser(...))]`, if it was specified.
     pub(crate) deser_attr: Option<syn::Path>,

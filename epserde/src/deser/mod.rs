@@ -53,9 +53,9 @@ use std::{io::BufReader, path::Path};
 /// The result type for deserialization, using the deserialization [`Error`].
 pub type Result<T> = core::result::Result<T, Error>;
 
-/// A shorthand for the [deserialization associated type].
+/// A shorthand for the [deserialization type].
 ///
-/// [deserialization associated type]: Deser::Type
+/// [deserialization type]: Deser::Type
 pub type DeserType<'a, T> = <T as Deser>::Type<'a>;
 
 /// Returns the maximum of two alignments. Used in the definitions of
@@ -153,8 +153,8 @@ pub enum Error {
     /// compatible.
     #[error("Major version mismatch. Expected {major} but got {0}.", major = VERSION.0)]
     MajorVersionMismatch(u16),
-    /// The file was serialized with a compatible, but too new version of
-    /// ε-serde so we might be missing features.
+    /// The data was serialized by a newer version of ε-serde with the same
+    /// major version, which may use features this version does not support.
     #[error("Minor version mismatch. Expected {minor} but got {0}.", minor = VERSION.1)]
     MinorVersionMismatch(u16),
     /// The pointer width of the serialized file is different from the pointer
@@ -332,11 +332,12 @@ macro_rules! check_covariance {
 ///
 /// # Safety
 ///
-/// The caller must ensure that the type itself is covariant in its type
-/// parameters. The macro verifies that the [`DeserType`] of each listed type is
-/// covariant (via its own [`__check_covariance`]), but the type's own
-/// covariance (e.g., `Vec`, `Box` being covariant) must be known from its
-/// definition.
+/// The caller must ensure that the type constructors composing the
+/// deserialization type `Self::Type<'a>` are covariant in their type
+/// parameters (e.g., `Vec` and `Box` are). The macro verifies that the
+/// [`DeserType`] of each listed type is covariant (via its own
+/// [`__check_covariance`]), but the covariance of the type constructors must be
+/// known from their definition.
 ///
 /// The `unsafe` block is in the expansion of this macro, and the lint
 /// `unsafe_code` does not report blocks expanded by macros of other crates,
@@ -759,7 +760,7 @@ impl<T: DeserializeFull + DeserializeEps> Deserialize for T {}
 /// the same for all types. See the documentation of [`Deserialize`] for a
 /// description of deserialization.
 pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHash> {
-    /// Fully deserializes a structure of this type from the given reader.
+    /// Full-copy deserializes a structure of this type from the given reader.
     ///
     /// This method validates the deserialized values, so it is safe on any
     /// input. Validation takes [linear time] on strings, and on sequences of
@@ -785,8 +786,8 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
         Ok(Self::_deser_full_inner(&mut backend)?)
     }
 
-    /// Fully deserializes a structure of this type from the given reader, given
-    /// the size in bytes of the serialized data.
+    /// Full-copy deserializes a structure of this type from the given reader,
+    /// given the size in bytes of the serialized data.
     ///
     /// This method returns the same value as [`deserialize_full`], but it is
     /// faster on large vectors of zero-copy values: a vector that fits in the
@@ -829,7 +830,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
         Ok(Self::_deser_full_inner(&mut backend)?)
     }
 
-    /// Convenience method to fully deserialize from a file.
+    /// Convenience method to full-copy deserialize from a file.
     ///
     /// The content of the file is validated as in [`deserialize_full`].
     ///
@@ -1611,7 +1612,8 @@ pub trait DeserEpsInner: Deser {
 /// The derive emits an assertion against this trait when a type parameter is
 /// both ε-copy and full-copy (it appears in a field marked
 /// `#[epserde(force_full_copy)]` and in an unmarked field). The
-/// (de)serialization code compiles only when `T` satisfies this trait, and the
+/// (de)serialization code compiles only when the deserialization type of `T` is
+/// `T`, and the
 /// `#[diagnostic::on_unimplemented]` attribute below surfaces an actionable
 /// hint when the user has not supplied the required bound.
 ///

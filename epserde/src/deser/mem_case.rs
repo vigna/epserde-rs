@@ -187,6 +187,22 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 ///    restrict [`encase`] to [`Yokeable`] types, whereas a [`MemCase`] without
 ///    backend supports any `T` directly.
 ///
+/// # Examples
+///
+/// Suppose we want to write a function accepting a [`MemCase`] whose inner
+/// instance implements [`Index<usize>`]:
+///
+/// ```
+/// use epserde::deser::{MemCase, Deser};
+/// use core::ops::Index;
+///
+/// fn do_something<S: for<'a> Deser<Type<'a>: Index<usize, Output = usize>>>(
+///     indexable: MemCase<S>
+/// ) -> usize{
+///     indexable.uncase()[0]
+/// }
+///```
+///
 /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
 /// [`read_mem`]: crate::deser::DeserializeEps::read_mem
 /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
@@ -204,22 +220,6 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 /// [`MemOwned<T>`]: MemOwned
 /// [`encase`]: MemCase::encase
 /// [`Index<usize>`]: core::ops::Index
-///
-/// # Examples
-///
-/// Suppose we want to write a function accepting a [`MemCase`] whose inner
-/// instance implements [`Index<usize>`]:
-///
-/// ```
-/// use epserde::deser::{MemCase, Deser};
-/// use core::ops::Index;
-///
-/// fn do_something<S: for<'a> Deser<Type<'a>: Index<usize, Output = usize>>>(
-///     indexable: MemCase<S>
-/// ) -> usize{
-///     indexable.uncase()[0]
-/// }
-///```
 pub struct MemCase<S: Deser>(
     pub(crate) MaybeDangling<DeserType<'static, S>>,
     pub(crate) MemBackend,
@@ -228,7 +228,7 @@ pub struct MemCase<S: Deser>(
 impl<T> MemCase<Owned<T>> {
     /// Encases an owned instance in a [`MemCase`] with no backend.
     ///
-    /// A [`MemCase`] must store a deserialization associated type, so this
+    /// A [`MemCase`] must store a deserialization type, so this
     /// method wraps its argument in a [`Owned`] wrapper, returning the type
     /// alias [`MemOwned<T>`], which is [`MemCase<Owned<T>>`]. Since the
     /// deserialization type of [`Owned<T>`] is `T`, [`MemCase::uncase`] will

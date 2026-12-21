@@ -9,7 +9,8 @@
 //!
 //! The string types `String`, `Box<str>`, and `&str` have the same
 //! serialization type, `Box<str>`, and the same deserialization type, `&str`.
-//! Thus, you can serialize a `String` and fully deserialize it as `Box<str>`.
+//! Thus, you can serialize a `String` and full-copy deserialize it as
+//! `Box<str>`.
 //!
 //! Similarly to the case of [slices], `&str` supports ε-copy deserialization
 //! only, as a reference cannot own the string.

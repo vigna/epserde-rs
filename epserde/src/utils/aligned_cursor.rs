@@ -61,7 +61,8 @@ impl<T: AlignmentBlock> AlignedCursor<T> {
         }
     }
 
-    /// Returns a new empty [`AlignedCursor`] with a specified capacity.
+    /// Returns a new empty [`AlignedCursor`] with a specified capacity in
+    /// bytes.
     pub fn with_capacity(capacity: usize) -> Self {
         Self {
             vec: Vec::with_capacity(capacity.div_ceil(core::mem::size_of::<T>())),

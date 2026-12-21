@@ -6,10 +6,9 @@
 
 //! Implementations for exact-size iterators.
 //!
-//! In theory all types serialized by ε-serde must be immutable. However, we
-//! provide a convenience implementation that serializes [exact-size iterators]
-//! returning elements that are [`Borrow<T>`] for some type `T` as boxed
-//! slices of `T`.
+//! We provide a convenience implementation that serializes [exact-size
+//! iterators] returning elements that are [`Borrow<T>`] for some type `T` as
+//! boxed slices of `T`.
 //!
 //! More precisely, we provide a [`SerIter`] type that [wraps] an iterator into
 //! a type that can be serialized. We provide a [`From`] implementation for

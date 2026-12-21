@@ -27,12 +27,14 @@ pub struct SchemaRow {
     pub field: String,
     /// Type of the piece of data.
     pub ty: String,
-    /// Offset from the start of the file.
+    /// Offset from the start of the serialized data.
     pub offset: usize,
     /// Length in bytes of the piece of data.
     pub size: usize,
-    /// The alignment needed by the piece of data, zero if not applicable
-    /// (e.g., primitive fields, ancillary data, or structures).
+    /// The boundary the piece of data is padded to ([`PadTo::PAD_TO`]), one for
+    /// padding, or zero if not applicable (e.g., ancillary data or structures).
+    ///
+    /// [`PadTo::PAD_TO`]: crate::traits::PadTo::PAD_TO
     pub align: usize,
 }
 

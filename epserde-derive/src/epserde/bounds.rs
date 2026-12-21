@@ -303,9 +303,9 @@ pub(crate) struct WhereClauses {
 ///   the field, so the `Deser` implementation needs no bound for it.
 ///
 /// For ε-copy fields the field-type bound is suppressed in the `Deser` and
-/// `DeserEpsInner` implementations: it would shadow the
-/// impl's `Deser::Type<'_>` projection ([Rust issue #152409]), making the
-/// derived `_deser_eps_inner` body fail to type-check. The per-parameter bounds emitted
+/// `DeserEpsInner` implementations: it would shadow the impl's
+/// `Deser::Type<'_>` projection ([Rust issue #152409]), making the derived
+/// `_deser_eps_inner` body fail to type-check. The per-parameter bounds emitted
 /// by the caller are sufficient for Rust to resolve impls of wrappers whose
 /// `Deser::Type<'_>` does not depend on whether `T` is zero-copy or deep-copy
 /// (`Box<T>`, `Rc<T>`, `Arc<T>`, `Option<T>`, `Range<T>`).

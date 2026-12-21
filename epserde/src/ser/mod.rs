@@ -305,9 +305,11 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
     note = "types deriving `Epserde` implement `SerInner`; the standard types supported by ε-serde implement it when their type parameters do"
 )]
 pub trait SerInner {
-    /// This is the type whose [`TypeHash`] will be written in the header of the
-    /// file. It is defined so that this type hash only depends on the
-    /// serialization type.
+    /// The type whose [`TypeHash`] and [`AlignHash`] are written in the header
+    /// of the serialized data: it is the type itself with vectors normalized to
+    /// boxed slices and wrappers such as [`Rc`] erased.
+    ///
+    /// [`Rc`]: https://doc.rust-lang.org/alloc/rc/struct.Rc.html
     type SerType;
     /// Whether the type is zero-copy.
     ///

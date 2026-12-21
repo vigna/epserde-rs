@@ -255,7 +255,7 @@ impl<'a> FieldClassification<'a> {
 
             // An ε-copy field that also pins a parameter to full-copy keeps
             // that parameter verbatim in its DeserType slot while the field's
-            // own `_deser_eps_inner` may substitute it: the caller asserts the
+            // own _deser_eps_inner may substitute it: the caller asserts the
             // two agree.
             if has_forced {
                 self.full_copy_check_fields.push(field_type);

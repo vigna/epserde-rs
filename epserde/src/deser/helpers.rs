@@ -227,11 +227,14 @@ pub fn deser_full_vec_deep<T: DeepCopy + DeserFullInner, B: ReadWithPos>(
     read_vec(backend, |backend| T::_deser_full_inner(backend))
 }
 
-/// ε-copy deserializes a reference to a zero-copy structure backed by the `data`
-/// field of `backend`.
+/// ε-copy deserializes a reference to a zero-copy structure backed by the slice
+/// of `backend`.
 ///
 /// In checked mode (see [`ReadWithPos::CHECKED`]), the values are
-/// validated with [`ZeroCopy::is_valid_bits`].
+/// validated with [`ZeroCopy::is_valid_bits`]. If the address of the value is
+/// not sufficiently aligned for `T`, the function returns [`AlignmentError`].
+///
+/// [`AlignmentError`]: deser::Error::AlignmentError
 pub fn deser_eps_zero<'a, T: ZeroCopy, const CHECKED: bool>(
     backend: &mut SliceWithPos<'a, CHECKED>,
 ) -> deser::Result<&'a T> {
@@ -242,10 +245,13 @@ pub fn deser_eps_zero<'a, T: ZeroCopy, const CHECKED: bool>(
 }
 
 /// ε-copy deserializes a reference to a slice of zero-copy structures backed by
-/// the `data` field of `backend`.
+/// the slice of `backend`.
 ///
 /// In checked mode (see [`ReadWithPos::CHECKED`]), the values are
-/// validated with [`ZeroCopy::is_valid_bits`].
+/// validated with [`ZeroCopy::is_valid_bits`]. If the address of the values is
+/// not sufficiently aligned for `T`, the function returns [`AlignmentError`].
+///
+/// [`AlignmentError`]: deser::Error::AlignmentError
 pub fn deser_eps_slice_zero<'a, T: ZeroCopy, const CHECKED: bool>(
     backend: &mut SliceWithPos<'a, CHECKED>,
 ) -> deser::Result<&'a [T]> {
@@ -289,8 +295,9 @@ fn eps_values<'a, T: ZeroCopy, const CHECKED: bool>(
     let Some(block) = backend.data.get(..bytes) else {
         return Err(deser::Error::ReadError);
     };
-    // The address is tested before the values are validated, so misaligned
-    // data is rejected without scanning it
+    // A misaligned reference is undefined behavior, so the address is tested
+    // before creating it; it is tested before validating the values, too, so
+    // misaligned data is rejected without scanning it
     let ptr = block.as_ptr();
     if ptr.addr() % core::mem::align_of::<T>() != 0 {
         return Err(deser::Error::AlignmentError);

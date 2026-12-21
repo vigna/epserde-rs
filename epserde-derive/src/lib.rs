@@ -26,8 +26,9 @@ mod utils;
 /// It generates implementations for the traits [`CopyType`], [`TypeHash`],
 /// [`AlignHash`], [`SerInner`], [`Deser`], [`DeserFullInner`], and
 /// [`DeserEpsInner`] (and [`ZeroCopy`] and [`PadTo`] for zero-copy types).
-/// The methods of [`Serialize`] and [`Deserialize`]
-/// are then available for the type.
+/// The methods of [`Serialize`] are then available for the type, and those of
+/// [`DeserializeFull`] and [`DeserializeEps`] according to the [kinds of
+/// deserialization] it supports.
 ///
 /// Presently we do not support unions.
 ///
@@ -115,7 +116,9 @@ mod utils;
 /// # Kinds of deserialization
 ///
 /// A deep-copy type supports each kind of deserialization that its fields
-/// support, as each generated implementation has its own bounds:
+/// support, as each generated implementation has its own bounds (ε-copy and
+/// full-copy fields and parameters are defined in the section on the
+/// [`force_full_copy`] attribute):
 ///
 /// - [`DeserFullInner`] requires that the type of every field implements
 ///   [`DeserFullInner`];
@@ -141,11 +144,12 @@ mod utils;
 /// ```
 ///
 /// the type `Pair<Vec<u64>>` supports both kinds of deserialization, and the
-/// methods of [`Deserialize`] are available for it; if `S` supports ε-copy
-/// deserialization only, `Pair<S>` supports ε-copy deserialization only, and
-/// just the methods of [`DeserializeEps`] are available for it. The type of a
-/// full-copy field (e.g., a field whose type mentions no type or lifetime
-/// parameter) must support full-copy deserialization.
+/// methods of [`DeserializeFull`] and [`DeserializeEps`] are available for it;
+/// if `S` supports ε-copy deserialization only, `Pair<S>` supports ε-copy
+/// deserialization only, and just the methods of [`DeserializeEps`] are
+/// available for it. The type of a full-copy field (e.g., a field whose type
+/// mentions no type or lifetime parameter) must support full-copy
+/// deserialization.
 ///
 /// # The `deser(...)` type-level attribute
 ///
@@ -171,8 +175,8 @@ mod utils;
 /// With `#[epserde(deser(eps))]` the macro implements [`Deser`] and
 /// [`DeserEpsInner`] only, so a type meant to be mapped into memory cannot be
 /// loaded by copy by mistake. Such a type can occur in a field of another type
-/// deriving `Epserde` only if the field is ε-copy (e.g., as the type argument
-/// of a type parameter), and then the latter type supports ε-copy
+/// deriving `Epserde` only if the field is ε-copy (e.g., a field of type `T`
+/// instantiated with it), and then the latter type supports ε-copy
 /// deserialization only, too.
 ///
 /// The attribute is rejected on zero-copy types, which support both kinds of
@@ -181,12 +185,14 @@ mod utils;
 /// # Lifetime parameters
 ///
 /// A field whose type mentions a lifetime parameter of the type is ε-copy, and
-/// in `Self::Type<'a>` every lifetime parameter occurring in an ε-copy
-/// field is replaced by `'a`. The type of such a field can be a reference to a
-/// slice of zero-copy values, a reference to a string, a reference to a
-/// zero-copy value that is not of a primitive type, or a type with lifetime
-/// parameters deriving `Epserde`, as the deserialization type of these types is
-/// the type itself with its lifetime replaced:
+/// in `Deser::Type<'a>` every lifetime parameter occurring in an ε-copy field
+/// is replaced by `'a`. The type of such a field can be a reference to a slice
+/// of zero-copy values, a reference to a string, a reference to a zero-copy
+/// value that is not of a primitive type, a nonzero integer, or a zero-sized
+/// standard type, a type with lifetime parameters deriving `Epserde`, or a
+/// standard type containing these types (e.g., `Option<&'a [u8]>`), as the
+/// deserialization type of these types is the type itself with its lifetime
+/// replaced:
 ///
 /// ```ignore
 /// #[derive(Epserde)]
@@ -205,7 +211,8 @@ mod utils;
 ///
 /// The deserialization type must be covariant in its lifetime, so the type
 /// must be covariant in the lifetime parameters that are replaced; the
-/// compiler checks it for types without ε-copy type parameters. A lifetime
+/// compiler checks it, except for lifetimes occurring only in `PhantomData`
+/// fields of types with ε-copy type parameters. A lifetime
 /// parameter that is replaced cannot occur in a field marked with
 /// `#[epserde(force_full_copy)]`, whose type is preserved verbatim. Zero-copy
 /// types have no lifetime parameters, as they contain no references.
@@ -213,7 +220,8 @@ mod utils;
 /// # Checked deserialization
 ///
 /// The methods of [`Serialize`] and the safe [checked methods] of
-/// [`Deserialize`] are available for the type: no annotation is necessary. For
+/// [`DeserializeFull`] and [`DeserializeEps`] are available for the type: no
+/// annotation is necessary. For
 /// zero-copy types, the macro implements the
 /// validation of bit patterns used by checked deserialization (the items
 /// `ANY_BITS` and `is_valid_bits` of [`ZeroCopy`]): the fields of
@@ -267,11 +275,11 @@ mod utils;
 /// # The `force_full_copy` field attribute
 ///
 /// A field-level marker (no arguments) that pins a field to full-copy
-/// deserialization and keeps its type verbatim in `Deser::Type<'_>`.
+/// deserialization and keeps its type verbatim in `Deser::Type<'a>`.
 ///
 /// By default, when a type parameter occurs in a field type by itself, and not
 /// only inside a projection such as `T::Assoc`, that field is deserialized via
-/// the ε-copy path and the parameter is ε-copy: in `Self::Type<'a>` it is
+/// the ε-copy path and the parameter is ε-copy: in `Deser::Type<'a>` it is
 /// substituted with `<T as Deser>::Type<'a>`. Occurrences nested inside
 /// `PhantomData<…>` are transparent and do not count. The same happens when a
 /// field type mentions a [lifetime parameter], which is substituted with `'a`.
@@ -280,26 +288,22 @@ mod utils;
 ///
 /// `#[epserde(force_full_copy)]` opts a single field out of the default:
 ///
-/// - the field is deserialized full-copy, rather than ε-copy;
-/// - its type is preserved verbatim in `Self::Type<'a>`;
+/// - the field is full-copy deserialized;
+/// - its type is preserved verbatim in `Deser::Type<'a>`;
 /// - its occurrences of type parameters do not contribute to the ε-copy
 ///   parameters.
 ///
-/// The name carries intent: the field *could* be ε-copy under the default, and
-/// you are deliberately *forcing* it full-copy instead.
+/// Typical uses are a field whose content must be owned also after ε-copy
+/// deserialization (e.g., a `Vec<T>` that must not become a reference to a
+/// slice), and a field whose type does not support the replacement of its type
+/// parameters in the deserialization type.
 ///
-/// Typical use: a field whose type is `Vec<T>` but the surrounding struct is to
-/// be full-copy, or a wrapper whose `Deser::Type<'_>` cannot follow
-/// the uniform-substitution contract that ε-copy deserialization requires.
-///
-/// The marker takes no arguments and affects only deserialization.
-/// It is rejected if it appears anywhere inside a type marked
-/// `#[epserde(zero_copy)]`: zero-copy structs are (de)serialized as a
-/// sequence of raw bytes with no field-level choice between
-/// `_deser_full_inner` and `_deser_eps_inner`, so the marker has no
-/// operational meaning there. It is rejected also on a field that is full-copy
-/// by default, that is, whose type contains no type parameter by itself and no
-/// lifetime parameter, as it has no effect.
+/// The marker takes no arguments and affects only deserialization. It is
+/// rejected if it appears anywhere inside a type marked
+/// `#[epserde(zero_copy)]`: zero-copy types are read as raw bytes, so the
+/// marker has no meaning there. It is rejected also on a field that is
+/// full-copy by default, that is, whose type contains no type parameter by
+/// itself and no lifetime parameter, as it has no effect.
 ///
 /// Example:
 ///
@@ -307,7 +311,7 @@ mod utils;
 /// #[derive(Epserde)]
 /// struct Outer<T> {
 ///     #[epserde(force_full_copy)]
-///     data: Vec<T>,  // stays as Vec<T> in Deser::Type<'_>, full-copy
+///     data: Vec<T>,  // stays as Vec<T> in Deser::Type<'a>, full-copy
 /// }
 /// ```
 ///
@@ -318,29 +322,24 @@ mod utils;
 /// parameters of the item: `#[epserde(full_copy(T, U))]`.
 ///
 /// The derive classifies a parameter as ε-copy whenever it occurs in an ε-copy
-/// field. That syntactic test can only err in one direction: it assumes the
-/// enclosing field type substitutes the parameter transitively in its own
-/// `Deser::Type<'_>`, which a nested type need not do (it may hold the parameter
-/// in its own full-copy field). When that assumption is wrong the generated
-/// `_deser_eps_inner` body fails to type-check.
+/// field, assuming that the type of the field replaces the parameter in its own
+/// deserialization type. A nested type might instead hold the parameter in a
+/// full-copy field of its own: then, the deserialization type of the field
+/// keeps the parameter, and the generated code does not compile.
 ///
-/// `full_copy(T)` is the escape hatch for that case. Unlike the field marker,
-/// it is a *declaration* rather than a *force*: the parameter genuinely is
-/// full-copy (a nested type holds it that way), but the local syntactic walk
-/// could not see it, so no "force" is implied. It removes `T` from the
-/// `DeserType` substitution set: `T` is kept verbatim in `Self::Type<'a>`
-/// and any field whose type parameters are all listed, and whose type mentions
-/// no lifetime parameter, is full-copy. It affects only deserialization
-/// (`DeserType`); `SerType` keeps normalizing `T`.
+/// `full_copy(T)` declares that `T` is full-copy in such a case: `T` is kept
+/// verbatim in `Deser::Type<'a>`, and a field whose type parameters are all
+/// listed, and whose type mentions no lifetime parameter, is full-copy. It
+/// affects only the deserialization type; the serialization type
+/// (`SerInner::SerType`) is unaffected.
 ///
 /// It is rejected on a `#[epserde(zero_copy)]` type (whose `Deser::Type<'a>` is
 /// `&'a Self`, substituting nothing), on a const parameter, and on an
 /// identifier that is not a declared type parameter. Listing a parameter that
 /// is already full-copy (or that does not occur in any field) has no effect.
 ///
-/// Example: `Inner` holds `T` in a field-level `force_full_copy` slot, so the
-/// walk's transitive-substitution assumption fails for `Outer`; the attribute
-/// repairs it.
+/// Example: `Inner` holds `T` in a field marked `force_full_copy`, so `T` is
+/// full-copy in `Outer`, too:
 ///
 /// ```ignore
 /// #[derive(Epserde)]
@@ -352,7 +351,7 @@ mod utils;
 /// #[derive(Epserde)]
 /// #[epserde(full_copy(T))]
 /// struct Outer<T> {
-///     inner: Inner<T>,  // DeserType<'_, Inner<T>> = Inner<T>
+///     inner: Inner<T>,  // the deserialization type of Inner<T> is Inner<T>
 /// }
 /// ```
 ///
@@ -366,8 +365,8 @@ mod utils;
 /// slots, possibly nested in other types, as in the example below. The derive
 /// cannot check this condition: other occurrences of a listed parameter are not
 /// substituted, so the fields containing them are full-copy. Listed parameters
-/// are excluded from the replaceable-parameter walk entirely: neither `SerType`
-/// nor `Deser::Type<'_>` substitutes them, and no bounds on the
+/// are never substituted: neither the serialization type nor `Deser::Type<'a>`
+/// substitutes them, and no bounds on the
 /// (de)serialization traits are emitted for them, so they can be instantiated
 /// with non-serializable types such as `str`.
 ///
@@ -417,9 +416,11 @@ mod utils;
 /// [`Deser`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deser.html
 /// [`DeserFullInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserFullInner.html
 /// [`DeserEpsInner`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserEpsInner.html
+/// [`DeserializeFull`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html
 /// [`DeserializeEps`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html
 /// [`Serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html
-/// [`Deserialize`]: https://docs.rs/epserde/latest/epserde/deser/trait.Deserialize.html
+/// [kinds of deserialization]: #kinds-of-deserialization
+/// [`force_full_copy`]: #the-force_full_copy-field-attribute
 /// [checked methods]: https://docs.rs/epserde/latest/epserde/checked/index.html
 /// [assertions section]: https://docs.rs/epserde/latest/epserde/checked/index.html#assertions
 #[proc_macro_derive(Epserde, attributes(epserde))]

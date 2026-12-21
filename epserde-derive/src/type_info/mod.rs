@@ -119,8 +119,8 @@ fn gen_type_hash_body(
             ::epserde::traits::ConstParamHash::const_param_hash(&#const_idents, hasher);
         )*
 
-        // Hash in the fully qualified struct name (module path + name),
-        // so that two structs with the same short name in different modules
+        // Hash in the fully qualified type name (module path + name),
+        // so that two types with the same short name in different modules
         // do not collide.
         ::epserde::traits::hash_str(hasher, ::core::module_path!());
         ::epserde::traits::hash_str(hasher, ::core::stringify!(#name));
@@ -156,8 +156,8 @@ fn gen_align_hash_body(
     // are equal. Mirroring the layout would just change the hash of every
     // zero-copy enum with fields.
     quote! {
-        // Hash in size, as padding is given by PadTo,
-        // and it is independent of the architecture.
+        // Hash in the size: the padding is given by PadTo, so the size
+        // determines the layout of the serialized data.
         ::epserde::traits::hash_usize(hasher, ::core::mem::size_of::<Self>());
 
         // Hash in representation data.

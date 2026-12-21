@@ -68,9 +68,9 @@ pub(crate) fn gen_layout_padding(
     }
 }
 
-/// Generates the items `NO_PADDING_BYTES` and `clear_padding_bytes` of `ZeroCopy` for a
-/// zero-copy type, and the hidden items `__PADDING_KINDS`, `__padding_kind`,
-/// and `__clear_padding_of_kind`.
+/// Generates the items `NO_PADDING_BYTES` and `clear_padding_bytes` of
+/// `ZeroCopy` for a zero-copy type, and the hidden items `__PADDING_KINDS`,
+/// `__padding_kind`, and `__clear_padding_of_kind`.
 ///
 /// Padding bytes are those before, between, and after the fields, which are in
 /// order of declaration as zero-copy types are repr(C), and the padding bytes
@@ -103,8 +103,8 @@ pub(crate) fn gen_padding_items(ctx: &EpserdeContext) -> proc_macro2::TokenStrea
     //
     // - kind: the body of __padding_kind;
     //
-    // - body: the body of clear_padding_bytes, after the definition of the variable
-    //   end;
+    // - body: the body of clear_padding_bytes, after the definition of the
+    //   variable end;
     //
     // - kind_body: the body of __clear_padding_of_kind, after the definition of
     //   the variable end.

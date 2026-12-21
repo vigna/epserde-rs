@@ -180,8 +180,9 @@ pub(crate) fn gen_assertion_constants(ctx: &EpserdeContext) -> proc_macro2::Toke
 /// If one of the attributes is present, the output contains free constants
 /// that check it, also with `cargo check`, on the types of the fields not
 /// involving type or const parameters (the lifetime parameters of the type
-/// are replaced by `'static`, as the constants do not depend on them). What depends on the parameters is
-/// checked on the instantiations used with a safe method, by the constant
+/// are replaced by `'static`, as the constants do not depend on them). What
+/// depends on the parameters is checked on the instantiations used with a
+/// safe method, by the constant
 /// `SerInner::ASSERTIONS` (see [`gen_assertion_constants`]).
 pub(crate) fn gen_attribute_assertions(ctx: &EpserdeContext) -> proc_macro2::TokenStream {
     let input = ctx.derive_input;

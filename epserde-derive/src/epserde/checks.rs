@@ -84,8 +84,8 @@ pub(crate) fn gen_fixed_point_check(conflict_params: &[syn::Ident]) -> proc_macr
 /// generics of the type and the where clause of the
 /// `DeserEpsInner` implementation (`deser_eps_where_clause`), to which it adds
 /// the bound `P: Deser` for each pinned parameter `P` of an ε-copy field
-/// (`pinned_params`). The derived implementations require a pinned parameter to
-/// support full-copy deserialization only, so in their bodies the
+/// (`pinned_params`). The derived implementations require only that a pinned
+/// parameter support full-copy deserialization, so in their bodies the
 /// deserialization type of a field that ε-copy deserializes the parameter
 /// cannot even be named, and the error would be a bare unsatisfied bound on the
 /// parameter; under the additional assumption the two types can be compared.
