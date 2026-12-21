@@ -84,6 +84,17 @@ mod utils;
 /// you serialize an instance of the type, unless you add the explicit attribute
 /// `#[epserde(deep_copy)]`.
 ///
+/// # Type hash
+///
+/// The header of serialized data contains a hash of the definition of the
+/// serialization type, and deserialization returns the error
+/// [`TypeHashMismatch`] if it differs from that of the deserializing type. The
+/// hash of a type deriving `Epserde` depends on the path of the module
+/// containing the type and on its name, and on the names and the types of its
+/// fields (and, for an enum, on the names of its variants): moving the type to
+/// another module, renaming the type, a field, or the crate containing the
+/// type makes the data serialized before unreadable.
+///
 /// # Kinds of deserialization
 ///
 /// A deep-copy type supports each kind of deserialization that its fields
@@ -373,6 +384,7 @@ mod utils;
 /// [full-copy deserialization of the field]: #the-force_full_copy-field-attribute
 /// [lifetime parameter]: #lifetime-parameters
 /// [kind of deserialization]: #the-deser-type-level-attribute
+/// [`TypeHashMismatch`]: https://docs.rs/epserde/latest/epserde/deser/enum.Error.html#variant.TypeHashMismatch
 /// [`CopyType`]: https://docs.rs/epserde/latest/epserde/traits/trait.CopyType.html
 /// [`Copy`]: core::marker::Copy
 /// [`ZeroCopy`]: https://docs.rs/epserde/latest/epserde/traits/trait.ZeroCopy.html

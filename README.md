@@ -1609,8 +1609,19 @@ cookie containing version information, a [type hash] which is derived from
 [`S::SerType`], and which represents the definition of the serialization type
 (copy type, field names, types, etc.), an [alignment hash] which is derived from
 the alignment of [`S::SerType`] (essentially, recording where padding had been
-inserted in the zero-copy parts of the type), some debug information, and then
-recursively the data contained in the instance.
+inserted in the zero-copy parts of the type), the name of [`S::SerType`] for
+debugging, and then recursively the data contained in the instance.
+
+The type hash of a type deriving [`Epserde`] depends also on the path of the
+module containing the type and on its name: moving the type to another module,
+renaming the type, or renaming the crate containing it makes the data
+serialized before unreadable.
+
+The name of the type is that returned by [`core::any::type_name`], which might
+change with the version of the compiler: thus, serializing the same value
+yields the same bytes only with the same version of the compiler.
+Deserialization does not use the name, so it reads data serialized with any
+version of the compiler.
 
 Serialization never writes the padding bytes of zero-copy types, as they are
 uninitialized: if [`ZeroCopy::NO_PADDING_BYTES`] is false, values are copied to
@@ -1930,6 +1941,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`Serialize`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html
 [`TypeInfo`]: https://docs.rs/epserde/latest/epserde/derive.TypeInfo.html
 [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
+[`core::any::type_name`]: https://doc.rust-lang.org/core/any/fn.type_name.html
 [`DeserializeFull::load_full`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeFull.html#method.load_full
 [`DeserType`]: https://docs.rs/epserde/latest/epserde/deser/type.DeserType.html
 [`DeserializeEps::load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem

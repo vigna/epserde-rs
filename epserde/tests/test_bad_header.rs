@@ -132,7 +132,7 @@ fn test_file_open_error() -> anyhow::Result<()> {
     };
     assert!(matches!(
         err.downcast_ref::<deser::Error>(),
-        Some(deser::Error::FileOpenError(_))
+        Some(deser::Error::FileOpenError { .. })
     ));
     Ok(())
 }
@@ -147,7 +147,7 @@ fn test_ser_file_open_error() -> anyhow::Result<()> {
         Ok(_) => anyhow::bail!("storing to a nonexistent directory should have failed"),
         Err(err) => err,
     };
-    assert!(matches!(err, epserde::ser::Error::FileOpenError(_)));
+    assert!(matches!(err, epserde::ser::Error::FileOpenError { .. }));
     assert!(err.source().is_some());
     Ok(())
 }

@@ -92,8 +92,14 @@ pub enum Error {
     ///
     /// [`DeserializeFull::load_full`]: crate::deser::DeserializeFull::load_full
     #[cfg(feature = "std")]
-    #[error("Error opening or inspecting file during ε-serde deserialization: {0}")]
-    FileOpenError(#[source] std::io::Error),
+    #[error("Error opening or inspecting file {} during ε-serde deserialization: {source}", path.display())]
+    FileOpenError {
+        /// The path of the file.
+        path: std::path::PathBuf,
+        /// The error returned by the operating system.
+        #[source]
+        source: std::io::Error,
+    },
     /// The underlying [`std::io::Read`] returned an error.
     #[cfg(feature = "std")]
     #[error("I/O error during ε-serde deserialization: {0}")]
@@ -535,6 +541,11 @@ unsafe fn mmap_in_mode<
 /// | [`load_mmap`]        | ε-copy          | file       | `mmap()`-allocated  |
 /// | [`mmap`]             | ε-copy          | file       | memory-mapped file  |
 ///
+/// Each method reads only the bytes of the serialized value, and ignores the
+/// bytes following them: a byte slice, a reader, or a file can contain other
+/// data after the value (see the [example] of several structures in the same
+/// file).
+///
 /// ε-serde supports many [standard types]; you can make your own types
 /// deserializable with the [`Epserde`] derive macro, which can be controlled by
 /// a number of [attributes](#attributes).
@@ -709,6 +720,7 @@ unsafe fn mmap_in_mode<
 /// [memory usage]: crate::checked#memory-usage
 /// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [standard types]: crate::impls
+/// [example]: crate#several-structures-in-the-same-file
 /// [complete list]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#attributes
 /// [zero-copy]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#zero-copy-and-deep-copy-types
 /// [full-copy deserialization]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-force_full_copy-field-attribute
@@ -815,7 +827,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     /// [`deserialize_full`]: Self::deserialize_full
     #[cfg(feature = "std")]
     fn load_full(path: impl AsRef<Path>) -> anyhow::Result<Self> {
-        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+        let file = open_file(path.as_ref())?;
         // The length of the file is used only to allocate memory (pipes and
         // some special files report a length of zero), so it is never a reason
         // to reject the file, even if it is unavailable or it does not fit the
@@ -862,7 +874,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     /// [trait documentation]: Deserialize#safety
     #[cfg(feature = "std")]
     unsafe fn load_full_unchecked(path: impl AsRef<Path>) -> anyhow::Result<Self> {
-        let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
+        let file = open_file(path.as_ref())?;
         let mut buf_reader = BufReader::new(file);
         // SAFETY: the caller guarantees the safety requirements
         unsafe { Self::deserialize_full_unchecked(&mut buf_reader) }
@@ -1286,6 +1298,16 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
 
 impl<T: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash>> DeserializeEps for T {}
 
+/// Opens a file for reading, returning an error containing its path if the
+/// operation fails.
+#[cfg(feature = "std")]
+fn open_file(path: &Path) -> Result<std::fs::File> {
+    std::fs::File::open(path).map_err(|source| Error::FileOpenError {
+        path: path.to_path_buf(),
+        source,
+    })
+}
+
 /// Opens a file, returning it with its length, and checking that the length
 /// fits the current architecture.
 ///
@@ -1293,8 +1315,15 @@ impl<T: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash>> DeserializeEps 
 /// concurrently associated with another file.
 #[cfg(feature = "std")]
 fn open_with_len(path: impl AsRef<Path>) -> anyhow::Result<(std::fs::File, usize)> {
-    let file = std::fs::File::open(path).map_err(Error::FileOpenError)?;
-    let file_len = file.metadata().map_err(Error::FileOpenError)?.len();
+    let path = path.as_ref();
+    let file = open_file(path)?;
+    let file_len = file
+        .metadata()
+        .map_err(|source| Error::FileOpenError {
+            path: path.to_path_buf(),
+            source,
+        })?
+        .len();
     anyhow::ensure!(
         file_len <= isize::MAX as u64,
         "File too large for the current architecture (longer than isize::MAX)"

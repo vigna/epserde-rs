@@ -51,8 +51,14 @@ pub enum Error {
     ///
     /// [`Serialize::store`]: crate::ser::Serialize::store
     #[cfg(feature = "std")]
-    #[error("Error opening file during ε-serde serialization: {0}")]
-    FileOpenError(#[source] std::io::Error),
+    #[error("Error opening file {} during ε-serde serialization: {source}", path.display())]
+    FileOpenError {
+        /// The path of the file.
+        path: std::path::PathBuf,
+        /// The error returned by the operating system.
+        #[source]
+        source: std::io::Error,
+    },
     /// The underlying [`std::io::Write`] returned an I/O error.
     #[cfg(feature = "std")]
     #[error("I/O error during ε-serde serialization: {0}")]
@@ -193,7 +199,7 @@ pub enum Error {
 ///
 /// assert!(matches!(
 ///     error.downcast_ref::<ser::Error>(),
-///     Some(ser::Error::FileOpenError(_))
+///     Some(ser::Error::FileOpenError { .. })
 /// ));
 /// # }
 /// ```
@@ -258,7 +264,11 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
     /// bytes written.
     #[cfg(feature = "std")]
     fn store(&self, path: impl AsRef<Path>) -> anyhow::Result<usize> {
-        let file = std::fs::File::create(path).map_err(Error::FileOpenError)?;
+        let path = path.as_ref();
+        let file = std::fs::File::create(path).map_err(|source| Error::FileOpenError {
+            path: path.to_path_buf(),
+            source,
+        })?;
         let mut buf_writer = BufWriter::new(file);
         // The method flushes the writer, so no error is ignored when dropping it
         self.serialize(&mut buf_writer)

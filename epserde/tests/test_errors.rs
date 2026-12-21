@@ -78,15 +78,57 @@ fn test_files() {
     let path = std::env::temp_dir()
         .join(format!("epserde_test_errors_{}", std::process::id()))
         .join("missing");
-    assert_deser_err!(Data::load_full(&path), deser::Error::FileOpenError(_));
-    assert_deser_err!(Data::load_mem(&path), deser::Error::FileOpenError(_));
+    assert_deser_err!(Data::load_full(&path), deser::Error::FileOpenError { .. });
+    assert_deser_err!(Data::load_mem(&path), deser::Error::FileOpenError { .. });
+    #[cfg(feature = "mmap")]
+    assert_deser_err!(
+        Data::load_mmap(&path, Flags::empty()),
+        deser::Error::FileOpenError { .. }
+    );
 
     let result: Result<usize> = Data::new().store(&path);
     let err = result.unwrap_err();
     assert!(matches!(
         err.downcast_ref::<ser::Error>(),
-        Some(ser::Error::FileOpenError(_))
+        Some(ser::Error::FileOpenError { .. })
     ));
+}
+
+/// The errors opening a file contain its path, which is in their message.
+#[cfg(feature = "std")]
+#[test]
+fn test_file_errors_name_the_file() {
+    let path = std::env::temp_dir()
+        .join(format!("epserde_test_errors_path_{}", std::process::id()))
+        .join("missing");
+
+    let err = Data::load_full(&path).unwrap_err();
+    match err.downcast_ref::<deser::Error>() {
+        Some(deser::Error::FileOpenError {
+            path: error_path,
+            source,
+        }) => {
+            assert_eq!(error_path, &path);
+            assert_eq!(source.kind(), std::io::ErrorKind::NotFound);
+        }
+        _ => panic!("{err:?}"),
+    }
+    assert!(
+        err.to_string().contains(&path.display().to_string()),
+        "{err}"
+    );
+
+    let err = Data::new().store(&path).unwrap_err();
+    match err.downcast_ref::<ser::Error>() {
+        Some(ser::Error::FileOpenError {
+            path: error_path, ..
+        }) => assert_eq!(error_path, &path),
+        _ => panic!("{err:?}"),
+    }
+    assert!(
+        err.to_string().contains(&path.display().to_string()),
+        "{err}"
+    );
 }
 
 #[test]

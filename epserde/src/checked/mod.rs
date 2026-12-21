@@ -193,8 +193,10 @@
 //! undefined behavior, and they might contain the previous content of the
 //! memory holding the structure (e.g., a password or a key). Thus, when
 //! serializing a zero-copy type with padding, padding bytes are replaced with
-//! zeros; in particular, serializing the same value always yields the same
-//! bytes:
+//! zeros; in particular, serializing the same value with the same version of
+//! the compiler always yields the same bytes (the header contains the name of
+//! the type returned by [`core::any::type_name`], which might change with the
+//! version of the compiler):
 //!
 //! ```rust
 //! # #[cfg(all(feature = "derive", feature = "std"))]
@@ -295,7 +297,8 @@
 //! # Reserialization
 //!
 //! A value ε-copy deserialized from the output of a serialization can be
-//! serialized again, yielding the same bytes.
+//! serialized again with the same version of the compiler, yielding the same
+//! bytes.
 //!
 //! # Hand-written code
 //!

@@ -20,6 +20,7 @@ what 0.13 serialized, with the exception of types containing
 | `unsafe impl CopyType`, with the optional items `ANY_BITS`, `is_valid_bits`, `NO_PADDING`, `clear_padding` | `impl CopyType`; zero-copy types also `unsafe impl ZeroCopy`, with the required items `ANY_BITS`, `is_valid_bits`, `NO_PADDING_BYTES`, `clear_padding_bytes` |
 | `use epserde::prelude::*` brings the methods into scope | The same: the prelude exports the new traits |
 | `use epserde::prelude::*` brings `Zero` and `Deep` into scope | `use epserde::traits::{Deep, Zero}` |
+| `ser::Error::FileOpenError(err)`, `deser::Error::FileOpenError(err)` | `FileOpenError { path, source }`, where `source` is the former `err` |
 | `use epserde::deser::Deserialize` brings the methods into scope | The methods are in `DeserializeFull` and `DeserializeEps`; code with a bound `T: Deserialize` invokes them on `T` without imports |
 | `<T as DeserInner>::DeserType<'a>`, bounds `T: DeserInner<DeserType<'a> = ...>` | `<T as Deser>::Type<'a>`, bounds `T: Deser<Type<'a> = ...>`, with the addition of `T: DeserFullInner` or `T: DeserEpsInner` if the code deserializes `T`, too, as `Deser` provides the type only; the alias `DeserType<'a, T>` is unchanged |
 | `<T as DeserInner>::eps_align_of()` | The constant `<T as DeserEpsInner>::EPS_ALIGN_OF` |
@@ -116,6 +117,9 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 ### Changed
 
 - `Serialize::store` returns the number of bytes written, as `serialize`.
+
+- The variants `FileOpenError` of `ser::Error` and `deser::Error` contain the
+  path of the file, which is part of their message.
 
 - `ser::write_header`, `deser::check_header`, and `pad_align_to` are not part
   of the public API.
