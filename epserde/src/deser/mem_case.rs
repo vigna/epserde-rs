@@ -118,7 +118,7 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 /// [`read_mem`]) or a memory-mapped region (see [`load_mmap`], [`read_mmap`], and
 /// [`mmap`]). Owned instances have no backend.
 ///
-/// [`MemCase`] instances can not be cloned, but references to such instances
+/// [`MemCase`] instances cannot be cloned, but references to such instances
 /// can be shared freely. For convenience we provide delegations for [`AsRef`]
 /// and [`Deref`], and an implementation of [`PartialEq`] and [`Eq`] whenever
 /// the inner type supports them.
@@ -198,10 +198,10 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 ///
 /// fn do_something<S: for<'a> Deser<Type<'a>: Index<usize, Output = usize>>>(
 ///     indexable: MemCase<S>
-/// ) -> usize{
+/// ) -> usize {
 ///     indexable.uncase()[0]
 /// }
-///```
+/// ```
 ///
 /// [`load_mem`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mem
 /// [`read_mem`]: crate::deser::DeserializeEps::read_mem
@@ -229,7 +229,7 @@ impl<T> MemCase<Owned<T>> {
     /// Encases an owned instance in a [`MemCase`] with no backend.
     ///
     /// A [`MemCase`] must store a deserialization type, so this
-    /// method wraps its argument in a [`Owned`] wrapper, returning the type
+    /// method wraps its argument in an [`Owned`] wrapper, returning the type
     /// alias [`MemOwned<T>`], which is [`MemCase<Owned<T>>`]. Since the
     /// deserialization type of [`Owned<T>`] is `T`, [`MemCase::uncase`] will
     /// return a reference to the instance of `T`.
@@ -269,13 +269,13 @@ impl<S: Deser> MemCase<S> {
     /// The caller must ensure that no reference with lifetime `'static`
     /// obtained from the result is used after the [`MemCase`] has been dropped.
     ///
-    /// The intended usage of this method is that of calling easily methods on
-    /// the inner instance, as in `mem_case.uncase_static().method()`. The
-    /// returned reference itself borrows `self`, so it cannot outlive the
-    /// [`MemCase`]; the danger lies in the `'static` lifetime of the inner
-    /// deserialization type: safe code can extract from the returned reference
-    /// inner references with lifetime `'static` and use them after the
-    /// [`MemCase`] has been dropped, leading to undefined behavior.
+    /// This method is intended for calling methods on the inner instance
+    /// easily, as in `mem_case.uncase_static().method()`. The returned
+    /// reference itself borrows `self`, so it cannot outlive the [`MemCase`];
+    /// the danger lies in the `'static` lifetime of the inner deserialization
+    /// type: safe code can extract from the returned reference inner references
+    /// with lifetime `'static` and use them after the [`MemCase`] has been
+    /// dropped, leading to undefined behavior.
     pub unsafe fn uncase_static(&self) -> &DeserType<'static, S> {
         &self.0
     }

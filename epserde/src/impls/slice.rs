@@ -8,8 +8,8 @@
 //! Implementations for references to slices.
 //!
 //! References to slices are serialized as boxed slices, so the data they write
-//! is the same written by a vector or by a boxed slice with the same elements;
-//! see the [example] in the crate documentation.
+//! is the same as that written by a vector or by a boxed slice with the same
+//! elements; see the [example] in the crate documentation.
 //!
 //! A reference to a slice of zero-copy values supports ε-copy deserialization,
 //! and its deserialization type is a reference to a slice of the serialized

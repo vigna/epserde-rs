@@ -16,12 +16,12 @@ use crate::utils::{lifetimes_in, type_diag_span};
 /// occurs in `ty`.
 ///
 /// A type parameter is *replaceable* when it occurs in `ty` in its bare form
-/// (as a single-segment path with no arguments, i.e. `T` itself) found by
+/// (as a single-segment path with no arguments, i.e., `T` itself) found by
 /// descending through the supported type constructors (generic arguments,
 /// tuples, arrays, slices). It is not made replaceable by an occurrence nested
-/// inside `PhantomData` nor by one that is only a qualified projection such as
-/// `T::Assoc` (opaque, not a bare `T`). The name reflects that such a parameter
-/// is a candidate for replacement by `SerType`/`DeserType`.
+/// inside `PhantomData` nor by one occurring only in a projection such as
+/// `T::Assoc` or `<T as Trait>::Assoc` (not a bare `T`). The name reflects that
+/// such a parameter is a candidate for replacement by `SerType`/`DeserType`.
 pub(crate) fn collect_repl_param_occs<'a>(
     ty: &syn::Type,
     type_params: &HashSet<&'a syn::Ident>,

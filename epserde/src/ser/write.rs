@@ -14,7 +14,7 @@ use alloc::vec::Vec;
 /// [`std::io::Write`]-like trait for serialization that does not
 /// depend on [`std`].
 ///
-/// In an [`std`] context, the user does not need to use directly this trait as
+/// In an [`std`] context, the user does not need to use this trait directly, as
 /// we provide a blanket implementation that implements [`WriteNoStd`] for all
 /// types that implement [`std::io::Write`]. In particular, in such a context
 /// you can use [`std::io::Cursor`] for in-memory serialization.

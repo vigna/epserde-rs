@@ -41,10 +41,10 @@ impl AlignedMemory {
     /// The length of the memory is `size`, or one if `size` is zero.
     ///
     /// In checked mode the memory passed to the reader is zeroed, as safe code
-    /// cannot pass uninitialized memory to it. Zeroed memory is requested to the
-    /// allocator, as large allocations are usually made of pages that have been
-    /// already zeroed by the operating system, and that are not resident until
-    /// they are accessed.
+    /// cannot pass uninitialized memory to it. Zeroed memory is requested from
+    /// the allocator, as large allocations are usually made of pages that have
+    /// been already zeroed by the operating system, and that are not resident
+    /// until they are accessed.
     ///
     /// # Safety
     ///

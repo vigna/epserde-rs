@@ -372,7 +372,7 @@ pub trait SerInner {
     fn _ser_inner(&self, backend: &mut impl WriteWithNames) -> Result<()>;
 }
 
-/// Blanket implementation that prevents the user from overwriting the
+/// Blanket implementation that prevents the user from overriding the
 /// methods in [`Serialize`].
 ///
 /// # Implementation Notes

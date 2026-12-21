@@ -184,7 +184,7 @@ instances.
   slices, or even exact-size iterators, and they will be deserialized as if you
   had written a vector.
 
-- **You can deserialize from read-only supports**, as all dynamic information
+- **You can deserialize from read-only media**, as all dynamic information
   generated at deserialization time is stored in newly allocated memory. This is
   not the case with [Abomonation].
 
@@ -213,10 +213,10 @@ These are the main limitations you should be aware of before choosing to use
   of a deserialization type [`DeserType<'_,T>`], which is just an
   instance of `T` with different values for the type parameters (e.g.,
   `&[usize]` instead of `Vec<usize>`), and which will usually reference the
-  underlying serialized support (e.g., a memory-mapped region); hence the need
+  underlying serialized data (e.g., a memory-mapped region); hence the need
   for a lifetime. If you need to store the deserialized instance in a field of a
-  new structure you will need to couple permanently the instance with its
-  serialization support, which is obtained by putting it in a [`MemCase`] using
+  new structure you will need to couple the instance permanently with its
+  backend, which is obtained by putting it in a [`MemCase`] using
   the convenience methods [`DeserializeEps::load_mem`],
   [`DeserializeEps::read_mem`], [`DeserializeEps::load_mmap`],
   [`DeserializeEps::read_mmap`], [`DeserializeEps::mmap`], and their
@@ -382,8 +382,8 @@ assert_eq!(s.as_slice(), &*t);
 
 Note how we serialize a vector, but we deserialize a reference to a slice; the
 same would happen when serializing a boxed slice; in fact, vectors and boxed
-slices are interchangeable. The reference points inside `b`, so there is very
-little copy performed (in fact, just a pointer and the length of the slice). All
+slices are interchangeable. The reference points inside `b`, so very little is
+copied (in fact, just a pointer and the length of the slice). All
 this is because `usize` is a zero-copy type. Note also that we use the
 convenience method [`load_full`]; to deserialize from a [`Read`] data whose size
 you know, use [`read_full`].
@@ -689,8 +689,8 @@ Note how the field originally of type `i32` remains of the same type.
 Enums are supported, but there are two caveats: first, if you want them to be
 zero-copy, they must be `repr(C)`, and thus you will lose the possibility that
 the compiler optimizes their memory representation; second, if you have type
-parameters that are not used by all variants you must be careful to specify
-always the same type parameter when serializing and deserializing. This is
+parameters that are not used by all variants you must be careful to always
+specify the same type parameter when serializing and deserializing. This is
 obvious for non-enum types, but with enum types with default type parameters it
 can become tricky. For example,
 
@@ -1239,7 +1239,7 @@ The support for references is limited:
   the serialized data, the type of a field must be a reference, or a type
   parameter.
 
-The traits can be also implemented by hand: the file `struct_with_ref.rs` of
+The traits can also be implemented by hand: the file `struct_with_ref.rs` of
 the [`examples` directory] contains the implementations for a structure with a
 field of type `&[u8]`, which use the macro [`check_covariance!`] to check at
 compile time that the deserialization type is covariant in its lifetime, as
@@ -1368,7 +1368,7 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
 - `mem_dbg`: implementations of [`MemDbg`] and [`MemSize`] for the ε-serde
   structures containing data.
 
-- `schema`: the method [`Serialize::serialize_with_schema`], which returns also
+- `schema`: the method [`Serialize::serialize_with_schema`], which also returns
   a [schema] describing the serialized data. It is mainly useful for debugging
   and to check cross-language interoperability.
 
@@ -1465,7 +1465,7 @@ difference if you access both versions using the trait [`BitFieldSlice`].
 ## Specification
 
 In this section we describe in a somewhat formal way the specification of
-ε-serde. We suggest to get acquainted with the examples before reading it.
+ε-serde. We suggest getting acquainted with the examples before reading it.
 
 ### The main traits
 
@@ -1477,7 +1477,7 @@ latter two. [`SerInner`] has an associated [`SerType`], which is
 it possible, for example, to serialize iterators as boxed slices.
 [`DeserEpsInner`] has, through its supertrait [`Deser`], an associated
 _deserialization type_ [`Deser::Type<'_>`], which has a lifetime and will be used
-to deserialize instances from in-memory data, mostly referencing to such data
+to deserialize instances from in-memory data, mostly referencing such data
 instead of copying it: we call this process _ε-copy deserialization_.
 
 The traits concerning serialization are in the module [`ser`], those concerning
@@ -1575,7 +1575,7 @@ structure (a pointer and an integer) will need to be allocated—hence, the term
 
 This replacement happens recursively thanks to Rust's type system. As long as
 `impl` sections are written in terms of traits implemented by both the original
-type and on its deserialization type, the code will work
+type and its deserialization type, the code will work
 transparently on both types; in this case, methods should be written with the
 bound `A: AsRef<[Z]>`.
 
@@ -1901,10 +1901,10 @@ controlled by a [number of attributes][list of all attributes]. The attribute
 `#[epserde(zero_copy)]` can be used to make a structure zero-copy, albeit it
 must satisfy [a few prerequisites].
 
-The macro provides also an `#[epserde(bound(ser = ..., deser = ...))]` attribute,
-which can be used to add trait bounds to the generated code of a deep-copy type
-(see the [example above](#pinning-associated-types-with-bound) on pinning
-associated types).
+The macro also provides an `#[epserde(bound(ser = ..., deser = ...))]`
+attribute, which can be used to add trait bounds to the generated code of a
+deep-copy type (see the [example above](#pinning-associated-types-with-bound) on
+pinning associated types).
 
 The type-level attributes `#[epserde(deser(full))]` and `#[epserde(deser(eps))]`
 select the [kinds of deserialization] that the macro implements (by default,
@@ -1914,7 +1914,7 @@ apply to it (e.g., the type parameter of a field of type `Vec<A>` can be
 zero-copy); with `deser(eps)` it supports ε-copy deserialization only, so a
 type meant to be mapped into memory cannot be loaded by copy by mistake.
 
-You can also implement manually the traits [`CopyType`], [`PadTo`],
+You can also implement by hand the traits [`CopyType`], [`PadTo`],
 [`TypeHash`], [`AlignHash`], [`SerInner`], [`Deser`], [`DeserFullInner`],
 and [`DeserEpsInner`] (plus the unsafe trait [`ZeroCopy`] for zero-copy types),
 but the process is error-prone, and you must be fully aware of ε-serde's

@@ -14,7 +14,7 @@ use sealed::sealed;
 /// [`std::io::Read`]-like trait for deserialization that does not depend on
 /// [`std`].
 ///
-/// In an [`std`] context, the user does not need to use directly this trait as
+/// In an [`std`] context, the user does not need to use this trait directly, as
 /// we provide a blanket implementation that implements [`ReadNoStd`] for all
 /// types that implement [`std::io::Read`]. In particular, in such a context you
 /// can use [`std::io::Cursor`] or [`AlignedCursor`] for full-copy

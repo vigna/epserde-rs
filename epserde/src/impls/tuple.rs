@@ -16,9 +16,8 @@
 //! without padding, which serialization and validation rely upon, is checked
 //! at compile time.
 //!
-//! To circumvent this problem (or to be 100% sure that the order is
-//! well-defined even in the homogeneous case) you can define a tuple newtype
-//! with a `repr(C)` attribute.
+//! If you need a well-defined order, you can use instead a tuple structure with
+//! a `repr(C)` attribute.
 //!
 //! We also provide a [`TypeHash`] implementation for tuples of up to 12
 //! elements to help with the idiom `PhantomData<(T1, T2, …)>`.

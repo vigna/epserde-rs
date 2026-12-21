@@ -199,9 +199,9 @@ pub trait TypeHash {
 /// [`SerType<T>`]: crate::ser::SerInner::SerType
 /// [`String`]: https://doc.rust-lang.org/alloc/string/struct.String.html
 pub trait AlignHash {
-    /// Accumulates alignment information in `hasher` assuming to be positioned
-    /// at `offset_of`.
-    fn align_hash(_hasher: &mut impl core::hash::Hasher, _offset_of: &mut usize);
+    /// Accumulates alignment information in `hasher`, assuming that the
+    /// current position is `offset_of`.
+    fn align_hash(hasher: &mut impl core::hash::Hasher, offset_of: &mut usize);
 }
 
 /// A function providing a reasonable default

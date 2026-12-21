@@ -17,19 +17,19 @@ bitflags! {
     /// [`read_mmap`]: crate::deser::DeserializeEps::read_mmap
     #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct Flags: u32 {
-        /// Suggest to map a region using transparent huge pages. This flag
+        /// Suggests mapping a region using transparent huge pages. This flag
         /// is only a suggestion, and it is ignored if the kernel does not
         /// support transparent huge pages. It is mainly useful to support
         /// `madvise()`-based huge pages on Linux. Note that at the time
         /// of this writing Linux does not support transparent huge pages
         /// in file-based memory mappings.
         const TRANSPARENT_HUGE_PAGES = 1 << 0;
-        /// Suggest that the mapped region will be accessed sequentially.
+        /// Suggests that the mapped region will be accessed sequentially.
         ///
         /// This flag is only a suggestion, and it is ignored if the kernel does
         /// not support it. It is mainly useful to support `madvise()` on Linux.
         const SEQUENTIAL = 1 << 1;
-        /// Suggest that the mapped region will be accessed randomly.
+        /// Suggests that the mapped region will be accessed randomly.
         ///
         /// This flag is only a suggestion, and it is ignored if the kernel does
         /// not support it. It is mainly useful to support `madvise()` on Linux.

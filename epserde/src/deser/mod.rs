@@ -1473,8 +1473,8 @@ pub trait Deser: Sized {
     /// contravariant or invariant because its [`DeserType`] is `Self`. Since it
     /// is a zero-sized type, it is safe to ignore its variance for our
     /// purposes. This means, however, that some types might be judged, say,
-    /// invariant by compiler (e.g., if they contains a `PhantomData<Cell<T>>`)
-    /// even if they pass this check.
+    /// invariant by the compiler (e.g., if they contain a
+    /// `PhantomData<Cell<T>>`) even if they pass this check.
     ///
     /// For structures where the compiler cannot see through associated-type
     /// projections, the body must be `unsafe { core::mem::transmute(proof) }`
@@ -1670,16 +1670,16 @@ pub trait DeepCopyInSeq {}
 #[diagnostic::do_not_recommend]
 impl<T: crate::traits::DeepCopy> DeepCopyInSeq for T {}
 
-/// Marker trait witnessing that a field actual deserialization type matches the
-/// slot the derive places for it in [`DeserType`]. Used to diagnose a
-/// `#[epserde(full_copy(...))]` parameter that a field ε-copy deserializes.
+/// Marker trait witnessing that the actual deserialization type of a field
+/// matches the slot the derive places for it in [`DeserType`]. Used to diagnose
+/// a `#[epserde(full_copy(...))]` parameter that a field ε-copy deserializes.
 ///
 /// The type-level `#[epserde(full_copy(T))]` attribute removes `T` from the
 /// [`DeserType`] substitution set, leaving it verbatim. This is sound only when
 /// the field type that carries `T` actually deserializes it full-copy (so its
 /// own `DeserType` keeps `T` verbatim). When instead the field type
-/// deserializes `T` ε-copy the slot the derive emits disagrees with the field's
-/// real deserialization type, producing a raw slot mismatch.
+/// deserializes `T` ε-copy, the slot the derive emits disagrees with the
+/// field's real deserialization type, producing a raw slot mismatch.
 ///
 /// For every ε-copy field that contains a `full_copy(...)`-pinned parameter the
 /// derive emits an assertion `Slot: FullCopyConsistent<<Field as
