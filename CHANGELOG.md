@@ -117,6 +117,9 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 
 - `Serialize::store` returns the number of bytes written, as `serialize`.
 
+- `ser::write_header`, `deser::check_header`, and `pad_align_to` are not part
+  of the public API.
+
 - The prelude does not export `Zero` and `Deep`, whose names would be
   ambiguous with those of other glob imports (e.g., the trait `Zero` of
   num-traits): hand-written implementations of `CopyType` import them from

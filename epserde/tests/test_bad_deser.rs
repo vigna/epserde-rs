@@ -242,7 +242,7 @@ fn test_bad_length_prefix() -> anyhow::Result<()> {
     fn corrupt_len<T: Serialize>(bytes: &mut [u8]) -> anyhow::Result<()> {
         // The outer collection's length prefix follows the header.
         let mut backend = SliceWithPos::new(bytes);
-        deser::check_header::<T>(&mut backend)?;
+        deser::__check_header::<T>(&mut backend)?;
         let offset = backend.pos();
         let end = offset + core::mem::size_of::<usize>();
         bytes[offset..end].copy_from_slice(&usize::MAX.to_ne_bytes());

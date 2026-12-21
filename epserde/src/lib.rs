@@ -114,7 +114,7 @@ impl Default for Aligned64 {
 // This function is invoked for each value, and without the attribute it is not
 // inlined in the code of other crates
 #[inline]
-pub const fn pad_align_to(value: usize, pad_to: usize) -> usize {
+pub(crate) const fn pad_align_to(value: usize, pad_to: usize) -> usize {
     assert!(pad_to.is_power_of_two());
     value.wrapping_neg() & (pad_to - 1)
 }

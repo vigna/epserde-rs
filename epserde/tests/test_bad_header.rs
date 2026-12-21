@@ -7,7 +7,7 @@
 //! Tests for deserialization errors caused by corrupted headers, corrupted
 //! data, misaligned backends, and missing files.
 //!
-//! Header layout (see write_header): MAGIC (u64) at offset 0, VERSION_MAJOR
+//! Header layout (see __write_header): MAGIC (u64) at offset 0, VERSION_MAJOR
 //! (u16) at 8, VERSION_MINOR (u16) at 10, USIZE_SIZE (u8) at 12, TYPE_HASH
 //! (u64) at 13, ALIGN_HASH (u64) at 21, then TYPE_NAME (length as u64,
 //! followed by the bytes).

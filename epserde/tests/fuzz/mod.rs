@@ -273,7 +273,7 @@ where
     T::SerType: TypeHash + AlignHash,
 {
     let mut header = Vec::new();
-    if let Err(e) = ser::write_header::<T::SerType>(&mut ser::WriterWithPos::new(&mut header)) {
+    if let Err(e) = ser::__write_header::<T::SerType>(&mut ser::WriterWithPos::new(&mut header)) {
         panic!("serialization to memory cannot fail: {e}");
     }
     header

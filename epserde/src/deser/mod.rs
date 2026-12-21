@@ -380,7 +380,7 @@ unsafe fn deser_from_backend<
     let mem: &'static [u8] = unsafe { core::mem::transmute::<&[u8], &'static [u8]>(mem) };
     // In unchecked mode, the caller makes the promise of unchecked mode
     let mut slice = SliceWithPos::<CHECKED>::in_mode(&mem[range]);
-    check_header::<S>(&mut slice)?;
+    __check_header::<S>(&mut slice)?;
     let s = S::_deser_eps_inner(&mut slice)?;
     Ok(MemCase(MaybeDangling::new(s), backend))
 }
@@ -760,7 +760,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     fn deserialize_full(backend: &mut impl ReadNoStd) -> anyhow::Result<Self> {
         const { <Self as SerInner>::ASSERTIONS };
         let mut backend = ReaderWithPos::new(backend);
-        check_header::<Self>(&mut backend)?;
+        __check_header::<Self>(&mut backend)?;
         Ok(Self::_deser_full_inner(&mut backend)?)
     }
 
@@ -804,7 +804,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     fn read_full(read: &mut impl ReadNoStd, size: usize) -> anyhow::Result<Self> {
         const { <Self as SerInner>::ASSERTIONS };
         let mut backend = ReaderWithPos::<_, true>::in_mode(read, Some(size));
-        check_header::<Self>(&mut backend)?;
+        __check_header::<Self>(&mut backend)?;
         Ok(Self::_deser_full_inner(&mut backend)?)
     }
 
@@ -844,7 +844,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
         // SAFETY: the caller makes the promise of unchecked mode (see the
         // safety section of the documentation of Deserialize)
         let mut backend = unsafe { ReaderWithPos::new_unchecked(backend) };
-        check_header::<Self>(&mut backend)?;
+        __check_header::<Self>(&mut backend)?;
         Ok(Self::_deser_full_inner(&mut backend)?)
     }
 
@@ -951,7 +951,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     fn deserialize_eps(backend: &'_ [u8]) -> anyhow::Result<DeserType<'_, Self>> {
         const { <Self as SerInner>::ASSERTIONS };
         let mut backend = SliceWithPos::new(backend);
-        check_header::<Self>(&mut backend)?;
+        __check_header::<Self>(&mut backend)?;
         Ok(Self::_deser_eps_inner(&mut backend)?)
     }
 
@@ -1157,7 +1157,7 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
         // SAFETY: the caller makes the promise of unchecked mode (see the
         // safety section of the documentation of Deserialize)
         let mut backend = unsafe { SliceWithPos::new_unchecked(backend) };
-        check_header::<Self>(&mut backend)?;
+        __check_header::<Self>(&mut backend)?;
         Ok(Self::_deser_eps_inner(&mut backend)?)
     }
 
@@ -1672,9 +1672,11 @@ pub trait SlotConsistent<Expected: ?Sized> {}
 impl<T: ?Sized> SlotConsistent<T> for T {}
 
 /// Common header check code for both ε-copy and full-copy deserialization.
+/// Used also by the tests of ε-serde.
 ///
-/// Must be kept in sync with [`crate::ser::write_header`].
-pub fn check_header<T: SerInner<SerType: TypeHash + AlignHash>>(
+/// Must be kept in sync with [`crate::ser::__write_header`].
+#[doc(hidden)]
+pub fn __check_header<T: SerInner<SerType: TypeHash + AlignHash>>(
     backend: &mut impl ReadWithPos,
 ) -> Result<()> {
     let (self_type_hash, self_align_hash) = header_hashes::<T::SerType>();

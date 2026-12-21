@@ -137,7 +137,7 @@ fn test_single_allocation() -> Result<()> {
 fn test_corrupted_length() -> Result<()> {
     let mut bytes = ser(&long_vec())?;
     let mut backend = SliceWithPos::new(&bytes);
-    deser::check_header::<Vec<u64>>(&mut backend)?;
+    deser::__check_header::<Vec<u64>>(&mut backend)?;
     let start = backend.pos();
     let len = 1_usize << 27;
     bytes[start..start + size_of::<usize>()].copy_from_slice(&len.to_ne_bytes());

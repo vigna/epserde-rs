@@ -359,7 +359,7 @@ impl<T: SerInner<SerType: TypeHash + AlignHash>> Serialize for T {}
 /// containing a magic cookie, some hashes and debug information, and then
 /// delegates to [`WriteWithNames::write`].
 ///
-/// [writes a header]: write_header
+/// [writes a header]: __write_header
 // Without the attribute the code serializing the value might not be inlined in
 // that of the caller, which makes the serialization of small values slower
 #[inline(always)]
@@ -367,21 +367,22 @@ fn ser_on_field_write<T: SerInner<SerType: TypeHash + AlignHash>>(
     value: &T,
     backend: &mut impl WriteWithNames,
 ) -> Result<()> {
-    write_header::<SerType<T>>(backend)?;
+    __write_header::<SerType<T>>(backend)?;
     backend.write("ROOT", value)?;
     backend.flush()
 }
 
-/// Writes the header.
+/// Writes the header. Used by the tests of ε-serde.
 ///
 /// Note that `S` must be the [`SerType`] associated with the serializing type,
 /// not the serializing type itself: callers pass [`SerType<Self>`], so the
 /// header hashes are computed on the serialization type.
 ///
-/// Must be kept in sync with [`crate::deser::check_header`].
+/// Must be kept in sync with [`crate::deser::__check_header`].
 ///
 /// [`SerType<Self>`]: SerType
-pub fn write_header<S: TypeHash + AlignHash>(backend: &mut impl WriteWithNames) -> Result<()> {
+#[doc(hidden)]
+pub fn __write_header<S: TypeHash + AlignHash>(backend: &mut impl WriteWithNames) -> Result<()> {
     backend.write("MAGIC", &MAGIC)?;
     backend.write("VERSION_MAJOR", &VERSION.0)?;
     backend.write("VERSION_MINOR", &VERSION.1)?;

@@ -25,7 +25,7 @@ use super::ZeroCopy;
 ///
 /// [`finish`]: core::hash::Hasher::finish
 /// [`write`]: core::hash::Hasher::write
-/// [hashes stored in the header]: crate::ser::write_header
+/// [hashes stored in the header]: crate#serialization-and-deserialization
 /// [SHA-256]: https://docs.rs/sha2/0.10/sha2/type.Sha256.html
 #[derive(Clone)]
 pub struct CryptoHasher(Sha256);
