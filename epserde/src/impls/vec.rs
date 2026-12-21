@@ -15,7 +15,6 @@ use crate::deser::{helpers::*, *};
 use crate::ser;
 use crate::ser::*;
 use crate::traits::*;
-use core::hash::Hash;
 
 #[cfg(not(feature = "std"))]
 use alloc::{boxed::Box, vec::Vec};
@@ -23,7 +22,7 @@ use alloc::{boxed::Box, vec::Vec};
 // For use with PhantomData
 impl<T: TypeHash> TypeHash for Vec<T> {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "Vec".hash(hasher);
+        hash_str(hasher, "Vec");
         T::type_hash(hasher);
     }
 }

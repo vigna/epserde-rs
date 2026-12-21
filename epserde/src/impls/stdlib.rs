@@ -15,7 +15,7 @@ use ser::WriteWithNames;
 
 use super::prim::{impl_enum, impl_unit_ser_des};
 use crate::prelude::*;
-use core::hash::{BuildHasherDefault, Hash};
+use core::hash::BuildHasherDefault;
 use core::ops::{
     Bound, ControlFlow, Range, RangeBounds, RangeFrom, RangeFull, RangeInclusive, RangeTo,
     RangeToInclusive,
@@ -29,7 +29,7 @@ use std::hash::DefaultHasher;
 #[cfg(feature = "std")]
 impl TypeHash for DefaultHasher {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "std::hash::DefaultHasher".hash(hasher);
+        hash_str(hasher, "std::hash::DefaultHasher");
     }
 }
 
@@ -42,7 +42,7 @@ impl<H> CopyType for BuildHasherDefault<H> {
 
 impl<H: TypeHash> TypeHash for BuildHasherDefault<H> {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "core::hash::BuildHasherDefault".hash(hasher);
+        hash_str(hasher, "core::hash::BuildHasherDefault");
         H::type_hash(hasher);
     }
 }
@@ -55,19 +55,19 @@ impl_unit_ser_des!([H] BuildHasherDefault<H>, BuildHasherDefault::default(), fal
 
 /// Implements the traits of ε-serde for a range type, which is deep-copy.
 ///
-/// The arguments are the type, the fields that are serialized, with the
-/// expressions returning a reference to them, the expression building the range
+/// The arguments are the type, the string hashed by its type hash, the fields
+/// that are serialized, with the expressions returning a reference to them, the expression building the range
 /// from the fields, and, optionally, a check to be performed before
 /// serialization.
 macro_rules! impl_range {
-    ($ty:ident, |$range:ident| { $($field:ident: $get:expr),+ }, $new:expr $(, $check:expr)?) => {
+    ($ty:ident, $name:literal, |$range:ident| { $($field:ident: $get:expr),+ }, $new:expr $(, $check:expr)?) => {
         impl<Idx> CopyType for $ty<Idx> {
             type Copy = Deep;
         }
 
         impl<Idx: TypeHash> TypeHash for $ty<Idx> {
             fn type_hash(hasher: &mut impl core::hash::Hasher) {
-                stringify!(core::ops::$ty).hash(hasher);
+                hash_str(hasher, $name);
                 Idx::type_hash(hasher);
             }
         }
@@ -123,12 +123,17 @@ macro_rules! impl_range {
     };
 }
 
-impl_range!(Range, |range| { start: &range.start, end: &range.end }, start..end);
-impl_range!(RangeFrom, |range| { start: &range.start }, start..);
-impl_range!(RangeTo, |range| { end: &range.end }, ..end);
-impl_range!(RangeToInclusive, |range| { end: &range.end }, ..=end);
+// The strings hashed by the type hashes are those that stringify! returned
+// when the implementations were written, and they must not change, or data
+// serialized before would no longer be readable.
+
+impl_range!(Range, "core :: ops :: Range", |range| { start: &range.start, end: &range.end }, start..end);
+impl_range!(RangeFrom, "core :: ops :: RangeFrom", |range| { start: &range.start }, start..);
+impl_range!(RangeTo, "core :: ops :: RangeTo", |range| { end: &range.end }, ..end);
+impl_range!(RangeToInclusive, "core :: ops :: RangeToInclusive", |range| { end: &range.end }, ..=end);
 impl_range!(
     RangeInclusive,
+    "core :: ops :: RangeInclusive",
     |range| { start: range.start(), end: range.end() },
     start..=end,
     // An exhausted range reports its end bound as excluded, but
@@ -154,7 +159,7 @@ unsafe impl ZeroCopy for RangeFull {
 
 impl TypeHash for RangeFull {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        stringify!(core::ops::RangeFull).hash(hasher);
+        hash_str(hasher, "core::ops::RangeFull");
     }
 }
 
@@ -168,13 +173,13 @@ impl PadTo for RangeFull {
 
 impl_unit_ser_des!([] RangeFull, RangeFull, true);
 
-impl_enum!(Bound<T>, stringify!(core::ops::Bound), {
+impl_enum!(Bound<T>, "core::ops::Bound", {
     0_u8 => Unbounded,
     1_u8 => Included(val: T),
     2_u8 => Excluded(val: T),
 });
 
-impl_enum!(ControlFlow<B, C>, stringify!(core::ops::ControlFlow), {
+impl_enum!(ControlFlow<B, C>, "core::ops::ControlFlow", {
     0_u8 => Break(val: B),
     1_u8 => Continue(val: C),
 });

@@ -21,8 +21,6 @@
 //! [example]: crate#structures-containing-references-to-slices
 //! [`PhantomData`]: core::marker::PhantomData
 
-use core::hash::Hash;
-
 use crate::{check_covariance, prelude::*};
 use deser::{helpers::*, *};
 use ser::{helpers::*, *};
@@ -33,7 +31,7 @@ use alloc::{boxed::Box, vec::Vec};
 // For use with PhantomData
 impl<T: TypeHash> TypeHash for [T] {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "[]".hash(hasher);
+        hash_str(hasher, "[]");
         T::type_hash(hasher);
     }
 }
@@ -41,7 +39,7 @@ impl<T: TypeHash> TypeHash for [T] {
 // For use with PhantomData
 impl<T: TypeHash> TypeHash for &[T] {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "&[]".hash(hasher);
+        hash_str(hasher, "&[]");
         T::type_hash(hasher);
     }
 }
@@ -49,7 +47,7 @@ impl<T: TypeHash> TypeHash for &[T] {
 // For use with PhantomData
 impl<T: TypeHash> TypeHash for &mut [T] {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "&mut[]".hash(hasher);
+        hash_str(hasher, "&mut[]");
         T::type_hash(hasher);
     }
 }

@@ -25,7 +25,6 @@
 
 use crate::check_covariance;
 use crate::prelude::*;
-use core::hash::Hash;
 use deser::{helpers::*, *};
 use ser::{helpers::*, *};
 
@@ -37,11 +36,11 @@ macro_rules! impl_type_hash {
             fn type_hash(
                 hasher: &mut impl core::hash::Hasher,
             ) {
-                "(".hash(hasher);
+                hash_str(hasher, "(");
                 $(
                     <$t>::type_hash(hasher);
                 )*
-                ")".hash(hasher);
+                hash_str(hasher, ")");
             }
         }
     }

@@ -8,7 +8,7 @@
 //! Traits computing information about a type.
 
 use crate::pad_align_to;
-use core::hash::Hash;
+use core::hash::Hasher;
 use sha2::{Digest, Sha256};
 
 use super::ZeroCopy;
@@ -55,6 +55,65 @@ pub(crate) fn header_hashes<S: TypeHash + AlignHash>() -> ([u8; 32], [u8; 32]) {
     (type_hasher.finalize(), align_hasher.finalize())
 }
 
+/// Feeds a string to a hasher, as the type and alignment hashes do.
+///
+/// The bytes of the string are followed by the byte 0xFF, which does not occur
+/// in UTF-8, so that consecutive strings are delimited. The bytes are passed
+/// to [`Hasher::write`] only: see [`TypeHash`] for the reason.
+#[inline(always)]
+pub fn hash_str(hasher: &mut impl Hasher, s: &str) {
+    hasher.write(s.as_bytes());
+    hasher.write(&[0xFF]);
+}
+
+/// Feeds a `usize` to a hasher, as the type and alignment hashes do.
+///
+/// The bytes of the value, in native endianness, are passed to
+/// [`Hasher::write`] only: see [`TypeHash`] for the reason.
+#[inline(always)]
+pub fn hash_usize(hasher: &mut impl Hasher, n: usize) {
+    hasher.write(&n.to_ne_bytes());
+}
+
+/// Feeds the value of a const parameter to a hasher. Used by the code generated
+/// by the Epserde derive macro.
+///
+/// The value is fed as its bytes in native endianness; a `bool` is a byte, and
+/// a `char` is a `u32`.
+#[doc(hidden)]
+pub trait ConstParamHash {
+    fn const_param_hash(&self, hasher: &mut impl Hasher);
+}
+
+macro_rules! impl_const_param_hash {
+    ($($ty:ty),*) => {$(
+        impl ConstParamHash for $ty {
+            #[inline(always)]
+            fn const_param_hash(&self, hasher: &mut impl Hasher) {
+                hasher.write(&self.to_ne_bytes());
+            }
+        }
+    )*};
+}
+
+impl_const_param_hash!(
+    u8, u16, u32, u64, u128, usize, i8, i16, i32, i64, i128, isize
+);
+
+impl ConstParamHash for bool {
+    #[inline(always)]
+    fn const_param_hash(&self, hasher: &mut impl Hasher) {
+        hasher.write(&[*self as u8]);
+    }
+}
+
+impl ConstParamHash for char {
+    #[inline(always)]
+    fn const_param_hash(&self, hasher: &mut impl Hasher) {
+        hasher.write(&(*self as u32).to_ne_bytes());
+    }
+}
+
 impl Default for CryptoHasher {
     fn default() -> Self {
         Self::new()
@@ -80,6 +139,12 @@ impl core::hash::Hasher for CryptoHasher {
 /// The type hasher should store information about the name and the type of the
 /// fields of a type, and the name of the type itself.
 ///
+/// The hashes are stored in serialized data, so the bytes fed to the hasher
+/// must never change. Implementations must pass data to the hasher using
+/// [`hash_str`], [`hash_usize`], or [`Hasher::write`] directly, and never using
+/// [`Hash`]: the bytes that the implementations of [`Hash`] of the standard
+/// library pass to a hasher might change with the version of the compiler.
+///
 /// When serializing an instance of type `T`, [`SerType<T>`] must implement this
 /// trait.
 ///
@@ -94,6 +159,7 @@ impl core::hash::Hasher for CryptoHasher {
 /// [`type_hash`]: TypeHash::type_hash
 /// [`SerType<T>`]: crate::ser::SerInner::SerType
 /// [`PhantomData`]: core::marker::PhantomData
+/// [`Hash`]: core::hash::Hash
 pub trait TypeHash {
     /// Accumulates type information in `hasher`.
     fn type_hash(hasher: &mut impl core::hash::Hasher);
@@ -120,8 +186,11 @@ pub trait TypeHash {
 /// differ across architectures: for example, `Box<str>` implements
 /// [`AlignHash`] as a no-op because its serialized form contains only bytes.
 ///
+/// Data must be passed to the hasher as described in the documentation of
+/// [`TypeHash`].
+///
 /// When serializing an instance of type `T`, [`SerType<T>`] must implement this
-/// trait. Thus, if `T` different from its serialization type it is not
+/// trait. Thus, if `T` is different from its serialization type it is not
 /// necessary to implement this trait for `T`. For example, [`String`] does not
 /// need to implement this trait, because its serialization type is `Box<str>`,
 /// which indeed implements this trait.
@@ -142,8 +211,8 @@ pub(crate) fn std_align_hash<T: ZeroCopy>(
     offset_of: &mut usize,
 ) {
     let padding = pad_align_to(*offset_of, core::mem::align_of::<T>());
-    padding.hash(hasher);
-    core::mem::size_of::<T>().hash(hasher);
+    hash_usize(hasher, padding);
+    hash_usize(hasher, core::mem::size_of::<T>());
     *offset_of += padding;
     *offset_of += core::mem::size_of::<T>();
 }

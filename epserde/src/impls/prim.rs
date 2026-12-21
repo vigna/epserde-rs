@@ -9,7 +9,6 @@
 //! [`PhantomData`] and [`Option`].
 
 use crate::{check_covariance, prelude::*};
-use core::hash::Hash;
 use core::marker::PhantomData;
 use core::mem::size_of;
 use core::num::{
@@ -49,7 +48,7 @@ macro_rules! impl_prim_type_hash {
             fn type_hash(
                 hasher: &mut impl core::hash::Hasher,
             ) {
-                stringify!($ty).hash(hasher);
+                hash_str(hasher, stringify!($ty));
             }
         }
 
@@ -322,7 +321,7 @@ impl<T: ?Sized> PadTo for PhantomData<T> {
 impl<T: ?Sized + TypeHash> TypeHash for PhantomData<T> {
     #[inline(always)]
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "PhantomData".hash(hasher);
+        hash_str(hasher, "PhantomData");
         T::type_hash(hasher);
     }
 }
@@ -344,11 +343,11 @@ macro_rules! impl_fn_type_hash {
         impl<$($a: ?Sized + TypeHash,)* R: ?Sized + TypeHash> TypeHash for fn($($a),*) -> R {
             #[inline(always)]
             fn type_hash(hasher: &mut impl core::hash::Hasher) {
-                "fn(".hash(hasher);
+                hash_str(hasher, "fn(");
                 $(
                     <$a>::type_hash(hasher);
                 )*
-                ")->".hash(hasher);
+                hash_str(hasher, ")->");
                 R::type_hash(hasher);
             }
         }
@@ -383,7 +382,7 @@ macro_rules! impl_enum {
 
         impl<$($p: TypeHash),+> TypeHash for $ty<$($p),+> {
             fn type_hash(hasher: &mut impl core::hash::Hasher) {
-                $name.hash(hasher);
+                hash_str(hasher, $name);
                 $($p::type_hash(hasher);)+
             }
         }

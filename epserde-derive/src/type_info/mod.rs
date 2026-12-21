@@ -100,11 +100,10 @@ fn gen_type_hash_body(
     let const_types = ctx.const_params.iter().map(|c| &c.ty).collect::<Vec<_>>();
 
     quote! {
-        use ::core::hash::Hash;
         use ::epserde::traits::TypeHash;
 
         // Hash in copy type
-        Hash::hash(#copy_type, hasher);
+        ::epserde::traits::hash_str(hasher, #copy_type);
 
         // Hash in the name, type, and value of each const parameter. The type
         // is hashed so that parameters differing only in type (for instance
@@ -114,17 +113,17 @@ fn gen_type_hash_body(
         // without a delimiter the concatenated values of several parameters
         // would form an ambiguous byte stream.
         #(
-            Hash::hash(stringify!(#const_idents), hasher);
+            ::epserde::traits::hash_str(hasher, ::core::stringify!(#const_idents));
             <#const_types as TypeHash>::type_hash(hasher);
-            Hash::hash(&::core::mem::size_of::<#const_types>(), hasher);
-            Hash::hash(&#const_idents, hasher);
+            ::epserde::traits::hash_usize(hasher, ::core::mem::size_of::<#const_types>());
+            ::epserde::traits::ConstParamHash::const_param_hash(&#const_idents, hasher);
         )*
 
         // Hash in the fully qualified struct name (module path + name),
         // so that two structs with the same short name in different modules
         // do not collide.
-        Hash::hash(::core::module_path!(), hasher);
-        Hash::hash(stringify!(#name), hasher);
+        ::epserde::traits::hash_str(hasher, ::core::module_path!());
+        ::epserde::traits::hash_str(hasher, ::core::stringify!(#name));
 
         // Hash in the names and the types of the fields
         #(
@@ -157,15 +156,13 @@ fn gen_align_hash_body(
     // are equal. Mirroring the layout would just change the hash of every
     // zero-copy enum with fields.
     quote! {
-        use ::core::hash::Hash;
-
         // Hash in size, as padding is given by PadTo,
         // and it is independent of the architecture.
-        Hash::hash(&::core::mem::size_of::<Self>(), hasher);
+        ::epserde::traits::hash_usize(hasher, ::core::mem::size_of::<Self>());
 
         // Hash in representation data.
         #(
-            Hash::hash(#repr_attrs, hasher);
+            ::epserde::traits::hash_str(hasher, #repr_attrs);
         )*
 
         // Hash in all fields. Variants overlay the same region, so each one

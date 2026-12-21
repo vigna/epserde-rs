@@ -30,6 +30,7 @@ what 0.13 serialized, with the exception of types containing
 | `read_mem(reader, size)`, `read_mmap(reader, size, flags)` | `read_mem(&mut reader, size)`, `read_mmap(&mut reader, size, flags)`; the same for the unchecked versions |
 | `ReadWithPos` can be implemented, and has the run-time method `is_checked` | It is sealed; the mode is the associated constant `CHECKED`, written `B::CHECKED` in `_deser_full_inner` |
 | `PhantomDeserData<T>` | `PhantomData<T>`; the type hash changes |
+| `"Name".hash(hasher)`, `size.hash(hasher)` in hand-written `TypeHash` and `AlignHash` | `hash_str(hasher, "Name")`, `hash_usize(hasher, size)` (of `traits`): the bytes are the same, and they do not depend on the version of the compiler |
 | `value.type_hash_val(&mut hasher)`, `value.align_hash_val(&mut hasher, &mut offset_of)` | `T::type_hash(&mut hasher)`, `T::align_hash(&mut hasher, &mut offset_of)`, where `T` is the type of `value` |
 | `WriteWithNames::write_bytes` | `WriteWithNames::write_values`, which receives the values in place of their bytes |
 | `deser::read::ReadNoStd`, `traits::copy_type::ZeroCopy`, ... | `deser::ReadNoStd`, `traits::ZeroCopy`, ...: the items of `ser`, `deser`, and `traits` have the short path only |
@@ -112,6 +113,14 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   bounds with their own lifetimes (e.g., `F: for<'a> PartialEq<&'a str>`).
 
 ### Changed
+
+- The type and alignment hashes pass bytes to the hasher only through
+  `Hasher::write`, using the new functions `hash_str` and `hash_usize` of
+  `traits`, so they do not depend on the bytes that the implementations of
+  `Hash` of the standard library pass to a hasher, or on the output of
+  `stringify!`, both of which might change with the version of the compiler.
+  The hashes are unchanged. Hand-written implementations of `TypeHash` and
+  `AlignHash` should use the new functions in place of `Hash::hash`.
 
 - The safe methods have no suffix, and serialization has safe methods only:
   the table of the names is in the section above.

@@ -9,7 +9,6 @@
 
 use crate::deser::helpers::*;
 use crate::prelude::*;
-use core::hash::Hash;
 use deser::*;
 use ser::*;
 
@@ -18,7 +17,7 @@ use alloc::boxed::Box;
 
 impl<T: TypeHash> TypeHash for Box<[T]> {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "Box<[]>".hash(hasher);
+        hash_str(hasher, "Box<[]>");
         T::type_hash(hasher);
     }
 }

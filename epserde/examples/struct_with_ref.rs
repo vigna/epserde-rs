@@ -23,7 +23,6 @@
 //! The example prints the schema of the serialized data, so it requires the
 //! feature "schema".
 
-use core::hash::Hash;
 use epserde::{
     deser::helpers::deser_eps_slice_zero, prelude::*, ser::SerType, ser::WriteWithNames,
 };
@@ -37,9 +36,9 @@ impl CopyType for S<'_> {
 
 impl TypeHash for S<'_> {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "DeepCopy".hash(hasher);
-        "S".hash(hasher);
-        "0".hash(hasher);
+        hash_str(hasher, "DeepCopy");
+        hash_str(hasher, "S");
+        hash_str(hasher, "0");
         <SerType<&[u8]>>::type_hash(hasher);
     }
 }

@@ -8,7 +8,6 @@
 //! Implementations for arrays.
 
 use crate::prelude::*;
-use core::hash::Hash;
 use core::mem::MaybeUninit;
 use deser::{helpers::*, *};
 use ser::{helpers::*, *};
@@ -45,8 +44,8 @@ unsafe impl<T: ZeroCopy, const N: usize> ZeroCopy for [T; N] {
 
 impl<T: TypeHash, const N: usize> TypeHash for [T; N] {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "[]".hash(hasher);
-        hasher.write_usize(N);
+        hash_str(hasher, "[]");
+        hash_usize(hasher, N);
         T::type_hash(hasher);
     }
 }

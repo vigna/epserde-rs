@@ -26,7 +26,7 @@ pub(crate) fn gen_struct_type_info_impl(
     // Hash in first all field names and then all field types
     let name_hashes = s.fields.iter().enumerate().map(|(field_idx, field)| {
         let field_name = get_field_name(field, field_idx);
-        quote! { Hash::hash(stringify!(#field_name), hasher); }
+        quote! { ::epserde::traits::hash_str(hasher, ::core::stringify!(#field_name)); }
     });
     let type_hashes = field_types.iter().map(|field_type| {
         let hashed_type = ctx.hashed_type(field_type);

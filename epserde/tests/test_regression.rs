@@ -89,6 +89,41 @@ enum MyEnumZeroData {
     B(u32),
 }
 
+#[derive(Epserde, Debug, PartialEq, Eq)]
+struct MyStructConstKinds<const B: bool, const C: char, const I: i8, const U: u128> {
+    a: u8,
+}
+
+// The type hashes of pointers do not depend on the architecture
+
+#[test]
+fn test_pointer_types() {
+    assert_eq!(
+        get_type_hash::<fn(u8, u16) -> u32>(),
+        "c516112886092a9e81c96c2f6109b5fa0f0941311e5cb3c382f9ac02c7f72f00"
+    );
+    assert_eq!(
+        get_type_hash::<fn() -> u32>(),
+        "ad0a3e3147a999c84e7ba015d5b3929dd1dba6d1db8f4e5aa62ee9a95a98c59f"
+    );
+    assert_eq!(
+        get_type_hash::<*const str>(),
+        "77401b557061f1332111230de6bf4627713e8c591cf11c2f9fc84862f7216b25"
+    );
+    assert_eq!(
+        get_type_hash::<&u32>(),
+        "225ed656c0ba86344f97eb7071a5755fc8cc57009e48ac89c3b8325856e7915a"
+    );
+    assert_eq!(
+        get_type_hash::<&mut u32>(),
+        "2d20d6734f52b3e47ae48d1f634f92ad657c4fbb8f6cc7736e9ce94549342d2d"
+    );
+    assert_eq!(
+        get_type_hash::<core::marker::PhantomData<(fn(u8) -> *const str, &u32)>>(),
+        "fd1668143e40bba355e5fdf1134ef0e5131d09660f2141143c3905319862ecb7"
+    );
+}
+
 // x86_64 / aarch64 regression tests
 
 #[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
@@ -532,6 +567,19 @@ fn test_derive_enum_zero_data() {
     );
 }
 
+#[cfg(any(target_arch = "x86_64", target_arch = "aarch64"))]
+#[test]
+fn test_derive_struct_const_kinds() {
+    assert_eq!(
+        get_type_hash::<MyStructConstKinds<true, 'x', -3, { u128::MAX - 1 }>>(),
+        "a205750e7912556da8e102b802b1cffbfce320b14d01c93b9e52efceb59f188d"
+    );
+    assert_eq!(
+        get_align_hash::<MyStructConstKinds<true, 'x', -3, { u128::MAX - 1 }>>(),
+        "9d34149fbd1fe777eb238799054c8cbfbce372255f219f8740838def9bfd02db"
+    );
+}
+
 // i686 regression tests
 
 #[cfg(target_arch = "x86")]
@@ -972,5 +1020,18 @@ fn test_derive_enum_zero_data() {
     assert_eq!(
         get_align_hash::<MyEnumZeroData>(),
         "350ffe5eff291d1443e7d6515e78a2a4fbaa75614f399f3288e38fb8f7fa5866"
+    );
+}
+
+#[cfg(target_arch = "x86")]
+#[test]
+fn test_derive_struct_const_kinds() {
+    assert_eq!(
+        get_type_hash::<MyStructConstKinds<true, 'x', -3, { u128::MAX - 1 }>>(),
+        "37a5b67eedef7f82a7cb5a310d8fe972913ce790d6a6f6173946bcbb9371fc65"
+    );
+    assert_eq!(
+        get_align_hash::<MyStructConstKinds<true, 'x', -3, { u128::MAX - 1 }>>(),
+        "01acecb507abfe1a354aa8064f4af5d3f1acd019e37db3c11c97523b71c76e9d"
     );
 }

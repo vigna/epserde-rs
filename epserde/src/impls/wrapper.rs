@@ -95,7 +95,6 @@
 //! [`PhantomData`]: core::marker::PhantomData
 
 use crate::{check_covariance, prelude::*};
-use core::hash::Hash;
 use ser::*;
 
 macro_rules! impl_ser {
@@ -118,7 +117,7 @@ macro_rules! impl_ser {
 
 impl<T: ?Sized + TypeHash> TypeHash for *const T {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "*const".hash(hasher);
+        hash_str(hasher, "*const");
         T::type_hash(hasher);
     }
 }
@@ -129,14 +128,14 @@ impl<T: ?Sized + TypeHash> TypeHash for *const T {
 
 impl<T: TypeHash> TypeHash for &T {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "&".hash(hasher);
+        hash_str(hasher, "&");
         T::type_hash(hasher);
     }
 }
 
 impl<T: TypeHash> TypeHash for &mut T {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "&mut".hash(hasher);
+        hash_str(hasher, "&mut");
         T::type_hash(hasher);
     }
 }

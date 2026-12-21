@@ -21,7 +21,6 @@
 //! [`PhantomData`]: core::marker::PhantomData
 
 use crate::{check_covariance, prelude::*};
-use core::hash::Hash;
 use deser::{helpers::*, *};
 use ser::{helpers::*, *};
 
@@ -37,7 +36,7 @@ use alloc::string::String;
 
 impl TypeHash for String {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "String".hash(hasher);
+        hash_str(hasher, "String");
     }
 }
 
@@ -103,7 +102,7 @@ impl CopyType for Box<str> {
 
 impl TypeHash for Box<str> {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "Box<str>".hash(hasher);
+        hash_str(hasher, "Box<str>");
     }
 }
 
@@ -138,13 +137,13 @@ impl DeserEpsInner for Box<str> {
 // For use with PhantomData
 impl TypeHash for str {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "str".hash(hasher);
+        hash_str(hasher, "str");
     }
 }
 
 impl TypeHash for &str {
     fn type_hash(hasher: &mut impl core::hash::Hasher) {
-        "&str".hash(hasher);
+        hash_str(hasher, "&str");
     }
 }
 impl CopyType for &str {

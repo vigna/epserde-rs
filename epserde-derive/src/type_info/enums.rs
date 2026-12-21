@@ -160,10 +160,11 @@ pub(crate) fn gen_enum_type_info_impl(
     // Process each variant
     for variant in &e.variants {
         let ident = &variant.ident;
-        let mut type_hash = quote! { Hash::hash(stringify!(#ident), hasher); };
+        let mut type_hash =
+            quote! { ::epserde::traits::hash_str(hasher, ::core::stringify!(#ident)); };
         if ctx.is_zero_copy {
             type_hash.extend([quote! {
-                Hash::hash(&(#mirror_ident::#ident as i128), hasher);
+                ::core::hash::Hasher::write(hasher, &(#mirror_ident::#ident as i128).to_ne_bytes());
             }]);
         }
         let mut align_hash = quote! {};
@@ -174,7 +175,7 @@ pub(crate) fn gen_enum_type_info_impl(
             let field_name = get_field_name(field, field_idx);
             let hashed_type = ctx.hashed_type(&field.ty);
             type_hash.extend(quote! {
-                Hash::hash(stringify!(#field_name), hasher);
+                ::epserde::traits::hash_str(hasher, ::core::stringify!(#field_name));
                 <#hashed_type as TypeHash>::type_hash(hasher);
             });
             align_hash.extend(ctx.gen_field_align_hash(&field.ty));
