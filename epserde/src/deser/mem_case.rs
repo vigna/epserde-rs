@@ -176,7 +176,7 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 ///    blanket impl for arbitrary structs.
 /// 2. **Stronger covariance check.** [`Yokeable`] is an unsafe trait whose
 ///    lifetime cast is sound only by contract. We instead prove covariance with
-///    the compiler-checked [`CovariantProof`] / [`Deser::__check_covariance`]
+///    the compiler-checked `CovariantProof` / [`Deser::__check_covariance`]
 ///    machinery.
 /// 3. **No support for arbitrary owned instances.** [`encase`] wraps an
 ///    *arbitrary* owned `T` (see the [`From`] impl for [`MemOwned<T>`]) with no
@@ -196,7 +196,6 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 /// [`Yoke`]: https://docs.rs/yoke/latest/yoke/struct.Yoke.html
 /// [`Yoke::new_always_owned`]: https://docs.rs/yoke/latest/yoke/struct.Yoke.html#method.new_always_owned
 /// [`Yokeable`]: https://docs.rs/yoke/latest/yoke/trait.Yokeable.html
-/// [`CovariantProof`]: super::CovariantProof
 /// [`Deref`]: core::ops::Deref
 /// [`Deref::Target`]: core::ops::Deref::Target
 /// [`DeserType<'static, S>`]: DeserType

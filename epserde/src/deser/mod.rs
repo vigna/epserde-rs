@@ -1441,7 +1441,7 @@ pub trait Deser: Sized {
     ///
     /// This method enforces that invariant: the only safe, returning
     /// implementation is `{ proof }`, which compiles only when [`DeserType`] is
-    /// covariant. This happens because [`CovariantProof<T>`] is covariant in
+    /// covariant. This happens because `CovariantProof<T>` is covariant in
     /// `T`, so an implicit coercion from `CovariantProof<Deser::Type<'long>>` to
     /// `CovariantProof<Deser::Type<'short>>` is only possible when
     /// `Deser::Type<'long>` is a subtype of `Deser::Type<'short>`, which is the
@@ -1473,7 +1473,6 @@ pub trait Deser: Sized {
     ///
     /// [`MemCase::uncase`]: crate::deser::MemCase::uncase
     /// [`unsafe_assume_covariance!`]: crate::unsafe_assume_covariance
-    /// [`CovariantProof<T>`]: crate::deser::CovariantProof
     /// [`PhantomData`]: core::marker::PhantomData
     fn __check_covariance<'__long: '__short, '__short>(
         proof: CovariantProof<Self::Type<'__long>>,

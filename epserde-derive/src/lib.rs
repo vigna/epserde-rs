@@ -386,7 +386,7 @@ mod utils;
 /// [kind of deserialization]: #the-deser-type-level-attribute
 /// [`TypeHashMismatch`]: https://docs.rs/epserde/latest/epserde/deser/enum.Error.html#variant.TypeHashMismatch
 /// [`CopyType`]: https://docs.rs/epserde/latest/epserde/traits/trait.CopyType.html
-/// [`Copy`]: core::marker::Copy
+/// [`Copy`]: https://doc.rust-lang.org/core/marker/trait.Copy.html
 /// [`ZeroCopy`]: https://docs.rs/epserde/latest/epserde/traits/trait.ZeroCopy.html
 /// [`TypeHash`]: https://docs.rs/epserde/latest/epserde/traits/trait.TypeHash.html
 /// [`AlignHash`]: https://docs.rs/epserde/latest/epserde/traits/trait.AlignHash.html
@@ -417,6 +417,7 @@ pub fn epserde_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 ///
 /// [ε-serde]: https://docs.rs/epserde/latest/epserde/
 /// [attributes]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#attributes
+/// [`Epserde`]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html
 /// [`CopyType`]: https://docs.rs/epserde/latest/epserde/traits/trait.CopyType.html
 /// [`ZeroCopy`]: https://docs.rs/epserde/latest/epserde/traits/trait.ZeroCopy.html
 /// [`TypeHash`]: https://docs.rs/epserde/latest/epserde/traits/trait.TypeHash.html
