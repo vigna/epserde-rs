@@ -20,8 +20,9 @@ use crate::utils::type_diag_span;
 /// For each conflicting parameter the assertion requires the bound `<T as
 /// Deser>::Type<'_>: EitherFullOrEpsCopy<T>`. The blanket impl
 /// `impl<T> EitherFullOrEpsCopy<T> for T` makes the bound trivially hold when
-/// `Deser::Type<'a> = T` (the fixed-point condition the user can supply through
-/// `bound(deser = ...)`); otherwise the impl does not apply and the
+/// `Deser::Type<'a> = T` (the fixed-point condition the user can supply with a
+/// bound of the type or through `bound(deser = ...)`); otherwise the impl does
+/// not apply and the
 /// `#[diagnostic::on_unimplemented]` message on `EitherFullOrEpsCopy` shows a
 /// hint alongside rustc's slot-mismatch error.
 ///

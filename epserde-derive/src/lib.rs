@@ -42,6 +42,12 @@ mod utils;
 /// trait, as in `<T as Trait>::Assoc`, because the macro does not know the trait
 /// of `T::Assoc`.
 ///
+/// For deserialization types, the macro cannot state a bound setting an
+/// associated type to a type mentioning a replaced parameter (e.g., `T:
+/// Iterator<Item = U>`), so the bound must follow from the other ones. This
+/// happens when the parameters involved are bound to be their own
+/// deserialization types (e.g., `U: for<'a> Deser<Type<'a> = U>`).
+///
 /// # Attributes
 ///
 /// The generated implementation can be controlled by a number of attributes.

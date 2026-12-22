@@ -39,6 +39,12 @@ use crate::utils::type_diag_span;
 /// trait, without which the associated type of the substituted parameter cannot
 /// be written.
 ///
+/// On the deserialization side, a bound with an associated-type binding in
+/// which a parameter is substituted is usually omitted (see
+/// [`subst_deser_predicate`]): this is the case of the bound stating that the
+/// deserialization type of a parameter is the parameter itself (`T: for<'a>
+/// Deser<Type<'a> = T>`).
+///
 /// # Arguments
 ///
 /// * `derive_input` - The item being derived.
@@ -124,8 +130,7 @@ pub(crate) fn bound_ser_deser_types(
             eps_lifetimes,
             |ident| syn::parse_quote!(::epserde::deser::DeserType<'__epserde__desertype, #ident>),
         );
-        let deser_pred = deser_subst.fold_predicate_type(pred);
-        if deser_subst.replaced {
+        if let Some(deser_pred) = subst_deser_predicate(&mut deser_subst, pred) {
             for deser_pred in bind_deser_lifetime(deser_pred) {
                 for deser_where_clause in deser_where_clauses.iter_mut() {
                     deser_where_clause
@@ -135,6 +140,44 @@ pub(crate) fn bound_ser_deser_types(
             }
         }
     }
+}
+
+/// Substitutes the parameters in a predicate to be added to the where clauses
+/// of the implementations in which the deserialization type appears, and
+/// returns the resulting predicate if a substitution happened.
+///
+/// The resulting predicate is preceded by `for<'__epserde__desertype>` (see
+/// [`bind_deser_lifetime`]), and in such a predicate the compiler accepts an
+/// associated-type binding mentioning that lifetime only if the lifetime
+/// occurs, outside of projections, in the bounded type or in the arguments of
+/// the trait (E0582). The deserialization type of a parameter is a projection,
+/// so a bound with a binding in which a parameter is substituted is acceptable
+/// only if a lifetime parameter is substituted in one of those positions:
+/// every other such bound is omitted.
+///
+/// The implementations compile if the compiler can prove an omitted bound from
+/// the other predicates. This happens, in particular, when the parameters
+/// substituted in the binding are bound to be their own deserialization types
+/// (`T: for<'a> Deser<Type<'a> = T>`), as the bound of the type then implies
+/// the omitted one.
+fn subst_deser_predicate<F: Fn(&syn::Ident) -> syn::Type>(
+    subst: &mut ParamSubst<'_, F>,
+    mut pred: PredicateType,
+) -> Option<PredicateType> {
+    let bounds = std::mem::take(&mut pred.bounds);
+    let mut pred = subst.fold_predicate_type(pred);
+    let lifetime_in_bounded_ty = subst.lifetime_replaced;
+    let mut replaced = subst.replaced;
+    for bound in bounds {
+        subst.reset();
+        let bound = subst.fold_type_param_bound(bound);
+        if subst.replaced_in_binding && !lifetime_in_bounded_ty && !subst.lifetime_replaced {
+            continue;
+        }
+        replaced |= subst.replaced;
+        pred.bounds.push(bound);
+    }
+    (replaced && !pred.bounds.is_empty()).then_some(pred)
 }
 
 /// Makes a predicate hold for all values of the lifetime of the deserialization
@@ -182,6 +225,14 @@ struct ParamSubst<'a, F: Fn(&syn::Ident) -> syn::Type> {
     subst: F,
     /// Whether at least a parameter has been replaced.
     replaced: bool,
+    /// The number of associated-type bindings containing the current position.
+    binding_depth: usize,
+    /// Whether at least a parameter has been replaced in an associated-type
+    /// binding.
+    replaced_in_binding: bool,
+    /// Whether at least a lifetime parameter has been replaced outside of
+    /// associated-type bindings.
+    lifetime_replaced: bool,
 }
 
 impl<'a, F: Fn(&syn::Ident) -> syn::Type> ParamSubst<'a, F> {
@@ -195,6 +246,27 @@ impl<'a, F: Fn(&syn::Ident) -> syn::Type> ParamSubst<'a, F> {
             lifetimes,
             subst,
             replaced: false,
+            binding_depth: 0,
+            replaced_in_binding: false,
+            lifetime_replaced: false,
+        }
+    }
+
+    /// Forgets the replacements that have happened.
+    fn reset(&mut self) {
+        self.replaced = false;
+        self.replaced_in_binding = false;
+        self.lifetime_replaced = false;
+    }
+
+    /// Records the replacement of a type parameter, or of a lifetime parameter
+    /// if `lifetime` is true, at the current position.
+    fn record(&mut self, lifetime: bool) {
+        self.replaced = true;
+        if self.binding_depth > 0 {
+            self.replaced_in_binding = true;
+        } else if lifetime {
+            self.lifetime_replaced = true;
         }
     }
 }
@@ -202,7 +274,7 @@ impl<'a, F: Fn(&syn::Ident) -> syn::Type> ParamSubst<'a, F> {
 impl<F: Fn(&syn::Ident) -> syn::Type> Fold for ParamSubst<'_, F> {
     fn fold_lifetime(&mut self, lifetime: syn::Lifetime) -> syn::Lifetime {
         if self.lifetimes.contains(&lifetime) {
-            self.replaced = true;
+            self.record(true);
             syn::Lifetime::new("'__epserde__desertype", lifetime.span())
         } else {
             lifetime
@@ -213,12 +285,19 @@ impl<F: Fn(&syn::Ident) -> syn::Type> Fold for ParamSubst<'_, F> {
         if let syn::Type::Path(syn::TypePath { qself: None, path }) = &ty {
             if let Some(ident) = path.get_ident() {
                 if self.params.contains(ident) {
-                    self.replaced = true;
+                    self.record(false);
                     return (self.subst)(ident);
                 }
             }
         }
         fold::fold_type(self, ty)
+    }
+
+    fn fold_assoc_type(&mut self, binding: syn::AssocType) -> syn::AssocType {
+        self.binding_depth += 1;
+        let binding = fold::fold_assoc_type(self, binding);
+        self.binding_depth -= 1;
+        binding
     }
 }
 

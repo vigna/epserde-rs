@@ -307,6 +307,65 @@ fn test_full_seq() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// A parameter that is both full-copy and ε-copy, so its deserialization type
+/// must be the parameter itself; the bound is in the list of the parameters.
+#[derive(Epserde, Debug, PartialEq)]
+#[epserde(deep_copy)]
+struct FixedPoint<X: for<'a> Deser<Type<'a> = X>> {
+    #[epserde(force_full_copy)]
+    full: X,
+    eps: X,
+}
+
+/// The same, with the bound in the where clause, and with a binding of another
+/// trait mentioning the parameter.
+#[derive(Epserde, Debug, PartialEq)]
+struct FixedPointWhere<X, I>
+where
+    X: Clone + for<'a> Deser<Type<'a> = X>,
+    I: IntoIterator<Item = X> + for<'a> Deser<Type<'a> = I>,
+{
+    #[epserde(force_full_copy)]
+    full: X,
+    eps: X,
+    iter: I,
+}
+
+/// The same, in the variants of an enum.
+#[derive(Epserde, Debug, PartialEq)]
+#[epserde(deep_copy)]
+enum FixedPointEnum<X: for<'a> Deser<Type<'a> = X>> {
+    Full(#[epserde(force_full_copy)] X),
+    Eps { eps: X },
+}
+
+#[test]
+fn test_fixed_point_bound() -> anyhow::Result<()> {
+    let cursor = check_full(&FixedPoint {
+        full: 1_u32,
+        eps: 2,
+    })?;
+    let eps: FixedPoint<u32> = <FixedPoint<u32>>::deserialize_eps(cursor.as_bytes())?;
+    assert_eq!(eps, FixedPoint { full: 1, eps: 2 });
+
+    let value = FixedPointWhere {
+        full: 1_u32,
+        eps: 2,
+        iter: Some(3),
+    };
+    let cursor = check_full(&value)?;
+    let eps: FixedPointWhere<u32, Option<u32>> =
+        <FixedPointWhere<u32, Option<u32>>>::deserialize_eps(cursor.as_bytes())?;
+    assert_eq!(eps, value);
+
+    for value in [FixedPointEnum::Full(1_u32), FixedPointEnum::Eps { eps: 2 }] {
+        let cursor = check_full(&value)?;
+        let eps: FixedPointEnum<u32> = <FixedPointEnum<u32>>::deserialize_eps(cursor.as_bytes())?;
+        assert_eq!(eps, value);
+    }
+    Ok(())
+}
+
 /// Types whose bounds, also with other parameters, are combined with the
 /// attributes; it is sufficient that they compile.
 #[allow(dead_code)]
