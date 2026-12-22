@@ -235,8 +235,8 @@ pub unsafe trait ZeroCopy:
     ///
     /// Two values have the same padding kind only if their padding bytes are at
     /// the same positions: for example, all values of a structure without enums
-    /// have the same kind, and the kind of an enum depends on the variant. Kinds
-    /// are used to clear padding faster.
+    /// have the same kind, and the kind of an enum depends on the variant.
+    /// Kinds are used to clear padding faster.
     #[doc(hidden)]
     const __PADDING_KINDS: usize = 0;
 

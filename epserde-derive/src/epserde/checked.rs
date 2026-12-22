@@ -255,8 +255,8 @@ pub(crate) fn gen_attribute_assertions(ctx: &EpserdeContext) -> proc_macro2::Tok
                 &format!("field type `{}`", type_string(ty)),
                 &format!("`{name_str}`"),
             );
-            // The message is an argument, and not the format string, as the type
-            // might contain braces
+            // The message is an argument, and not the format string, as the
+            // type might contain braces
             push_assert(
                 ty,
                 quote_spanned! {ty.span()=> ::core::assert!(<#static_ty as #trait_>::#constant, "{}", #msg) },

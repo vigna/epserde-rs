@@ -30,9 +30,9 @@
 //! deserialized as separate values.
 //!
 //! A reference to a zero-copy value supports ε-copy deserialization, and its
-//! deserialization type is a reference to the serialized data, provided that the
-//! same is true of the value: this excludes primitive types, nonzero integers,
-//! and the zero-sized types of the standard library (e.g., `()` and
+//! deserialization type is a reference to the serialized data, provided that
+//! the same is true of the value: this excludes primitive types, nonzero
+//! integers, and the zero-sized types of the standard library (e.g., `()` and
 //! [`PhantomData`]), which are ε-copy deserialized by value. As a reference
 //! cannot own the value, references do not support full-copy deserialization.
 //!

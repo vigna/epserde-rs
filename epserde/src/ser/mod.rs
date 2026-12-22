@@ -11,8 +11,8 @@
 //! [`serialize`] serializes the type into a generic [`WriteNoStd`]
 //! backend, and, with the feature `schema`, the method
 //! [`serialize_with_schema`] additionally returns a [`Schema`] describing
-//! the data that has been written. The implementation of this trait is based on [`SerInner`], which is
-//! automatically derived with `#[derive(Epserde)]`.
+//! the data that has been written. The implementation of this trait is based on
+//! [`SerInner`], which is automatically derived with `#[derive(Epserde)]`.
 //!
 //! [`serialize`]: crate::ser::Serialize::serialize
 //! [`serialize_with_schema`]: https://docs.rs/epserde/latest/epserde/ser/trait.Serialize.html#method.serialize_with_schema
@@ -146,7 +146,8 @@ pub enum Error {
 /// - `#[epserde(phantom(T, ...))]` declares that the listed type parameters
 ///   are [phantom], so they need not be serializable;
 ///
-/// - `#[epserde(bound(ser = "..."))]` adds [trait bounds] to the implementation.
+/// - `#[epserde(bound(ser = "..."))]` adds [trait bounds] to the
+///   implementation.
 ///
 /// # Padding
 ///
@@ -281,7 +282,8 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
             source,
         })?;
         let mut buf_writer = BufWriter::new(file);
-        // The method flushes the writer, so no error is ignored when dropping it
+        // The method flushes the writer, so no error is ignored when dropping
+        // it
         self.serialize(&mut buf_writer)
     }
 }
@@ -331,9 +333,8 @@ pub trait SerInner {
     ///
     /// The value is the conjunction of the constants of the types involved;
     /// for zero-copy types, it must be the same as that of
-    /// [`ZeroCopy::NO_PADDING_BYTES`], which concerns only the bytes of the type
-    /// itself.
-    /// See the [module documentation].
+    /// [`ZeroCopy::NO_PADDING_BYTES`], which concerns only the bytes of the
+    /// type itself. See the [module documentation].
     ///
     /// [module documentation]: crate::checked#structures-with-padding
     /// [`ZeroCopy::NO_PADDING_BYTES`]: crate::traits::ZeroCopy::NO_PADDING_BYTES

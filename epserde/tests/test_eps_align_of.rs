@@ -396,8 +396,8 @@ fn test_load_huge() -> Result<()> {
     check_load("huge", &vec![Huge([1; 131072]), Huge([2; 131072])])
 }
 
-/// A zero-copy type with alignment 16 whose hand-written implementations declare
-/// another alignment.
+/// A zero-copy type with alignment 16 whose hand-written implementations
+/// declare another alignment.
 mod declared {
     use core::hash::Hash;
     use epserde::deser::helpers::{deser_eps_zero, deser_full_zero};

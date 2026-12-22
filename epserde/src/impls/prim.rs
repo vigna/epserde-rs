@@ -124,9 +124,9 @@ impl_prim_ser_des!(
     isize, i8, i16, i32, i64, i128, usize, u8, u16, u32, u64, u128, f32, f64
 );
 
-/// Implements [`SerInner`] and the deserialization traits for primitive types with invalid
-/// bit patterns using the implementations of a base type, which is the type of
-/// the serialized value.
+/// Implements [`SerInner`] and the deserialization traits for primitive types
+/// with invalid bit patterns using the implementations of a base type, which is
+/// the type of the serialized value.
 ///
 /// The arguments after the base type are the conversion to the base type, the
 /// test that a value of the base type is valid, which is used only in checked
@@ -253,8 +253,8 @@ impl_prim_ser_des_via!(
 
 impl_prim_type_hash!(bool => all_bool, char => all_char, ());
 
-/// Implements [`SerInner`] and the deserialization traits for a zero-sized type for which no
-/// reading or writing is performed.
+/// Implements [`SerInner`] and the deserialization traits for a zero-sized type
+/// for which no reading or writing is performed.
 ///
 /// The arguments are the generic parameters of the implementation between
 /// square brackets, the type, its only value, and the value of
@@ -273,8 +273,8 @@ macro_rules! impl_unit_ser_des {
         }
 
         impl<$($g)*> Deser for $ty {
-            // Zero-sized types from the standard library are ε-copy deserialized
-            // by value
+            // Zero-sized types from the standard library are ε-copy
+            // deserialized by value
             type Type<'a> = Self;
             crate::check_covariance!();
         }

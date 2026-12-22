@@ -237,9 +237,9 @@ pub(crate) fn gen_epserde_parts(
 /// `DeepCopy` or `ZeroCopy`, either in the list of the parameters or in the
 /// where clause.
 ///
-/// This is a weak check, as the bound might be a trait of the user with the same
-/// name, or be implied by another bound, but the result has an effect on the
-/// number of errors only.
+/// This is a weak check, as the bound might be a trait of the user with the
+/// same name, or be implied by another bound, but the result has an effect on
+/// the number of errors only.
 fn has_copy_type_bound(generics: &syn::Generics, param: &syn::TypeParam) -> bool {
     let where_bounds = generics
         .where_clause
@@ -274,7 +274,8 @@ pub(crate) fn gen_zero_copy_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
     let generics_for_type = &ctx.generics_for_type;
     let where_clause = &ctx.where_clause;
 
-    // All the implementations require that the types of the fields are zero-copy
+    // All the implementations require that the types of the fields are
+    // zero-copy
     let mut fields_where_clause = (*where_clause).clone();
     for ty in unique_field_types(&ctx.derive_input.data) {
         fields_where_clause
@@ -493,8 +494,8 @@ pub(crate) fn gen_slot_match(
     }
 }
 
-/// Generates the `CopyType`, `SerInner`, and deserialization implementations of a
-/// deep-copy type, which for structs and enums differ only in the bodies of
+/// Generates the `CopyType`, `SerInner`, and deserialization implementations of
+/// a deep-copy type, which for structs and enums differ only in the bodies of
 /// `_ser_inner`, `_deser_full_inner`, and `_deser_eps_inner`.
 ///
 /// `kind` is the kind of type to be used in diagnostics.

@@ -362,8 +362,8 @@ macro_rules! unsafe_assume_covariance {
     };
 }
 
-/// ε-copy deserializes a data structure from the bytes of a backend, returning a
-/// [`MemCase`] containing the data structure and the backend.
+/// ε-copy deserializes a data structure from the bytes of a backend, returning
+/// a [`MemCase`] containing the data structure and the backend.
 ///
 /// The serialized data is given by the bytes of the backend in the given range.
 /// The other bytes are not part of the data, so they are not passed to the
@@ -426,7 +426,8 @@ unsafe fn read_mem_in_mode<
             "`EPS_ALIGN_OF` must be a power of two"
         )
     };
-    // SAFETY: in unchecked mode, the caller guarantees the behavior of the reader
+    // SAFETY: in unchecked mode, the caller guarantees the behavior of the
+    // reader
     let memory = unsafe { AlignedMemory::read::<CHECKED>(read, size, S::EPS_ALIGN_OF)? };
 
     // SAFETY: in unchecked mode, the caller guarantees the correctness of the
@@ -740,7 +741,6 @@ unsafe fn mmap_in_mode<
 /// [kind of deserialization]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#the-deser-type-level-attribute
 /// [`DeserEpsInner::EPS_ALIGN_OF`]: crate::deser::DeserEpsInner::EPS_ALIGN_OF
 /// [`AlignedCursor`]: crate::utils::AlignedCursor
-/// [example]: crate#several-structures-in-the-same-file
 /// [`NonZeroUsize`]: core::num::NonZeroUsize
 /// [`read_exact`]: ReadNoStd::read_exact
 /// [`MaybeUninit`]: core::mem::MaybeUninit
@@ -766,9 +766,10 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     /// input. Validation takes [linear time] on strings, and on sequences of
     /// zero-copy values whose type has invalid bit patterns (e.g., `bool`).
     /// Moreover, as the length of the input is not known, large vectors of
-    /// zero-copy values are read in chunks, to bound [memory usage]: if you know
-    /// the length, [`read_full`] is faster, and so is [`load_full`] if the data
-    /// is the content of a file. See the [`checked`] module for more details.
+    /// zero-copy values are read in chunks, to bound [memory usage]: if you
+    /// know the length, [`read_full`] is faster, and so is [`load_full`] if the
+    /// data is the content of a file. See the [`checked`] module for more
+    /// details.
     ///
     /// If the data comes from a correct serialization, you can avoid the cost
     /// of validation using the [unchecked version] of this method.
@@ -806,15 +807,15 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     /// faster on large vectors of zero-copy values: a vector that fits in the
     /// given size is allocated at once, and read with a single operation.
     ///
-    /// The size is used only to allocate memory, and the data is validated as in
-    /// [`deserialize_full`], so a wrong size does not change the result. If the
-    /// data contains a corrupted length, however, the memory allocated is
+    /// The size is used only to allocate memory, and the data is validated as
+    /// in [`deserialize_full`], so a wrong size does not change the result. If
+    /// the data contains a corrupted length, however, the memory allocated is
     /// proportional to the size (see the section about [memory usage] of the
     /// [`checked`] module), so the size should come from a trusted source.
     ///
-    /// If the data comes from a correct serialization, you can avoid the cost of
-    /// validation using [`deserialize_full_unchecked`], which does not need the
-    /// size.
+    /// If the data comes from a correct serialization, you can avoid the cost
+    /// of validation using [`deserialize_full_unchecked`], which does not need
+    /// the size.
     ///
     /// For a version using a file path, see [`load_full`].
     ///
@@ -1014,9 +1015,9 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// [`read_exact`]. The memory is zeroed before being passed to the reader,
     /// as safe code cannot pass uninitialized memory to it: usually this has no
     /// cost for large sizes, as the operating system provides memory that is
-    /// already zeroed, but it has a cost if the allocator reuses memory that has
-    /// been freed. To avoid it, use [`read_mem_unchecked`], which is unsafe and
-    /// does not validate the data.
+    /// already zeroed, but it has a cost if the allocator reuses memory that
+    /// has been freed. To avoid it, use [`read_mem_unchecked`], which is unsafe
+    /// and does not validate the data.
     ///
     /// For a version using a file path, see [`load_mem`].
     ///
@@ -1054,8 +1055,9 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// The content of a regular file is read directly into its final position
     /// with a single read operation (or with as few as possible, if the
     /// operating system limits the number of bytes read by an operation). As in
-    /// [`read_mem`], the memory is zeroed before reading: to avoid this cost, use
-    /// [`load_mem_unchecked`], which is unsafe and does not validate the data.
+    /// [`read_mem`], the memory is zeroed before reading: to avoid this cost,
+    /// use [`load_mem_unchecked`], which is unsafe and does not validate the
+    /// data.
     ///
     /// For a version using a generic [`std::io::Read`], see
     /// [`read_mem`].
@@ -1490,8 +1492,8 @@ pub trait Deser: Sized {
     /// This method enforces that invariant: the only safe, returning
     /// implementation is `{ proof }`, which compiles only when [`DeserType`] is
     /// covariant. This happens because `CovariantProof<T>` is covariant in
-    /// `T`, so an implicit coercion from `CovariantProof<Deser::Type<'long>>` to
-    /// `CovariantProof<Deser::Type<'short>>` is only possible when
+    /// `T`, so an implicit coercion from `CovariantProof<Deser::Type<'long>>`
+    /// to `CovariantProof<Deser::Type<'short>>` is only possible when
     /// `Deser::Type<'long>` is a subtype of `Deser::Type<'short>`, which is the
     /// definition of covariance.
     ///
@@ -1504,11 +1506,12 @@ pub trait Deser: Sized {
     ///
     /// For structures where the compiler cannot see through associated-type
     /// projections, the body must be `unsafe { core::mem::transmute(proof) }`
-    /// with a safety comment justifying covariance compositionally. When relying
-    /// on the covariance of field types, use [`unsafe_assume_covariance!`],
-    /// passing it those types: the resulting implementation invokes this method
-    /// on each of them, which detects at runtime non-returning implementations
-    /// (`todo!()`, `panic!()`, `unimplemented!()`, `loop {}`, etc.).
+    /// with a safety comment justifying covariance compositionally. When
+    /// relying on the covariance of field types, use
+    /// [`unsafe_assume_covariance!`], passing it those types: the resulting
+    /// implementation invokes this method on each of them, which detects at
+    /// runtime non-returning implementations (`todo!()`, `panic!()`,
+    /// `unimplemented!()`, `loop {}`, etc.).
     ///
     /// All implementations must be `#[inline(always)]` to ensure that the
     /// covariance check has no cost.
@@ -1592,8 +1595,8 @@ pub trait DeserEpsInner: Deser {
     ///   the alignment of the type itself is not relevant, as it does not
     ///   concern the serialized data;
     ///
-    /// - smart pointers and references to zero-copy values have the value of the
-    ///   type they point to.
+    /// - smart pointers and references to zero-copy values have the value of
+    ///   the type they point to.
     ///
     /// In a manual implementation, use the value of this constant for the
     /// types on which you call [`_deser_eps_inner`]: the data read by
@@ -1710,11 +1713,12 @@ impl<T: crate::traits::DeepCopy> DeepCopyInSeq for T {}
 ///
 /// For every ε-copy field that contains a `full_copy(...)`-pinned parameter the
 /// derive emits an assertion `Slot: FullCopyConsistent<<Field as
-/// Deser>::Type<'_>>`, where `Slot` is the field's slot in [`DeserType`]. The blanket impl `impl<T> FullCopyConsistent<T> for T` makes
-/// the bound hold exactly when the two coincide (so a legitimately full-copy
-/// field is silent); otherwise it does not apply and the
-/// `#[diagnostic::on_unimplemented]` message below points at the fix instead of
-/// leaving the user with rustc's raw slot mismatch.
+/// Deser>::Type<'_>>`, where `Slot` is the field's slot in [`DeserType`]. The
+/// blanket impl `impl<T> FullCopyConsistent<T> for T` makes the bound hold
+/// exactly when the two coincide (so a legitimately full-copy field is silent);
+/// otherwise it does not apply and the `#[diagnostic::on_unimplemented]`
+/// message below points at the fix instead of leaving the user with rustc's raw
+/// slot mismatch.
 ///
 /// [`DeserType`]: Deser::Type
 #[diagnostic::on_unimplemented(
@@ -1735,8 +1739,8 @@ impl<T: ?Sized> FullCopyConsistent<T> for T {}
 /// The type of a full-copy field must be the same in the type and in its
 /// [`DeserType`], and the type of an ε-copy field in the [`DeserType`] must be
 /// the [`DeserType`] of the type of the field. As the blanket implementation is
-/// `impl<T> SlotConsistent<T> for T`, the bound holds exactly when the two types
-/// coincide.
+/// `impl<T> SlotConsistent<T> for T`, the bound holds exactly when the two
+/// types coincide.
 ///
 /// [`DeserType`]: Deser::Type
 #[doc(hidden)]

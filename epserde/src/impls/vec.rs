@@ -27,8 +27,8 @@ impl<T: TypeHash> TypeHash for Vec<T> {
     }
 }
 
-/// Implements [`CopyType`], [`SerInner`], and the deserialization traits for an owned
-/// sequence (a vector or a boxed slice) of elements of type `T`.
+/// Implements [`CopyType`], [`SerInner`], and the deserialization traits for an
+/// owned sequence (a vector or a boxed slice) of elements of type `T`.
 ///
 /// The second argument is the ε-copy deserialization type of the sequence when
 /// `T` is deep-copy, in which `'a` is the lifetime of the serialized data.
@@ -59,8 +59,8 @@ macro_rules! impl_seq {
             type Type<'a> = <$ty as DeserHelper<<T as CopyType>::Copy>>::DeserType<'a>;
             // SAFETY: In the Zero case, Deser::Type<'a> = &'a [T], which is
             // covariant. In the Deep case, Deser::Type<'a> is a vector or a
-            // boxed slice of DeserType<'a, T>; both are covariant in the type of the
-            // elements, and T::Type is covariant (enforced by T's own
+            // boxed slice of DeserType<'a, T>; both are covariant in the type
+            // of the elements, and T::Type is covariant (enforced by T's own
             // __check_covariance).
             crate::unsafe_assume_covariance!(T);
         }

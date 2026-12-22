@@ -5,8 +5,8 @@
  */
 
 // Box<T>'s Deser::Type<'a> is Box<DeserType<'a, T>> (structural substitution).
-// As T is a replaceable parameter in Box<T>, the derive automatically substitutes
-// it.
+// As T is a replaceable parameter in Box<T>, the derive automatically
+// substitutes it.
 
 use epserde::prelude::*;
 

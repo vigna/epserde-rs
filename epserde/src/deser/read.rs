@@ -75,9 +75,9 @@ impl ReadNoStd for &[u8] {
 /// This is needed because the [`Read`] trait doesn't have a `seek` method and
 /// [`std::io::Seek`] would be a requirement much stronger than needed.
 ///
-/// The mode, checked or unchecked, is the constant [`CHECKED`], and it is part of
-/// the type of the backend: thus, the code generated for a mode contains no test
-/// of the mode, and nothing of the other mode.
+/// The mode, checked or unchecked, is the constant [`CHECKED`], and it is part
+/// of the type of the backend: thus, the code generated for a mode contains no
+/// test of the mode, and nothing of the other mode.
 ///
 /// The trait is implemented by [`SliceWithPos`] and [`ReaderWithPos`] only:
 /// deserialization code trusts the mode of the backend it receives, and a
@@ -96,18 +96,20 @@ pub trait ReadWithPos: ReadNoStd + Sized {
     /// mode.
     ///
     /// In checked mode, deserialization validates strings and values whose type
-    /// has invalid bit patterns (e.g., [`bool`] or [`char`]), also when they are
-    /// zero-copy data referenced in place (see [`ZeroCopy::is_valid_bits`]), and
-    /// never passes uninitialized memory to [`ReadNoStd::read_exact`]: the code
-    /// is sound on every input. This is the mode of the backends created by
-    /// [`SliceWithPos::new`] and [`ReaderWithPos::new`], and the default mode of
-    /// the types of the backends.
+    /// has invalid bit patterns (e.g., [`bool`] or [`char`]), also when they
+    /// are zero-copy data referenced in place (see
+    /// [`ZeroCopy::is_valid_bits`]), and never passes uninitialized memory
+    /// to [`ReadNoStd::read_exact`]: the code is sound on every input. This is
+    /// the mode of the backends created by [`SliceWithPos::new`] and
+    /// [`ReaderWithPos::new`], and the default mode of the types of the
+    /// backends.
     ///
-    /// In unchecked mode the same code performs no validation, and its soundness
-    /// depends on the [promise] made by whoever created the backend. A backend
-    /// in this mode exists only because someone invoked an unsafe function
-    /// ([`SliceWithPos::new_unchecked`], [`ReaderWithPos::new_unchecked`], or a
-    /// deserialization method whose name ends with `_unchecked`).
+    /// In unchecked mode the same code performs no validation, and its
+    /// soundness depends on the [promise] made by whoever created the backend.
+    /// A backend in this mode exists only because someone invoked an unsafe
+    /// function ([`SliceWithPos::new_unchecked`],
+    /// [`ReaderWithPos::new_unchecked`], or a deserialization method whose name
+    /// ends with `_unchecked`).
     ///
     /// [`ZeroCopy::is_valid_bits`]: crate::traits::ZeroCopy::is_valid_bits
     /// [`ReaderWithPos::new`]: super::ReaderWithPos::new

@@ -66,8 +66,8 @@ impl<'a> SliceWithPos<'a, false> {
 }
 
 impl<'a, const CHECKED: bool> SliceWithPos<'a, CHECKED> {
-    /// Returns a new [`SliceWithPos`] in the mode `CHECKED` reading from `backend`,
-    /// positioned at its start.
+    /// Returns a new [`SliceWithPos`] in the mode `CHECKED` reading from
+    /// `backend`, positioned at its start.
     ///
     /// This function must remain private to the crate, as it creates backends
     /// in unchecked mode without any promise: who invokes it must have

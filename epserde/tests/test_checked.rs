@@ -787,9 +787,9 @@ fn test_mem_case() -> Result<()> {
     Ok(())
 }
 
-// All proper prefixes of a serialized value must be rejected: in particular, the
-// zeros following the data in the memory allocated by the loading methods must
-// not be read as part of the data.
+// All proper prefixes of a serialized value must be rejected: in particular,
+// the zeros following the data in the memory allocated by the loading methods
+// must not be read as part of the data.
 fn assert_truncated<T: Serialize + Deserialize>(value: &T) -> Result<()> {
     let cursor = ser(value)?;
     let bytes = cursor.as_bytes();
@@ -1266,8 +1266,8 @@ fn test_validated_self_discriminants() -> Result<()> {
     Ok(())
 }
 
-// In a generic enum a discriminant can contain the token Self only if it does not
-// denote the enum (e.g., in the input of a macro)
+// In a generic enum a discriminant can contain the token Self only if it does
+// not denote the enum (e.g., in the input of a macro)
 #[derive(Epserde, Debug, PartialEq, Clone, Copy)]
 #[repr(C, u8)]
 #[epserde(zero_copy)]

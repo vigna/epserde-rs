@@ -43,9 +43,9 @@ pub(crate) fn tag_name() -> syn::Ident {
 /// it is in the input of a macro or in a nested item.
 ///
 /// Rust does not permit the discriminants of an enum with parameters to depend
-/// on `Self`, so in this case the token can appear only where it does not denote
-/// the enum (e.g., in `stringify!(Self)`), and the expressions are copied
-/// verbatim.
+/// on `Self`, so in this case the token can appear only where it does not
+/// denote the enum (e.g., in `stringify!(Self)`), and the expressions are
+/// copied verbatim.
 pub(crate) fn gen_tag_def(ctx: &EpserdeContext, e: &DataEnum) -> proc_macro2::TokenStream {
     let tag = tag_name();
     // Zero-copy types are checked to be repr(C) before we get here, so the

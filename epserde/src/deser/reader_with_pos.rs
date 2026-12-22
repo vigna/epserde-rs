@@ -62,8 +62,8 @@ impl<'a, F: ReadNoStd> ReaderWithPos<'a, F, false> {
 }
 
 impl<'a, F: ReadNoStd, const CHECKED: bool> ReaderWithPos<'a, F, CHECKED> {
-    /// Creates a new [`ReaderWithPos`] in the mode `CHECKED` on top of a generic
-    /// [`ReadNoStd`] containing about `len` bytes, if available (see
+    /// Creates a new [`ReaderWithPos`] in the mode `CHECKED` on top of a
+    /// generic [`ReadNoStd`] containing about `len` bytes, if available (see
     /// [`ReadWithPos::__remaining_hint`]).
     ///
     /// This function must remain private to the crate, as it creates backends

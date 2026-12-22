@@ -137,9 +137,9 @@ fn test_default_substitution_through_wrapper() -> anyhow::Result<()> {
 
 // Two parameters: one (P) is ε-copy, as it is a replaceable parameter of an
 // unmarked field, and the other one (Q) is pinned by force_full_copy.
-// Deser::Type<'_> substitutes P but keeps Q verbatim; the marked field's slot is
-// A<Q>, not A<DeserType<'_, Q>>, and the test would not compile if Q ended up
-// in the ε-copy set.
+// Deser::Type<'_> substitutes P but keeps Q verbatim; the marked field's slot
+// is A<Q>, not A<DeserType<'_, Q>>, and the test would not compile if Q ended
+// up in the ε-copy set.
 #[derive(Epserde, Debug, PartialEq, Eq, Clone)]
 struct Split<P, Q> {
     a: P,

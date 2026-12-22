@@ -10,8 +10,8 @@
 //! Derive procedural macros for the [`epserde`] crate.
 //!
 //! The macro [`Epserde`] makes a type serializable and deserializable, and
-//! supports a number of [attributes]; the macro [`TypeInfo`] generates only part
-//! of the implementation.
+//! supports a number of [attributes]; the macro [`TypeInfo`] generates only
+//! part of the implementation.
 //!
 //! [`epserde`]: https://docs.rs/epserde/latest/epserde/
 //! [attributes]: macro@Epserde#attributes
@@ -78,9 +78,10 @@ mod utils;
 ///
 /// Without this attribute, the type is deep-copy. However, if the types of all
 /// fields are zero-copy and the type has no lifetime parameters, a compile-time
-/// error (a `const` assertion in the generated `_ser_inner`) will be raised when
-/// you serialize an instance of the type, unless you add the explicit attribute
-/// `#[epserde(deep_copy)]`. The two attributes cannot be used together.
+/// error (a `const` assertion in the generated `_ser_inner`) will be raised
+/// when you serialize an instance of the type, unless you add the explicit
+/// attribute `#[epserde(deep_copy)]`. The two attributes cannot be used
+/// together.
 ///
 /// A type parameter `T` occurring as the element type of a vector, a boxed
 /// slice, or an array in an ε-copy field (e.g., `Vec<T>`) must be bounded by
@@ -233,17 +234,16 @@ mod utils;
 /// The deserialization type must be covariant in its lifetime, so the type
 /// must be covariant in the lifetime parameters that are replaced; the
 /// compiler checks it, except for lifetimes occurring only in `PhantomData`
-/// fields of types with ε-copy type parameters. A lifetime
-/// parameter that is replaced cannot occur in a field marked with
-/// `#[epserde(force_full_copy)]`, whose type is preserved verbatim. Zero-copy
-/// types have no lifetime parameters, as they contain no references.
+/// fields of types with ε-copy type parameters. A lifetime parameter that is
+/// replaced cannot occur in a field marked with `#[epserde(force_full_copy)]`,
+/// whose type is preserved verbatim. Zero-copy types have no lifetime
+/// parameters, as they contain no references.
 ///
 /// # Checked deserialization
 ///
 /// The methods of [`Serialize`] and the safe [checked methods] of
 /// [`DeserializeFull`] and [`DeserializeEps`] are available for the type: no
-/// annotation is necessary. For
-/// zero-copy types, the macro implements the
+/// annotation is necessary. For zero-copy types, the macro implements the
 /// validation of bit patterns used by checked deserialization (the items
 /// `ANY_BITS` and `is_valid_bits` of [`ZeroCopy`]): the fields of
 /// structures are validated, and the tags of enums, followed by the fields of

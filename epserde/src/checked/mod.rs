@@ -146,8 +146,8 @@
 //!
 //! Checked deserialization uses memory proportional to the length of the
 //! input, with a constant depending on the types involved, also when the input
-//! contains corrupted lengths of vectors, boxed slices, or strings (apart from a
-//! few pathological cases, such as ε-copy deserialization of vectors whose
+//! contains corrupted lengths of vectors, boxed slices, or strings (apart from
+//! a few pathological cases, such as ε-copy deserialization of vectors whose
 //! deep-copy elements contain only zero-sized zero-copy values): a vector
 //! is allocated at once only if it is small, or if it fits in the length of
 //! the input, when the length is available; otherwise, the memory of the
@@ -181,11 +181,11 @@
 //! [`DeserializeEps::read_mem`] and [`DeserializeEps::load_mem`] read the data
 //! with a single operation into zeroed memory, as safe code cannot pass
 //! uninitialized memory to a reader. Usually, zeroing has no cost for large
-//! sizes, as the operating system provides memory that is already zeroed, but it
-//! has a cost if the allocator reuses memory that has been freed. The unsafe
+//! sizes, as the operating system provides memory that is already zeroed, but
+//! it has a cost if the allocator reuses memory that has been freed. The unsafe
 //! methods [`DeserializeEps::read_mem_unchecked`] and
-//! [`DeserializeEps::load_mem_unchecked`] do not zero the memory, but they do not
-//! validate the data, either.
+//! [`DeserializeEps::load_mem_unchecked`] do not zero the memory, but they do
+//! not validate the data, either.
 //!
 //! # Structures with padding
 //!
@@ -329,7 +329,6 @@
 //! unsafe trait [`ZeroCopy`].
 //!
 //! [`Serialize`]: crate::ser::Serialize
-//! [`Deserialize`]: crate::deser::Deserialize
 //! [`DeserializeFull`]: crate::deser::DeserializeFull
 //! [`DeserializeEps`]: crate::deser::DeserializeEps
 //! [`DeserializeEps::deserialize_eps`]: crate::deser::DeserializeEps::deserialize_eps

@@ -134,9 +134,9 @@ pub(crate) struct FieldClassification<'a> {
     /// diagnostic point at that field.
     pub(crate) eps_field_spans: HashMap<&'a syn::Ident, proc_macro2::Span>,
     /// The replaceable parameters (ε-copy or listed in
-    /// `#[epserde(full_copy(...))]`) occurring as a sequence element in an ε-copy
-    /// field, each re-spanned to that field, so that the stability diagnostic
-    /// points at the offending field.
+    /// `#[epserde(full_copy(...))]`) occurring as a sequence element in an
+    /// ε-copy field, each re-spanned to that field, so that the stability
+    /// diagnostic points at the offending field.
     pub(crate) seq_deep_idents: Vec<syn::Ident>,
     /// The types of ε-copy fields that also contain a
     /// `#[epserde(full_copy(...))]`-pinned parameter. Such a field is sound

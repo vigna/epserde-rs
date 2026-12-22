@@ -68,9 +68,9 @@ pub trait WriteWithNames: WriteWithPos + Sized {
     /// The default implementation calls [`WriteNoStd::write_all`] once, if the
     /// type has no padding (see [`ZeroCopy::NO_PADDING_BYTES`]); otherwise, it
     /// copies the values to a buffer, and calls [`WriteNoStd::write_all`] on
-    /// consecutive pieces of their memory representation, which might end inside
-    /// a value. Other implementations might use the type information in `V`
-    /// (e.g., [`SchemaWriter`]).
+    /// consecutive pieces of their memory representation, which might end
+    /// inside a value. Other implementations might use the type information in
+    /// `V` (e.g., [`SchemaWriter`]).
     ///
     /// [`ZeroCopy::NO_PADDING_BYTES`]: crate::traits::ZeroCopy::NO_PADDING_BYTES
     /// [`SchemaWriter`]: https://docs.rs/epserde/latest/epserde/ser/struct.SchemaWriter.html

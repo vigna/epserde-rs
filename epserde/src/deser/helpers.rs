@@ -115,16 +115,16 @@ pub fn deser_full_zero<T: ZeroCopy, B: ReadWithPos>(backend: &mut B) -> deser::R
 /// Note that this method uses a single [`ReadNoStd::read_exact`] call to read
 /// the entire vector, unless it reads in checked mode a vector longer than the
 /// input might be.
-// The attribute makes it possible to keep the resulting vector in registers when
-// it is an element of another vector: otherwise, it is written in memory and
-// immediately read with registers of a different size, which is slow
+// The attribute makes it possible to keep the resulting vector in registers
+// when it is an element of another vector: otherwise, it is written in memory
+// and immediately read with registers of a different size, which is slow
 #[inline(always)]
 pub fn deser_full_vec_zero<T: ZeroCopy, B: ReadWithPos>(backend: &mut B) -> deser::Result<Vec<T>> {
     let len = usize::_deser_full_inner(backend)?;
     // The data is copied, so its address is irrelevant
     backend.skip_padding::<T>()?;
-    // Compute the layout explicitly so we never rely on a panicking allocator to
-    // reject an implausible length. For zero-sized types the size is zero.
+    // Compute the layout explicitly so we never rely on a panicking allocator
+    // to reject an implausible length. For zero-sized types the size is zero.
     let Ok(layout) = core::alloc::Layout::array::<T>(len) else {
         return Err(deser::Error::CapacityOverflow);
     };
@@ -177,10 +177,11 @@ pub fn deser_full_vec_zero<T: ZeroCopy, B: ReadWithPos>(backend: &mut B) -> dese
     }
     // SAFETY: if the vector contains no bytes, it is empty, or its elements are
     // zero-sized: then their only value is valid, and the capacity is the
-    // maximum one. Otherwise, the capacity is len, and in checked mode the bytes
-    // of all elements, which were initialized before the read, have just been
-    // validated as values of T; in unchecked mode the promise of the unchecked
-    // backend is that read_exact filled the buffer with len valid values of T.
+    // maximum one. Otherwise, the capacity is len, and in checked mode the
+    // bytes of all elements, which were initialized before the read, have just
+    // been validated as values of T; in unchecked mode the promise of the
+    // unchecked backend is that read_exact filled the buffer with len valid
+    // values of T.
     unsafe { res.set_len(len) };
     Ok(res)
 }
@@ -238,8 +239,8 @@ pub fn deser_full_vec_deep<T: DeepCopy + DeserFullInner, B: ReadWithPos>(
 pub fn deser_eps_zero<'a, T: ZeroCopy, const CHECKED: bool>(
     backend: &mut SliceWithPos<'a, CHECKED>,
 ) -> deser::Result<&'a T> {
-    // Even for zero-sized types we must consume the alignment padding written by
-    // serialization, or the stream desynchronizes.
+    // Even for zero-sized types we must consume the alignment padding written
+    // by serialization, or the stream desynchronizes.
     backend.skip_padding::<T>()?;
     Ok(&eps_values(backend, 1)?[0])
 }

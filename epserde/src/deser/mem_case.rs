@@ -115,8 +115,8 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 /// deserialized from (or, possibly, an owned instance).
 ///
 /// The backend is either a heap-allocated memory region (see [`load_mem`] and
-/// [`read_mem`]) or a memory-mapped region (see [`load_mmap`], [`read_mmap`], and
-/// [`mmap`]). Owned instances have no backend.
+/// [`read_mem`]) or a memory-mapped region (see [`load_mmap`], [`read_mmap`],
+/// and [`mmap`]). Owned instances have no backend.
 ///
 /// [`MemCase`] instances cannot be cloned, but references to such instances
 /// can be shared freely. For convenience we provide delegations for [`AsRef`]

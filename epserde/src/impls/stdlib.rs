@@ -64,9 +64,9 @@ impl_unit_ser_des!([H] BuildHasherDefault<H>, BuildHasherDefault::default(), fal
 /// Implements the traits of ε-serde for a range type, which is deep-copy.
 ///
 /// The arguments are the type, the string hashed by its type hash, the fields
-/// that are serialized, with the expressions returning a reference to them, the expression building the range
-/// from the fields, and, optionally, a check to be performed before
-/// serialization.
+/// that are serialized, with the expressions returning a reference to them, the
+/// expression building the range from the fields, and, optionally, a check to
+/// be performed before serialization.
 macro_rules! impl_range {
     ($ty:ident, $name:literal, |$range:ident| { $($field:ident: $get:expr),+ }, $new:expr $(, $check:expr)?) => {
         impl<Idx> CopyType for $ty<Idx> {

@@ -16,9 +16,9 @@ use std::alloc::{alloc, alloc_zeroed, dealloc};
 /// An immutable, initialized region of heap-allocated memory with an alignment
 /// chosen at runtime.
 ///
-/// The memory is accessed through a raw pointer, so an instance can be stored (and
-/// moved) together with references pointing inside the memory: moving a boxed
-/// slice asserts unique access to its content, which conflicts with those
+/// The memory is accessed through a raw pointer, so an instance can be stored
+/// (and moved) together with references pointing inside the memory: moving a
+/// boxed slice asserts unique access to its content, which conflicts with those
 /// references under the stricter aliasing models checked by Miri.
 #[derive(Debug)]
 pub(crate) struct AlignedMemory {
@@ -48,9 +48,9 @@ impl AlignedMemory {
     ///
     /// # Safety
     ///
-    /// If `CHECKED` is false, [`ReadNoStd::read_exact`] must not read the buffer it
-    /// receives, which is uninitialized, and must fill it entirely when it
-    /// returns without errors.
+    /// If `CHECKED` is false, [`ReadNoStd::read_exact`] must not read the
+    /// buffer it receives, which is uninitialized, and must fill it entirely
+    /// when it returns without errors.
     pub(crate) unsafe fn read<const CHECKED: bool>(
         read: &mut impl ReadNoStd,
         size: usize,
@@ -81,8 +81,8 @@ impl AlignedMemory {
 
     /// Returns the bytes of the memory.
     pub(crate) fn as_bytes(&self) -> &[u8] {
-        // SAFETY: the memory contains layout.size() initialized bytes, which are
-        // never modified after the creation of the instance
+        // SAFETY: the memory contains layout.size() initialized bytes, which
+        // are never modified after the creation of the instance
         unsafe { core::slice::from_raw_parts(self.start.as_ptr(), self.layout.size()) }
     }
 }

@@ -56,9 +56,9 @@ use crate::utils::type_diag_span;
 /// * `eps_params` - All ε-copy parameters, which are replaced in the predicates
 ///   added to each of `deser_where_clauses`.
 ///
-/// * `eps_lifetimes` - All ε-copy lifetime parameters, which are replaced in the
-///   predicates added to each of `deser_where_clauses` by the lifetime of the
-///   deserialization type.
+/// * `eps_lifetimes` - All ε-copy lifetime parameters, which are replaced in
+///   the predicates added to each of `deser_where_clauses` by the lifetime of
+///   the deserialization type.
 ///
 /// * `ser_where_clause` - The `SerInner` where clause, extended in place.
 ///
@@ -429,8 +429,8 @@ pub(crate) struct WhereClauses {
 /// (`Box<T>`, `Rc<T>`, `Arc<T>`, `Option<T>`, `Range<T>`).
 ///
 /// For types whose `Deser::Type<'_>` does depend on it (`Vec<T>`, `Box<[T]>`,
-/// `[T; N]`), the user must additionally bound `T: DeepCopy`, as required by the
-/// ε-copy stability assertion (see [`gen_seq_deep_check`]).
+/// `[T; N]`), the user must additionally bound `T: DeepCopy`, as required by
+/// the ε-copy stability assertion (see [`gen_seq_deep_check`]).
 ///
 /// [`classify_field`]: crate::epserde::classify::FieldClassification::classify_field
 /// [`gen_seq_deep_check`]: crate::epserde::checks::gen_seq_deep_check
