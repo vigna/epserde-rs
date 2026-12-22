@@ -215,6 +215,8 @@ Without `std`, the crate must compile also on targets without atomic pointers, s
 
 Work that the design of 1.0.0 left for later:
 
-- Making sux-rs and webgraph-rs compile against 1.0.0 (sux-rs names
-  `DeserInner` in `bound(deser = "...")` attributes and uses the methods
-  ending with `_checked`; webgraph-rs names `DeserInner` in bounds).
+- Making webgraph-rs compile against 1.0.0 (it names `DeserInner` in bounds).
+  sux-rs compiles and passes its tests on the local branch `epserde-1.0.0`
+  (worktree `../sux-rs-epserde`, with a path dependency on this repository to
+  be replaced by the version before publishing); the files it writes are
+  byte-identical to those written with 0.13.
