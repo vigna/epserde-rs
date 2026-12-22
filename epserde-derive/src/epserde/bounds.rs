@@ -11,7 +11,8 @@
 use quote::quote;
 use std::collections::HashSet;
 use syn::{
-    DeriveInput, PredicateType, TypeParamBound, WhereClause, WherePredicate,
+    DeriveInput, GenericArgument, PathArguments, PredicateType, TypeParamBound, WhereClause,
+    WherePredicate,
     fold::{self, Fold},
     token,
 };
@@ -153,7 +154,10 @@ pub(crate) fn bound_ser_deser_types(
 /// the trait (E0582). The deserialization type of a parameter is a projection,
 /// so a bound with a binding in which a parameter is substituted is acceptable
 /// only if a lifetime parameter is substituted in one of those positions:
-/// every other such bound is omitted.
+/// every other such bound is omitted. The bindings are those of the trait of
+/// the bound, including the return type of `Fn(A) -> B`, which is the binding
+/// of `Output`: a binding inside an argument of the trait (e.g., `T:
+/// PartialEq<dyn Iterator<Item = U>>`) is part of the argument.
 ///
 /// The implementations compile if the compiler can prove an omitted bound from
 /// the other predicates. This happens, in particular, when the parameters
@@ -170,7 +174,7 @@ fn subst_deser_predicate<F: Fn(&syn::Ident) -> syn::Type>(
     let mut replaced = subst.replaced;
     for bound in bounds {
         subst.reset();
-        let bound = subst.fold_type_param_bound(bound);
+        let bound = subst.fold_bound(bound);
         if subst.replaced_in_binding && !lifetime_in_bounded_ty && !subst.lifetime_replaced {
             continue;
         }
@@ -225,13 +229,13 @@ struct ParamSubst<'a, F: Fn(&syn::Ident) -> syn::Type> {
     subst: F,
     /// Whether at least a parameter has been replaced.
     replaced: bool,
-    /// The number of associated-type bindings containing the current position.
-    binding_depth: usize,
-    /// Whether at least a parameter has been replaced in an associated-type
-    /// binding.
+    /// Whether the current position is inside an associated-type binding of
+    /// the trait of the bound passed to [`fold_bound`](Self::fold_bound).
+    in_binding: bool,
+    /// Whether at least a parameter has been replaced in such a binding.
     replaced_in_binding: bool,
-    /// Whether at least a lifetime parameter has been replaced outside of
-    /// associated-type bindings.
+    /// Whether at least a lifetime parameter has been replaced outside of such
+    /// bindings.
     lifetime_replaced: bool,
 }
 
@@ -246,7 +250,7 @@ impl<'a, F: Fn(&syn::Ident) -> syn::Type> ParamSubst<'a, F> {
             lifetimes,
             subst,
             replaced: false,
-            binding_depth: 0,
+            in_binding: false,
             replaced_in_binding: false,
             lifetime_replaced: false,
         }
@@ -259,11 +263,53 @@ impl<'a, F: Fn(&syn::Ident) -> syn::Type> ParamSubst<'a, F> {
         self.lifetime_replaced = false;
     }
 
+    /// Replaces the parameters in a bound, recording separately the
+    /// replacements in the associated-type bindings of its trait, among which
+    /// is the return type of `Fn(A) -> B`.
+    fn fold_bound(&mut self, bound: TypeParamBound) -> TypeParamBound {
+        let TypeParamBound::Trait(mut bound) = bound else {
+            return self.fold_type_param_bound(bound);
+        };
+        for segment in &mut bound.path.segments {
+            segment.arguments = match std::mem::take(&mut segment.arguments) {
+                PathArguments::AngleBracketed(mut args) => {
+                    args.args = args
+                        .args
+                        .into_iter()
+                        .map(|arg| match arg {
+                            GenericArgument::AssocType(binding) => {
+                                self.in_binding = true;
+                                let binding = self.fold_assoc_type(binding);
+                                self.in_binding = false;
+                                GenericArgument::AssocType(binding)
+                            }
+                            arg => self.fold_generic_argument(arg),
+                        })
+                        .collect();
+                    PathArguments::AngleBracketed(args)
+                }
+                PathArguments::Parenthesized(mut args) => {
+                    args.inputs = args
+                        .inputs
+                        .into_iter()
+                        .map(|input| self.fold_type(input))
+                        .collect();
+                    self.in_binding = true;
+                    args.output = self.fold_return_type(args.output);
+                    self.in_binding = false;
+                    PathArguments::Parenthesized(args)
+                }
+                PathArguments::None => PathArguments::None,
+            };
+        }
+        TypeParamBound::Trait(bound)
+    }
+
     /// Records the replacement of a type parameter, or of a lifetime parameter
     /// if `lifetime` is true, at the current position.
     fn record(&mut self, lifetime: bool) {
         self.replaced = true;
-        if self.binding_depth > 0 {
+        if self.in_binding {
             self.replaced_in_binding = true;
         } else if lifetime {
             self.lifetime_replaced = true;
@@ -291,13 +337,6 @@ impl<F: Fn(&syn::Ident) -> syn::Type> Fold for ParamSubst<'_, F> {
             }
         }
         fold::fold_type(self, ty)
-    }
-
-    fn fold_assoc_type(&mut self, binding: syn::AssocType) -> syn::AssocType {
-        self.binding_depth += 1;
-        let binding = fold::fold_assoc_type(self, binding);
-        self.binding_depth -= 1;
-        binding
     }
 }
 

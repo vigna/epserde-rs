@@ -366,6 +366,34 @@ fn test_fixed_point_bound() -> anyhow::Result<()> {
     Ok(())
 }
 
+/// A trait with a type argument that has an associated-type binding.
+trait Accepts<I: ?Sized> {}
+
+impl Accepts<dyn Iterator<Item = u8>> for Vec<u8> {}
+impl Accepts<dyn Iterator<Item = u8>> for Box<[u8]> {}
+impl Accepts<dyn Iterator<Item = u8>> for &[u8] {}
+
+/// A binding inside an argument of the trait of a bound is not a binding of
+/// the bound, so the bound is required of the deserialization types.
+#[derive(Epserde, Debug, PartialEq)]
+struct NestedBinding<T: Accepts<dyn Iterator<Item = U>>, U> {
+    t: T,
+    u: U,
+}
+
+#[test]
+fn test_nested_binding() -> anyhow::Result<()> {
+    let cursor = check_full(&NestedBinding {
+        t: vec![1_u8, 2],
+        u: 3_u8,
+    })?;
+    let eps: NestedBinding<&[u8], u8> =
+        <NestedBinding<Vec<u8>, u8>>::deserialize_eps(cursor.as_bytes())?;
+    assert_eq!(eps.t, [1, 2]);
+    assert_eq!(eps.u, 3);
+    Ok(())
+}
+
 /// Types whose bounds, also with other parameters, are combined with the
 /// attributes; it is sufficient that they compile.
 #[allow(dead_code)]
@@ -379,6 +407,13 @@ mod combinations {
     {
         t: T,
         u: PhantomData<U>,
+    }
+
+    /// The return type of a function trait is an associated-type binding.
+    #[derive(Epserde)]
+    struct ReturnType<F: Fn(U) -> U, U: for<'a> Deser<Type<'a> = U>> {
+        f: PhantomData<F>,
+        u: U,
     }
 
     #[derive(Epserde)]

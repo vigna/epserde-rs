@@ -32,21 +32,8 @@ mod utils;
 ///
 /// Presently we do not support unions.
 ///
-/// The bounds of the type parameters, which can be written also in a where
-/// clause, must hold after the parameters have been replaced by their
-/// (de)serialization types. The macro adds this requirement to the generated
-/// implementations, replacing also the parameters that occur inside a bound:
-/// for example, for a type with the bound `T: AsRef<U>` the serialization type
-/// of `T` must implement `AsRef` for the serialization type of `U`. In the
-/// bounds, an associated type of a type parameter must be written with its
-/// trait, as in `<T as Trait>::Assoc`, because the macro does not know the trait
-/// of `T::Assoc`.
-///
-/// For deserialization types, the macro cannot state a bound setting an
-/// associated type to a type mentioning a replaced parameter (e.g., `T:
-/// Iterator<Item = U>`), so the bound must follow from the other ones. This
-/// happens when the parameters involved are bound to be their own
-/// deserialization types (e.g., `U: for<'a> Deser<Type<'a> = U>`).
+/// The [bounds] of the type parameters, written in the list of the parameters
+/// or in a where clause, are required also of their (de)serialization types.
 ///
 /// # Attributes
 ///
@@ -254,6 +241,56 @@ mod utils;
 /// module `checked` for the details, including the meaning of the attributes on
 /// zero-copy types and on generic types.
 ///
+/// # Bounds
+///
+/// The serialization type and the deserialization type of a derived type are
+/// instances of the same type, with other type arguments: for example, the
+/// deserialization type of `S<Vec<u8>>` is `S<&[u8]>`. The bounds of the type,
+/// written in the list of the parameters or in a where clause, must thus hold
+/// for the new arguments, too, and the generated implementations require it.
+/// Given
+///
+/// ```ignore
+/// #[derive(Epserde)]
+/// struct S<T: AsRef<[U]>, U> {
+///     t: T,
+///     u: U,
+/// }
+/// ```
+///
+/// `S<T, U>` can be serialized if `SerType<T>: AsRef<[SerType<U>]>`, and it has
+/// a deserialization type if `DeserType<'a, T>: AsRef<[DeserType<'a, U>]>` for
+/// every `'a`. Both hold for `S<Vec<u8>, u8>`, which is ε-copy deserialized as
+/// `S<&[u8], u8>`. [Full-copy parameters] are not replaced in the
+/// deserialization type, so they are left as they are in the second
+/// requirement.
+///
+/// Three rules complete the picture:
+///
+/// - An associated type of a parameter must be written with its trait, as in
+///   `<T as Trait>::Assoc`, for the parameter to be replaced in it. The macro
+///   does not know the trait of `T::Assoc`, which is left as it is.
+///
+/// - A bound that sets an associated type to a type mentioning an [ε-copy
+///   parameter] (e.g., `T: IntoIterator<Item = U>`, or `F: Fn(U) -> U`, where
+///   the associated type is the return type) is not required of the
+///   deserialization types, as Rust cannot state such a requirement for all
+///   their lifetimes. The compiler must then be able to prove it from the
+///   other bounds, which happens when each parameter occurring in the bound
+///   - is [full-copy][Full-copy parameters], so it is not replaced, or
+///   - is its own deserialization type, that is, it has the bound `T: for<'a>
+///     Deser<Type<'a> = T>`.
+///
+///   Otherwise, the compiler reports that the bound does not hold for the
+///   deserialization types.
+///
+/// - A bound that is necessary only to the methods of the type belongs to
+///   their `impl` blocks, where it has no effect on the generated
+///   implementations.
+///
+/// To add a predicate to the generated implementations only, without replacing
+/// anything in it, use the attribute [`bound(...)`].
+///
 /// # The `bound(...)` type-level attribute
 ///
 /// You can specify additional where-clause bounds for the generated
@@ -406,6 +443,10 @@ mod utils;
 /// [full-copy]: #the-full_copy-type-level-attribute
 /// [phantom]: #the-phantom-type-level-attribute
 /// [trait bounds]: #the-bound-type-level-attribute
+/// [`bound(...)`]: #the-bound-type-level-attribute
+/// [bounds]: #bounds
+/// [Full-copy parameters]: #the-full_copy-type-level-attribute
+/// [ε-copy parameter]: #the-force_full_copy-field-attribute
 /// [full-copy deserialization of the field]: #the-force_full_copy-field-attribute
 /// [lifetime parameter]: #lifetime-parameters
 /// [kind of deserialization]: #the-deser-type-level-attribute

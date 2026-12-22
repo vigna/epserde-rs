@@ -1901,6 +1901,11 @@ controlled by a [number of attributes][list of all attributes]. The attribute
 `#[epserde(zero_copy)]` can be used to make a structure zero-copy, albeit it
 must satisfy [a few prerequisites].
 
+The bounds of a derived type, written in the list of its parameters or in a
+where clause, must hold for its (de)serialization types, too, as they are
+instances of the same type with other type arguments: the generated
+implementations [require it][bounds of a derived type].
+
 The macro also provides an `#[epserde(bound(ser = ..., deser = ...))]`
 attribute, which can be used to add trait bounds to the generated code of a
 deep-copy type (see the [example above](#pinning-associated-types-with-bound) on
@@ -1944,6 +1949,7 @@ European Union nor the Italian MUR can be held responsible for them.
 [`AlignedCursor`]: https://docs.rs/epserde/latest/epserde/utils/struct.AlignedCursor.html
 [`check_covariance!`]: https://docs.rs/epserde/latest/epserde/macro.check_covariance.html
 [list of all attributes]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#attributes
+[bounds of a derived type]: https://docs.rs/epserde/latest/epserde/derive.Epserde.html#bounds
 [`examples` directory]: https://github.com/vigna/epserde-rs/tree/main/epserde/examples
 [`uncase`]: https://docs.rs/epserde/latest/epserde/deser/struct.MemCase.html#method.uncase
 [`ZeroCopy`]: https://docs.rs/epserde/latest/epserde/traits/trait.ZeroCopy.html
