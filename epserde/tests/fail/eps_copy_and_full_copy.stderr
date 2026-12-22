@@ -7,7 +7,7 @@ error[E0277]: type parameter `T` is both full-copy and ε-copy (it appears both 
    = help: the trait `epserde::deser::EitherFullOrEpsCopy<T>` is not implemented for `<T as Deser>::Type<'_>`
    = note: consider restricting type parameter `T` with `T: for<'a> Deser<Type<'a> = T>`
    = note: alternatively, mark the ε-copy field with `#[epserde(force_full_copy)]`
-   = note: alternatively, pin the parameter to full-copy with `#[epserde(full_copy(T))]` on the type
+   = note: alternatively, list the parameter in `#[epserde(full_copy(T))]` on the type, and remove `#[epserde(force_full_copy)]` from the fields that become full-copy
 note: required by a bound in `__epserde__fixed__point__check`
   --> tests/fail/eps_copy_and_full_copy.rs:12:10
    |

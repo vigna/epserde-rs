@@ -306,10 +306,17 @@ pub trait Serialize: Sized + SerInner<SerType: TypeHash + AlignHash> {
 )]
 pub trait SerInner {
     /// The type whose [`TypeHash`] and [`AlignHash`] are written in the header
-    /// of the serialized data: it is the type itself with vectors normalized to
-    /// boxed slices and wrappers such as [`Rc`] erased.
+    /// of the serialized data: it is the type itself with vectors, slices, and
+    /// [`SerIter`] normalized to boxed slices, strings normalized to
+    /// `Box<str>`, and references and smart pointers such as [`Rc`] erased.
+    ///
+    /// For a type deriving `Epserde` the normalization and the erasure happen
+    /// in the type parameters only, so this type is an approximation of the
+    /// serialization type, which is normalized also in the types of the
+    /// fields: the hashes are those of the serialization type.
     ///
     /// [`Rc`]: https://doc.rust-lang.org/alloc/rc/struct.Rc.html
+    /// [`SerIter`]: crate::impls::iter::SerIter
     type SerType;
     /// Whether the type is zero-copy.
     ///

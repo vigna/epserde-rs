@@ -542,10 +542,9 @@ assert_eq!(s.sum(), t.sum());
 ```
 
 It is important to note that the derive code replaces every occurrence of a type
-parameter with its associated (de)serialization type. The substitution is
-uniform across the structure, so the same parameter cannot end up in two
-different forms in the deserialization type. For example, the following code
-will not compile:
+parameter with its (de)serialization type. In the deserialization type, the type
+of each field after the replacement must be the type that ε-copy deserialization
+returns for the field. For example, the following code will not compile:
 
 ```compile_fail
 # use epserde::prelude::*;
@@ -561,9 +560,9 @@ struct MyStructParam<A> {
 ```
 
 The error reports that the type parameter `A` must be deep-copy, as it occurs as
-an element of a vector: the derive can substitute `A` consistently in both fields
-only when it knows whether `A` is deep-copy or zero-copy, because `Vec<A>`'s
-deserialization type depends on that.
+an element of a vector: if `A` were zero-copy, the field `vec` would be ε-copy
+deserialized as a reference to a slice of `A`, which is not a vector of the
+deserialization type of `A`.
 
 Adding a bound on `A` resolves the issue:
 
@@ -971,7 +970,8 @@ Marking a field whose type contains a parameter that also appears in another
 unmarked field is inconsistent, and it is a compile-time error, which suggests
 three remedies: restricting the parameter with `T: for<'a> Deser<Type<'a> =
 T>`, marking the other field, or listing the parameter in
-`#[epserde(full_copy(T))]`.
+`#[epserde(full_copy(T))]` and removing the field attribute from the fields that
+become full-copy.
 
 There is also a type-level companion, `#[epserde(full_copy(T, U, …))]`, which pins
 the listed type parameters to full-copy deserialization across the whole type.
@@ -1224,8 +1224,8 @@ The support for references is limited:
 - the only references are `&[T]`, where `T` is zero-copy, `&str`, and `&T`, where
   `T` is a zero-copy type ε-copy deserialized as a reference (e.g., a zero-copy
   structure, a tuple, or an array). There is no support for:
-  - references to primitive types, which are ε-copy deserialized by value, as
-    their serialized data might not be aligned;
+  - references to types ε-copy deserialized by value (e.g., primitive types),
+    as their serialized data might not be aligned;
   - references to deep-copy values and to slices of deep-copy values, which are
     not contained in the serialized data;
   - mutable references;
@@ -1390,17 +1390,18 @@ orthogonal, but that in practice often condition one another:
   full-copy deserialization only has none);
 - the type can be either deep-copy, or zero-copy, or without a copy type.
 
-There is no constraint on the associated (de)serialization type: it can be
-literally anything. In general, however, one tries to have a deserialization
-type that is somewhat compatible with the original type, in the sense that they
-both satisfy a trait for which implementations can be written: for example,
-ε-copy deserialization turns vectors/boxed slices of zero-copy types into
-references to slices, so implementations can be written for `AsRef<[·]>` and
-will work both on the original and the deserialized instance. And, in general,
-zero-copy types deserialize into themselves. The serialization type is obtained
-after some normalization and erasure: references to slices and iterators are
-serialized for convenience as boxed slices, and wrappers such as [`Rc`] are
-erased.
+The (de)serialization types of a hand-written implementation are almost
+arbitrary: the deserialization type must be covariant in its lifetime, and the
+serialization type must implement [`TypeHash`] and [`AlignHash`] (for a
+zero-copy type, it is the type itself). In general, however, one tries to have a
+deserialization type that is somewhat compatible with the original type, in the
+sense that they both satisfy a trait for which implementations can be written:
+for example, ε-copy deserialization turns vectors/boxed slices of zero-copy
+types into references to slices, so implementations can be written for
+`AsRef<[·]>` and will work both on the original and the deserialized instance.
+The serialization type is obtained after some normalization and erasure:
+references to slices and iterators are serialized for convenience as boxed
+slices, and wrappers such as [`Rc`] are erased.
 
 Being zero-copy or deep-copy decides how the type will be treated upon
 deserialization. Instances of zero-copy types are ε-copy deserialized as a
@@ -1409,16 +1410,15 @@ deserialized in allocated memory.
 
 Sequences of zero-copy types are ε-copy deserialized using a reference to a
 slice, whereas sequences of deep-copy types are deserialized in allocated memory
-(to sequences of the deserialization types). It is important to
-remark that you cannot serialize a sequence whose elements are of a type that
-implements neither [`ZeroCopy`] nor [`DeepCopy`], even if in that case
-ε-serde considers the type as deep-copy (see the following section and the
-[`CopyType`] documentation for a deeper explanation).
+(to sequences of the deserialization types). It is important to remark that you
+cannot serialize a sequence whose elements are of a type that implements neither
+[`ZeroCopy`] nor [`DeepCopy`], such as a smart pointer (see the following
+section and the [`CopyType`] documentation for a deeper explanation).
 
 Logically, zero-copy types should be deserialized to references, and this indeed
 happens in most cases, and certainly in the derived code: however, _primitive
-types are always fully deserialized_. There are three reasons behind this
-non-orthogonal choice:
+types are always deserialized by value_, that is, their deserialization type is
+the type itself. There are three reasons behind this non-orthogonal choice:
 
 - primitive types occupy so little space that deserializing them as a reference
   is not efficient;
@@ -1427,11 +1427,13 @@ non-orthogonal choice:
 - deserializing primitive types to a reference would require further padding to
   align them.
 
-Since this is true only of primitive types, when deserializing a 1-tuple
-containing a primitive type one obtains a reference (and indeed this workaround
-can be used if you really need to deserialize a primitive type as a reference).
-The same happens if you deserialize a zero-copy instance containing a single field
-of primitive type.
+The same happens for nonzero integers and for the zero-sized types of the
+standard library (e.g., `()` and [`PhantomData`]): we say that all these types
+are _ε-copy deserialized by value_. As no other type is, when deserializing a
+1-tuple containing a primitive type one obtains a reference (and indeed this
+workaround can be used if you really need to deserialize a primitive type as a
+reference). A zero-copy structure containing a single field of primitive type is
+deserialized as a reference, too.
 
 Instances of deep-copy types instead are serialized and deserialized
 recursively, field by field. The basic idea in ε-serde is that during ε-copy
@@ -1500,8 +1502,8 @@ with the same serialization type can be deserialized interchangeably.
 
 Within ε-serde, types are classified as [_deep-copy_] or [_zero-copy_] by
 implementing the [`CopyType`] trait with associated type [`CopyType::Copy`]
-equal to [`Deep`] or [`Zero`]; types without such an implementation are
-considered deep-copy.
+equal to [`Deep`] or [`Zero`]; types without such an implementation, such as
+smart pointers, have no copy type.
 
 There is a blanket implementation for the [`DeepCopy`] trait for all types
 implementing [`CopyType`] with associated type [`CopyType::Copy`] equal to
@@ -1546,10 +1548,11 @@ the type-level attribute `#[epserde(full_copy(T, U, …))]`, or it is marked wit
 appears in a full-copy field, and is _ε-copy_ if it appears in an ε-copy field
 and is not listed. Occurrences in a [`PhantomData`], in a projection such as
 `T::Assoc`, or listed in the type-level attribute `#[epserde(phantom(T, U, …))]`
-are not accounted for. No type parameter can be both ε-copy and full-copy, and a
-special diagnostic is emitted if this happens. Analogously, a lifetime parameter
-is _ε-copy_ if it appears in an ε-copy field, and then it cannot appear in a
-full-copy field.
+are not accounted for. A type parameter can be both ε-copy and full-copy only if
+its deserialization type is the parameter itself (e.g., it has the bound `T:
+for<'a> Deser<Type<'a> = T>`), and a special diagnostic is emitted otherwise.
+Analogously, a lifetime parameter is _ε-copy_ if it appears in an ε-copy field,
+and then it cannot appear in a full-copy field.
 
 Note that listing a parameter in `#[epserde(full_copy(T, U, …))]` is a
 declaration: an ε-copy field can contain a listed parameter if its type
@@ -1584,8 +1587,8 @@ SerInner>::SerType` in the [`SerType`], and every ε-copy type parameter `T` wit
 `<T as Deser>::Type<'_>` in the [`DeserType`] (full-copy parameters
 are kept unchanged); moreover, it substitutes every ε-copy lifetime parameter
 with the lifetime of the [`DeserType`]. Note that the projection on [`SerType`]
-normalizes all sequence types (vectors and slices) to boxed slices and erases
-wrappers such as smart pointers.
+normalizes all sequence types (vectors and slices) to boxed slices and all
+strings to `Box<str>`, and erases references and smart pointers.
 
 For the replacement to work, the type `S` must be _locally ε-copy stable_
 with respect to the kind of parameters in `S`, meaning that its deserialization
@@ -1598,9 +1601,9 @@ to type-check where the type is defined, or the compiler detects type
 inconsistencies. The user can restore stability by adding
 `#[epserde(force_full_copy)]` to a suitable field, a bound `T: DeepCopy` on a
 parameter, or by adding a parameter to the `#[epserde(full_copy(T, U, …))]`
-list. Note that by making all fields full-copy, or all type parameters
-deep-copy, one can always obtain stability, but losing the usefulness of ε-copy
-deserialization.
+list. Note that by making all fields full-copy one can always obtain stability,
+provided that their types support full-copy deserialization, but losing the
+usefulness of ε-copy deserialization.
 
 ### Serialization and deserialization
 
@@ -1615,10 +1618,10 @@ An ε-serde serialization process involves two types:
   SerInner>::SerType`].
 
 In general the serialization type of `S` is `S`, but there is some normalization
-and erasure involved (e.g., vectors become boxed slices, and some wrappers such
-as [`Rc`] are erased). Moreover, a few types that are not really serializable
-have a convenience serialization type (e.g., iterators become boxed slices
-through the wrapper [`SerIter`]).
+and erasure involved (e.g., vectors become boxed slices, strings become
+`Box<str>`, and some wrappers such as [`Rc`] are erased). Moreover, a few types
+that are not really serializable have a convenience serialization type (e.g.,
+iterators become boxed slices through the wrapper [`SerIter`]).
 
 When you invoke serialize on an instance of type `S`, ε-serde writes a header
 containing a magic cookie ([`MAGIC`]), which is also an endianness marker, the
@@ -1674,13 +1677,13 @@ vector for an ε-copy parameter, or creating wrapper types such as [`Rc`] on the
 fly.
 
 The deserialization type, instead, is the main technical novelty of ε-serde: it
-is a reference, instead of an instance, for zero-copy types (except for
-primitive types, which are copied), and a reference to a slice, rather than
-owned data, for vectors and boxed slices of such types (arrays of zero-copy
-types are zero-copy). For vectors,
-boxed slices, and arrays of deep-copy types it is obtained by replacing their
-type parameter with its deserialization type. For more complex types, it is
-obtained by replacing ε-copy parameters with their deserialization type.
+is a reference, instead of an instance, for zero-copy types (except for the
+types ε-copy deserialized by value, such as primitive types), and a reference to
+a slice, rather than owned data, for vectors and boxed slices of zero-copy types
+(arrays of zero-copy types are zero-copy). For vectors, boxed slices, and arrays
+of deep-copy types it is obtained by replacing their type parameter with its
+deserialization type. For more complex types, it is obtained by replacing ε-copy
+parameters with their deserialization type.
 
 Note that the deserialization type is an _actual associated type_, [`Deser::Type`],
 contrary to the serialization type, of which [`SerType`] is only an
@@ -1688,8 +1691,8 @@ approximation.
 
 For example:
 
-- `DeserType<'_, T>` is `&T` if `T` is zero-copy, unless `T` is a primitive type,
-  in which case it is `T`;
+- `DeserType<'_, T>` is `&T` if `T` is zero-copy, unless `T` is ε-copy
+  deserialized by value (e.g., a primitive type), in which case it is `T`;
 
 - `DeserType<'_, Vec<T>>` is `&[T]` if `T` is zero-copy, but
   `Vec<DeserType<'_, T>>` if `T` is deep-copy: for example,
@@ -1742,8 +1745,8 @@ of the data it is reading.
 
 We have previously introduced the notion of [local ε-copy
 stability](#ε-copy--full-copy-fields-and-parameters): the first and foremost
-cause of instability is ε-copy deserialization of (sequences of) zero-copy types
-occurring directly in a field:
+cause of instability is a sequence whose element type is a type parameter, in an
+ε-copy field:
 
 ```ignore
 # use epserde::prelude::*;
@@ -1756,10 +1759,10 @@ must be deep-copy, and that, alternatively, the error can also be solved with
 the type attribute `#[epserde(full_copy(X))]`, or with the field attribute
 `#[epserde(force_full_copy)]` on `Vec<X>`. The problem here is that since the
 field is ε-copy, the deserialization type of `Vec<Z>` is `&[Z]` if `Z` is
-zero-copy, but `Unstable(&[Z])` cannot be expressed by changing the type
-parameters of `Unstable`; as a consequence, the result of the recursive ε-copy
+zero-copy, but no choice of the type parameter of `Unstable` gives a field of
+type `&[Z]`; as a consequence, the result of the recursive ε-copy
 deserialization is `&[Z]`, but the derive-generated code tries to assign it to a
-field of type `Vec<X>`.
+field of type `Vec<DeserType<'_, X>>`.
 
 It is also worth noting that in ε-copy deserialization, once the recursion
 traverses a full-copy field the rest of the deserialization process for that
@@ -1777,10 +1780,12 @@ struct Full<X>(#[epserde(force_full_copy)] X);
 struct Eps<X>(Full<X>);
 ```
 
-In this case, `X` is ε-copy, so the deserialization type of `Eps(Full(X))` is
-`Eps(Full(DeserType<'_, X>))`, and the compiler complains that it expected
-`Full<<X as Deser>::Type<'_>>` (the type of the ε-copy deserialized
-field), but found `Full<X>` (the type of the only field of `Eps`).
+In this case, `X` is ε-copy in `Eps`, so the deserialization type of `Eps<X>` is
+`Eps<DeserType<'_, X>>`, whose field has type `Full<DeserType<'_, X>>`. However,
+`X` is full-copy in `Full`, so ε-copy deserialization of the field returns a
+`Full<X>`, and the compiler reports the mismatch. The remedy is to declare that
+`X` is full-copy in `Eps`, too, with the type attribute
+`#[epserde(full_copy(X))]`.
 
 ### Serialization and deserialization types
 
@@ -1801,12 +1806,12 @@ Given a user-defined type `T`:
 
 For standard types, we have:
 
-- all primitive types, such as `u8`, `i32`, `f64`, `char`, `bool`, etc., and
-  zero-sized types such as `()`, `RangeFull`, `PhantomData<T>`, etc., are
-  zero-copy and their (de)serialization type is themselves; note however that
-  when `T` is an ε-copy type parameter, the `Epserde` derive substitutes `T`
-  inside `PhantomData<T>`, so the ε-copy deserialized form carries
-  `PhantomData<DeserType<'_, T>>`;
+- all primitive types, such as `u8`, `i32`, `f64`, `char`, `bool`, etc., the
+  nonzero integer types, such as `NonZeroU32`, and zero-sized types such as
+  `()`, `RangeFull`, `PhantomData<T>`, etc., are zero-copy and their
+  (de)serialization type is themselves; note however that when `T` is an ε-copy
+  type parameter, the `Epserde` derive substitutes `T` inside `PhantomData<T>`,
+  so the ε-copy deserialized form carries `PhantomData<DeserType<'_, T>>`;
 
 - `Option<T>` is deep-copy and its (de)serialization type is itself, with `T`
   replaced by its (de)serialization type;

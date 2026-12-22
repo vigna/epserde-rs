@@ -1549,7 +1549,8 @@ pub trait DeserEpsInner: Deser {
     /// An alignment is necessary only for the data referenced by the
     /// deserialized instance:
     ///
-    /// - primitive types are copied, so the value is one;
+    /// - primitive types, nonzero integers, and the zero-sized types of the
+    ///   standard library are copied, so the value is one;
     ///
     /// - other zero-copy types are referenced, so the value is the
     ///   maximum between [`align_of`] and [`PadTo::PAD_TO`];
@@ -1630,7 +1631,7 @@ pub trait DeserEpsInner: Deser {
     label = "this occurrence of `{T}` in an ε-copy field conflicts with its use in a full-copy field",
     note = "consider restricting type parameter `{T}` with `{T}: for<'a> Deser<Type<'a> = {T}>`",
     note = "alternatively, mark the ε-copy field with `#[epserde(force_full_copy)]`",
-    note = "alternatively, pin the parameter to full-copy with `#[epserde(full_copy({T}))]` on the type"
+    note = "alternatively, list the parameter in `#[epserde(full_copy({T}))]` on the type, and remove `#[epserde(force_full_copy)]` from the fields that become full-copy"
 )]
 #[doc(hidden)]
 pub trait EitherFullOrEpsCopy<T: ?Sized> {}

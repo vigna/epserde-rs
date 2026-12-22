@@ -123,7 +123,7 @@
 //!     y: u32,
 //! }
 //!
-//! // A tag string is fine, but data must be accessed in place
+//! // A tag string is fine, but data must not be scanned
 //! #[derive(Epserde)]
 //! #[epserde(no_bit_scan)]
 //! struct Shape {

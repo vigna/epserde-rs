@@ -84,8 +84,9 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 - References `&T` to zero-copy values support ε-copy deserialization, too,
   provided that the deserialization type of `T` is `&T`: this happens for
   zero-copy structures and enums, tuples, and arrays of zero-copy values, but
-  not for primitive types, which are ε-copy deserialized by value. The
-  serialized data is that of `T`, as in 0.13.
+  not for primitive types, nonzero integers, and the zero-sized types of the
+  standard library, which are ε-copy deserialized by value. The serialized data
+  is that of `T`, as in 0.13.
 
 - The derive macros support lifetime parameters. A field whose type mentions
   a lifetime parameter is ε-copy, and the deserialization type replaces the

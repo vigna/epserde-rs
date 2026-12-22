@@ -82,8 +82,8 @@ pub trait CopyType: Sized {
 
 /// Trait for zero-copy types, which are serialized by writing their memory
 /// representation, and ε-copy deserialized as references to the serialized
-/// data (primitive types and the zero-sized types of the standard library
-/// are instead copied).
+/// data (primitive types, nonzero integers, and the zero-sized types of the
+/// standard library are instead copied).
 ///
 /// A zero-copy type is a [`Copy`] type with a fixed memory layout that does not
 /// contain any reference (in particular, it has `'static` lifetime); for
@@ -102,9 +102,9 @@ pub trait CopyType: Sized {
 ///
 /// Note that we require `SerInner<SerType = Self>` but just `DeserEpsInner` and
 /// not, say, `Deser<Type<'_> = &Self>`, which would be natural for
-/// user-defined zero-copy types, because primitive types and standard zero-copy
-/// zero-sized types such as `()` and `PhantomData` have deserialization type
-/// `Self`.
+/// user-defined zero-copy types, because primitive types, nonzero integers, and
+/// standard zero-copy zero-sized types such as `()` and `PhantomData` have
+/// deserialization type `Self`.
 ///
 /// # Safety
 ///
