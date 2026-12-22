@@ -27,7 +27,7 @@ pub(crate) fn check_no_padding<V: ZeroCopy>() {
     };
 }
 
-/// Serializes a zero-copy structure, [aligning the stream beforehand].
+/// Serializes a zero-copy value, [aligning the stream beforehand].
 ///
 /// The structure is written by [`WriteWithNames::write_values`]: padding bytes
 /// are written as zeros.
@@ -39,7 +39,7 @@ pub fn ser_zero<V: ZeroCopy>(backend: &mut impl WriteWithNames, value: &V) -> se
     backend.write_values(core::slice::from_ref(value))
 }
 
-/// Serializes a slice of zero-copy structures by encoding its length first, and
+/// Serializes a slice of zero-copy values by encoding its length first, and
 /// then its bytes properly [aligned].
 ///
 /// The slice is written by [`WriteWithNames::write_values`]: if the type has no
@@ -542,7 +542,7 @@ pub unsafe fn __clear_packed_field<F: ZeroCopy>(field: *const F, bytes: &mut [Ma
     }
 }
 
-/// Serializes a slice of deep-copy structures by encoding
+/// Serializes a slice of deep-copy values by encoding
 /// its length first, and then the contents item by item.
 #[inline]
 pub fn ser_slice_deep<V: SerInner>(

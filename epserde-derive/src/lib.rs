@@ -203,13 +203,17 @@ mod utils;
 ///
 /// A field whose type mentions a lifetime parameter of the type is ε-copy, and
 /// in `Deser::Type<'a>` every lifetime parameter occurring in an ε-copy field
-/// is replaced by `'a`. The type of such a field can be a reference to a slice
-/// of zero-copy values, a reference to a string, a reference to a zero-copy
-/// value that is not of a primitive type, a nonzero integer, or a zero-sized
-/// standard type, a type with lifetime parameters deriving `Epserde`, or a
-/// standard type containing these types (e.g., `Option<&'a [u8]>`), as the
-/// deserialization type of these types is the type itself with its lifetime
-/// replaced:
+/// is replaced by `'a`. The type of such a field can be
+///
+/// - a reference to a slice of zero-copy values;
+/// - a reference to a string;
+/// - a reference to a zero-copy value, except for primitive types, nonzero
+///   integers, and zero-sized standard types;
+/// - a type with lifetime parameters deriving `Epserde`;
+/// - a standard type containing these types (e.g., `Option<&'a [u8]>`),
+///
+/// as the deserialization type of these types is the type itself with its
+/// lifetime replaced:
 ///
 /// ```ignore
 /// #[derive(Epserde)]

@@ -149,12 +149,12 @@ impl core::hash::Hasher for CryptoHasher {
 /// trait.
 ///
 /// Additionally, it is recommended that commonly used types implement this
-/// trait, even if their serialization type is different, because it makes it
-/// possible to use correctly [`PhantomData`], which implements its type hash
-/// using its argument type hash, and not the type hash of the serialization
-/// type of its argument, so the type hash of `PhantomData<Vec<usize>>` is
-/// different from that of `PhantomData<Box<[usize]>>` even if the type hash of
-/// the serialization type of `Vec<usize>` and `Box<[usize]>` is the same.
+/// trait, even if their serialization type is different, so that they can be
+/// arguments of [`PhantomData`]. The type hash of [`PhantomData`] is computed
+/// from the type hash of its argument, and not from that of the serialization
+/// type of its argument: thus, the type hash of `PhantomData<Vec<usize>>` is
+/// different from that of `PhantomData<Box<[usize]>>`, even if `Vec<usize>`
+/// and `Box<[usize]>` have the same serialization type.
 ///
 /// [`type_hash`]: TypeHash::type_hash
 /// [`SerType<T>`]: crate::ser::SerInner::SerType
@@ -165,12 +165,12 @@ pub trait TypeHash {
     fn type_hash(hasher: &mut impl core::hash::Hasher);
 }
 
-/// Recursively computes an alignment hash for a zero-copy type.
+/// Recursively computes an alignment hash for a type.
 ///
 /// [`align_hash`] is a recursive function that computes alignment information
-/// about zero-copy types. It is used to check that the alignment (and thus
-/// padding) of data that is zero-copied matches the alignment at serialization
-/// time.
+/// about the zero-copy data of a type. It is used to check that the alignment
+/// (and thus padding) of data that is zero-copied matches the alignment at
+/// serialization time.
 ///
 /// More precisely, at each call a zero-copy type looks at `offset_of`, assuming
 /// that the type is stored at that offset in the structure, hashes in the

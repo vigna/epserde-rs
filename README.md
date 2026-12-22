@@ -635,10 +635,10 @@ impossible. The rules governing type replacement are discussed in the
 
 ### User-defined deep-copy structures without parameters
 
-When a deep-copy structure has no type or lifetime parameters, its fields have
-no variable position to substitute. The derive deserializes every field via the
-full-copy path automatically, and the deserialization type is the original type
-itself. For example,
+When a deep-copy structure has no type or lifetime parameters, there is nothing
+to replace in its fields. The derive deserializes every field via the full-copy
+path automatically, and the deserialization type is the original type itself.
+For example,
 
 ```rust
 # use epserde::prelude::*;
@@ -992,19 +992,19 @@ T>`, marking the other field, or listing the parameter in
 `#[epserde(full_copy(T))]` and removing the field attribute from the fields that
 become full-copy.
 
-There is also a type-level companion, `#[epserde(full_copy(T, U, …))]`, which pins
-the listed type parameters to full-copy deserialization across the whole type.
-Whereas the field-level `force_full_copy` _forces_ a field that could be ε-copy
-to be full-copy instead, `full_copy(T)` _declares_ that `T` is genuinely
-full-copy when the derive's local, syntactic analysis cannot determine it. It is
+The type-level attribute `#[epserde(full_copy(T, U, …))]` declares that the
+listed type parameters are full-copy. It is necessary when the type of a field
+holds a parameter in a full-copy field of its own (e.g., a field marked
+`force_full_copy`): the deserialization type of the field keeps the parameter,
+and the derive must be told so (there is an example in the section on
+[stability](#stability)). A field whose type parameters are all listed, and
+whose type mentions no lifetime parameter, is full-copy. The attribute is
 rejected on zero-copy types, on const parameters, and on identifiers that are
-not declared type parameters. Note an important interplay between the two
-features: if a field contains only parameters that are declared full-copy, then
-the field will be considered full-copy (even if it contains parameters).
+not declared type parameters.
 
-If the parameter is not merely full-copy but phantom throughout the type, use
-the stronger type-level attribute `#[epserde(phantom(T, U, …))]` instead (see the
-[`PhantomData`](#phantomdata) section).
+If a parameter occurs only in [`PhantomData`] throughout the type, that is, also
+inside the types of the fields, list it in the type-level attribute
+`#[epserde(phantom(T, U, …))]` (see the [`PhantomData`](#phantomdata) section).
 
 ### Pinning associated types with `bound`
 
@@ -1373,7 +1373,8 @@ assert_eq!(s.inner.data.as_slice(), t.inner.data);
 Like `full_copy(…)`, the attribute is rejected on zero-copy types, on const
 parameters, and on identifiers that are not declared type parameters;
 moreover, a parameter cannot be listed both in `phantom(…)` and in
-`full_copy(…)`, as the former is a strictly stronger claim.
+`full_copy(…)`, as `phantom(…)` already keeps the parameter in the
+deserialization type.
 
 ## Features
 
@@ -1623,8 +1624,8 @@ types ε-copy deserialized by value, such as primitive types), and a reference t
 a slice, rather than owned data, for vectors and boxed slices of zero-copy types
 (arrays of zero-copy types are zero-copy). For vectors, boxed slices, and arrays
 of deep-copy types it is obtained by replacing their type parameter with its
-deserialization type. For more complex types, it is obtained by replacing ε-copy
-parameters with their deserialization type.
+deserialization type. For types deriving [`Epserde`], it is obtained by
+replacing ε-copy parameters with their deserialization type.
 
 Note that the deserialization type is an _actual associated type_,
 [`Deser::Type`], contrary to the serialization type, of which [`SerType`] is

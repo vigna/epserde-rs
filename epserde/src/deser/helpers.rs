@@ -74,7 +74,7 @@ pub(crate) fn check_zero_bits<T: ZeroCopy>(bytes: &[u8]) -> deser::Result<()> {
     }
 }
 
-/// Full-copy deserializes a zero-copy structure.
+/// Full-copy deserializes a zero-copy value.
 ///
 /// In checked mode (see [`ReadWithPos::CHECKED`]), the values are
 /// validated with [`ZeroCopy::is_valid_bits`].
@@ -107,7 +107,7 @@ pub fn deser_full_zero<T: ZeroCopy, B: ReadWithPos>(backend: &mut B) -> deser::R
     Ok(unsafe { buf.assume_init() })
 }
 
-/// Full-copy deserializes a vector of zero-copy structures.
+/// Full-copy deserializes a vector of zero-copy values.
 ///
 /// In checked mode (see [`ReadWithPos::CHECKED`]), the values are
 /// validated with [`ZeroCopy::is_valid_bits`].
@@ -220,14 +220,14 @@ fn read_in_chunks<T: ZeroCopy, B: ReadWithPos>(
     Ok(())
 }
 
-/// Full-copy deserializes a vector of deep-copy structures.
+/// Full-copy deserializes a vector of deep-copy values.
 pub fn deser_full_vec_deep<T: DeepCopy + DeserFullInner, B: ReadWithPos>(
     backend: &mut B,
 ) -> deser::Result<Vec<T>> {
     read_vec(backend, |backend| T::_deser_full_inner(backend))
 }
 
-/// ε-copy deserializes a reference to a zero-copy structure backed by the slice
+/// ε-copy deserializes a reference to a zero-copy value backed by the slice
 /// of `backend`.
 ///
 /// In checked mode (see [`ReadWithPos::CHECKED`]), the values are
@@ -244,7 +244,7 @@ pub fn deser_eps_zero<'a, T: ZeroCopy, const CHECKED: bool>(
     Ok(&eps_values(backend, 1)?[0])
 }
 
-/// ε-copy deserializes a reference to a slice of zero-copy structures backed by
+/// ε-copy deserializes a reference to a slice of zero-copy values backed by
 /// the slice of `backend`.
 ///
 /// In checked mode (see [`ReadWithPos::CHECKED`]), the values are
@@ -260,7 +260,7 @@ pub fn deser_eps_slice_zero<'a, T: ZeroCopy, const CHECKED: bool>(
     eps_values(backend, len)
 }
 
-/// ε-copy deserializes a vector of deep-copy structures.
+/// ε-copy deserializes a vector of deep-copy values.
 pub fn deser_eps_vec_deep<'a, T: DeepCopy + DeserEpsInner, const CHECKED: bool>(
     backend: &mut SliceWithPos<'a, CHECKED>,
 ) -> deser::Result<Vec<DeserType<'a, T>>> {

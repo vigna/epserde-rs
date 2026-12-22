@@ -130,7 +130,7 @@ pub enum Error {
     /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
     #[error("capacity overflow while allocating a collection during ε-serde deserialization")]
     CapacityOverflow,
-    /// The file is from ε-serde but the endianness is wrong.
+    /// The data is from ε-serde but the endianness is wrong.
     #[cfg_attr(
         target_endian = "big",
         error("the current architecture is big-endian, but the data is little-endian")
@@ -140,7 +140,7 @@ pub enum Error {
         error("the current architecture is little-endian, but the data is big-endian")
     )]
     EndiannessMismatch,
-    /// Some fields are not properly aligned.
+    /// The serialized data is not sufficiently aligned in memory.
     ///
     /// See the [alignment section] of the documentation of [`Deserialize`].
     ///
@@ -149,7 +149,7 @@ pub enum Error {
         "alignment error: most likely you are deserializing from a memory region with insufficient alignment (`DeserEpsInner::EPS_ALIGN_OF` is a sufficient alignment)"
     )]
     AlignmentError,
-    /// The file was serialized with a version of ε-serde that is not
+    /// The data was serialized with a version of ε-serde that is not
     /// compatible.
     #[error("major version mismatch: expected {major}, got {0}", major = VERSION.0)]
     MajorVersionMismatch(u16),
@@ -157,8 +157,8 @@ pub enum Error {
     /// major version, which may use features this version does not support.
     #[error("minor version mismatch: expected at most {minor}, got {0}", minor = VERSION.1)]
     MinorVersionMismatch(u16),
-    /// The pointer width of the serialized file is different from the pointer
-    /// width of the current architecture. For example, the file was serialized
+    /// The pointer width of the serialized data is different from the pointer
+    /// width of the current architecture. For example, the data was serialized
     /// on a 64-bit machine and we are trying to deserialize it on a 32-bit
     /// machine.
     #[error("the data was serialized on an architecture where a `usize` has size {0}, but on the current architecture it has size {size}", size = core::mem::size_of::<usize>())]
@@ -182,8 +182,8 @@ pub enum Error {
     /// error.
     #[error("invalid UTF-8 string: {0}")]
     InvalidUtf8(#[source] core::str::Utf8Error),
-    /// The type hash is wrong. Probably the user is trying to deserialize a
-    /// file with the wrong type.
+    /// The type hash is wrong. Probably the user is trying to deserialize
+    /// data with the wrong type.
     #[error(
         r#"wrong type hash
 actual: 0x{ser_type_hash}; expected: 0x{self_type_hash}
@@ -211,7 +211,7 @@ you are trying to deserialize data with the wrong type"#
         self_type_hash: Box<Hash256>,
     },
     /// The alignment hash is wrong. Probably the user is trying to deserialize
-    /// a file with some zero-copy type that has different in-memory
+    /// data containing some zero-copy type that has different in-memory
     /// representations on the serialization architecture and on the current
     /// one, usually because of alignment issues.
     #[error(
@@ -760,7 +760,7 @@ impl<T: DeserializeFull + DeserializeEps> Deserialize for T {}
 /// the same for all types. See the documentation of [`Deserialize`] for a
 /// description of deserialization.
 pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHash> {
-    /// Full-copy deserializes a structure of this type from the given reader.
+    /// Full-copy deserializes a value of this type from the given reader.
     ///
     /// This method validates the deserialized values, so it is safe on any
     /// input. Validation takes [linear time] on strings, and on sequences of
@@ -799,7 +799,7 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
         Ok(Self::_deser_full_inner(&mut backend)?)
     }
 
-    /// Full-copy deserializes a structure of this type from the given reader,
+    /// Full-copy deserializes a value of this type from the given reader,
     /// given the size in bytes of the serialized data.
     ///
     /// This method returns the same value as [`deserialize_full`], but it is
@@ -928,7 +928,7 @@ impl<T: DeserFullInner + SerInner<SerType: TypeHash + AlignHash>> DeserializeFul
 /// the same for all types. See the documentation of [`Deserialize`] for a
 /// description of deserialization.
 pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash> {
-    /// ε-copy deserializes a structure of this type from the given byte slice.
+    /// ε-copy deserializes a value of this type from the given byte slice.
     ///
     /// This method validates the deserialized values, also when they are
     /// referenced in place, so it is safe on any input. Validation takes

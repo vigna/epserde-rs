@@ -8,6 +8,8 @@ The serialized data and the type hashes are unchanged: 1.0.0 deserializes
 what 0.13 serialized, with the exception of types containing
 `PhantomDeserData`.
 
+Changes concerning all code:
+
 | In 0.13 | In 1.0.0 |
 |---|---|
 | The safe methods end with `_checked` and require `Self: Checkable` | The safe methods have no suffix and no such bound; the names ending with `_checked` do not exist |
@@ -15,33 +17,38 @@ what 0.13 serialized, with the exception of types containing
 | Serialization has checked and unchecked methods | It has the three safe methods `serialize`, `serialize_with_schema`, and `store` only |
 | The feature `checked` (default) enables the safe methods | No feature is involved: remove `checked` from the features you enable |
 | `unsafe impl Checkable`, `#[epserde(checkable)]`, `assert_checkable!`, bounds `T: Checkable` | They do not exist: remove them |
-| `checkable_constants!` inside `unsafe impl Checkable` | `chain_constants!`, with the same syntax, inside `impl SerInner` |
-| `unsafe fn _ser_inner`, `_deser_full_inner`, `_deser_eps_inner`; `unsafe` blocks to invoke them and the helpers | Safe functions; `_deser_full_inner` has the parameter `B: ReadWithPos`, the type of the backend, and `_deser_eps_inner` the parameter `const CHECKED: bool` |
-| `unsafe impl CopyType`, with the optional items `ANY_BITS`, `is_valid_bits`, `NO_PADDING`, `clear_padding` | `impl CopyType`; zero-copy types also `unsafe impl ZeroCopy`, with the required items `ANY_BITS`, `is_valid_bits`, `NO_PADDING_BYTES`, `clear_padding_bytes` |
 | `use epserde::prelude::*` brings the methods into scope | The same: the prelude exports the new traits |
 | `use epserde::prelude::*` brings `Zero` and `Deep` into scope | `use epserde::traits::{Deep, Zero}` |
 | `ser::Error::FileOpenError(err)`, `deser::Error::FileOpenError(err)` | `FileOpenError { path, source }`, where `source` is the former `err` |
 | `use epserde::deser::Deserialize` brings the methods into scope | The methods are in `DeserializeFull` and `DeserializeEps`; code with a bound `T: Deserialize` invokes them on `T` without imports |
 | `<T as DeserInner>::DeserType<'a>`, bounds `T: DeserInner<DeserType<'a> = ...>` | `<T as Deser>::Type<'a>`, bounds `T: Deser<Type<'a> = ...>`, with the addition of `T: DeserFullInner` or `T: DeserEpsInner` if the code deserializes `T`, too, as `Deser` provides the type only; the alias `DeserType<'a, T>` is unchanged |
 | `<T as DeserInner>::eps_align_of()` | The constant `<T as DeserEpsInner>::EPS_ALIGN_OF` |
-| `<T as PadTo>::pad_to()` | The constant `<T as PadTo>::PAD_TO` |
-| A bound `T: DeserInner` used to invoke `_deser_full_inner` or `_deser_eps_inner` | `T: DeserFullInner` or `T: DeserEpsInner` |
-| One hand-written `impl DeserInner` with both methods | Up to three implementations (`Deser`, `DeserFullInner`, `DeserEpsInner`); `EPS_ALIGN_OF` is required |
-| A method that panics or returns `FullCopyUnsupported` | The trait is not implemented |
-| `SliceWithPos::new` and `ReaderWithPos::new` create a backend in unchecked mode, `new_checked` in checked mode | `new` creates a backend in checked mode, the unsafe `new_unchecked` in unchecked mode |
 | `read_mem(reader, size)`, `read_mmap(reader, size, flags)` | `read_mem(&mut reader, size)`, `read_mmap(&mut reader, size, flags)`; the same for the unchecked versions |
-| `ReadWithPos` can be implemented, and has the run-time method `is_checked` | It is sealed; the mode is the associated constant `CHECKED`, written `B::CHECKED` in `_deser_full_inner` |
 | `PhantomDeserData<T>` | `PhantomData<T>`; the type hash changes |
-| `"Name".hash(hasher)`, `size.hash(hasher)` in hand-written `TypeHash` and `AlignHash` | `hash_str(hasher, "Name")`, `hash_usize(hasher, size)` (of `traits`): the bytes are the same, and they do not depend on the version of the compiler |
-| `value.type_hash_val(&mut hasher)`, `value.align_hash_val(&mut hasher, &mut offset_of)` | `T::type_hash(&mut hasher)`, `T::align_hash(&mut hasher, &mut offset_of)`, where `T` is the type of `value` |
-| `WriteWithNames::write_bytes` | `WriteWithNames::write_values`, which receives the values in place of their bytes |
 | `deser::read::ReadNoStd`, `traits::copy_type::ZeroCopy`, ... | `deser::ReadNoStd`, `traits::ZeroCopy`, ...: the items of `ser`, `deser`, and `traits` have the short path only |
-| `ser::ser_zero`, `deser::deser_eps_zero`, ... | `ser::helpers::ser_zero`, `deser::helpers::deser_eps_zero`, ... |
 | `Flags` exists without the feature `mmap` | It requires the feature `mmap`, as the methods using it |
 | A useless `#[epserde(force_full_copy)]` causes a warning; `#[epserde(bound(...))]` on a zero-copy type is accepted | They are errors: remove the former, and write the bounds of the latter in the declaration of the type |
 | `serialize_with_schema`, `Schema`, `SchemaRow`, and `SchemaWriter` are always available | Enable the feature `schema` |
 | The feature `std` enables `mem_dbg` | Enable `mem_dbg` if you use `MemDbg` or `MemSize` on the structures of ε-serde |
 | `serialize`, `serialize_with_schema`, `store`, `deserialize_full`, and `deserialize_eps` return `ser::Result` or `deser::Result` | They return `anyhow::Result`, as the loading methods: to match on the error, use `error.downcast_ref::<deser::Error>()` (or `ser::Error`) |
+
+Changes concerning hand-written implementations of the traits:
+
+| In 0.13 | In 1.0.0 |
+|---|---|
+| `checkable_constants!` inside `unsafe impl Checkable` | `chain_constants!`, with the same syntax, inside `impl SerInner` |
+| `unsafe fn _ser_inner`, `_deser_full_inner`, `_deser_eps_inner`; `unsafe` blocks to invoke them and the helpers | Safe functions; `_deser_full_inner` has the parameter `B: ReadWithPos`, the type of the backend, and `_deser_eps_inner` the parameter `const CHECKED: bool` |
+| `unsafe impl CopyType`, with the optional items `ANY_BITS`, `is_valid_bits`, `NO_PADDING`, `clear_padding` | `impl CopyType`; zero-copy types also `unsafe impl ZeroCopy`, with the required items `ANY_BITS`, `is_valid_bits`, `NO_PADDING_BYTES`, `clear_padding_bytes` |
+| `<T as PadTo>::pad_to()` | The constant `<T as PadTo>::PAD_TO` |
+| A bound `T: DeserInner` used to invoke `_deser_full_inner` or `_deser_eps_inner` | `T: DeserFullInner` or `T: DeserEpsInner` |
+| One hand-written `impl DeserInner` with both methods | Up to three implementations (`Deser`, `DeserFullInner`, `DeserEpsInner`); `EPS_ALIGN_OF` is required |
+| A method that panics or returns `FullCopyUnsupported` | The trait is not implemented |
+| `SliceWithPos::new` and `ReaderWithPos::new` create a backend in unchecked mode, `new_checked` in checked mode | `new` creates a backend in checked mode, the unsafe `new_unchecked` in unchecked mode |
+| `ReadWithPos` can be implemented, and has the run-time method `is_checked` | It is sealed; the mode is the associated constant `CHECKED`, written `B::CHECKED` in `_deser_full_inner` |
+| `"Name".hash(hasher)`, `size.hash(hasher)` in hand-written `TypeHash` and `AlignHash` | `hash_str(hasher, "Name")`, `hash_usize(hasher, size)` (of `traits`): the bytes are the same, and they do not depend on the version of the compiler |
+| `value.type_hash_val(&mut hasher)`, `value.align_hash_val(&mut hasher, &mut offset_of)` | `T::type_hash(&mut hasher)`, `T::align_hash(&mut hasher, &mut offset_of)`, where `T` is the type of `value` |
+| `WriteWithNames::write_bytes` | `WriteWithNames::write_values`, which receives the values in place of their bytes |
+| `ser::ser_zero`, `deser::deser_eps_zero`, ... | `ser::helpers::ser_zero`, `deser::helpers::deser_eps_zero`, ... |
 
 The methods are renamed as follows:
 
@@ -118,6 +125,10 @@ serialization, the methods ending with `_unchecked` avoid that cost.
 ### Changed
 
 - `Serialize::store` returns the number of bytes written, as `serialize`.
+
+- The messages of the errors and of the compile-time diagnostics follow the
+  style of those of the compiler: they start with a lowercase letter, have no
+  final period, and code is between backticks.
 
 - The variants `FileOpenError` of `ser::Error` and `deser::Error` contain the
   path of the file, which is part of their message.
