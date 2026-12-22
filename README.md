@@ -243,10 +243,9 @@ These are the main limitations you should be aware of before choosing to use
   two clones of an [`Rc`]) is serialized once for each of them, and
   deserialized as separate values.
 
-- ε-serde is not intended for long-lived archival or for interchange between
-  languages: any change to a type (e.g., renaming a field, reordering the
-  variants of an enum, or moving the type to another module) makes the data
-  serialized before unreadable.
+- ε-serde is not intended for long-lived archival: any change to a type (e.g.,
+  renaming a field, reordering the variants of an enum, or moving the type to
+  another module) makes the data serialized before unreadable.
 
 - ε-serde does not guarantee the integrity of the data: the [checked
   methods](#checked-and-unchecked-methods) are safe on any input, but corrupted
@@ -395,12 +394,14 @@ assert_eq!(s.as_slice(), &*t);
 ```
 
 Note how we serialize a vector, but we deserialize a reference to a slice; the
-same would happen when serializing a boxed slice; in fact, vectors and boxed
-slices are interchangeable. The reference points inside `b`, so very little is
-copied (in fact, just a pointer and the length of the slice). All
-this is because `usize` is a zero-copy type. Note also that we use the
-convenience method [`load_full`]; to deserialize from a [`Read`] data whose size
-you know, use [`read_full`].
+same would happen when serializing a boxed slice. In fact, vectors and boxed
+slices are entirely interchangeable: you can serialize a vector and deserialize
+it as a boxed slice, or vice versa, even when they are fields of a type (given,
+of course, that they are the concrete type of a type parameter). The reference
+points inside `b`, so very little is copied (in fact, just a pointer and the
+length of the slice). All this is because `usize` is a zero-copy type. Note also
+that we use the convenience method [`load_full`]; to deserialize from a [`Read`]
+data whose size you know, use [`read_full`].
 
 If your code must work both with the original and the deserialized version,
 however, it must be written for a trait that is implemented by both types, such
@@ -627,11 +628,10 @@ assert_eq!(&s.data[1], t.data[1]);
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-In this case we have to bound `A` to be `DeepCopy` because a zero-copy `A` would
-make the type [_unstable_](#stability)—ε-copy
-deserialization would require replacing `Vec<A>` with `&[A]`, which is
-impossible. The rules governing type replacement are discussed in the
-[specification](#specification).
+Also in this case `A` must be bound by [`DeepCopy`], as it is the type of the
+elements of a vector: a zero-copy `A` would make the type
+[_unstable_](#stability). The rules governing type replacement are discussed in
+the [specification](#specification).
 
 ### User-defined deep-copy structures without parameters
 
@@ -658,11 +658,10 @@ let t: MyStruct = <MyStruct>::deserialize_eps(b.as_ref())?;
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Note how the field of type `Vec<isize>` remains of the same type. To keep an
-internal parameter untouched in the deserialization type of a _generic_
-structure (e.g., a `Vec<A>` field where you do not want `A` to be substituted
-across the structure), use the [`#[epserde(force_full_copy)]`
-attribute](#pinning-a-field-with-force_full_copy) on the field.
+Note how the field of type `Vec<isize>` remains of the same type. To obtain the
+same for a field of a structure with parameters (e.g., a field of type
+`Vec<A>`), mark the field with the [`#[epserde(force_full_copy)]`
+attribute](#pinning-a-field-with-force_full_copy).
 
 ### User-defined zero-copy structures with parameters
 
@@ -890,14 +889,15 @@ The [assertions section] of the documentation of the [`checked`] module contains
 the details, and the documentation of the procedural macro [`Epserde`] contains
 the [list of all attributes].
 
-### (Structures containing references to) slices
+### (Structures containing) references
 
 ε-serde can serialize references to slices: the serialized data is the same as
 that of a vector or of a boxed slice with the same elements, so you can
 deserialize it using any of these types. A reference to a slice of zero-copy
 values supports ε-copy deserialization only, as a reference cannot own the
-elements: for full-copy deserialization, use a vector or a boxed slice. For
-example,
+elements: for full-copy deserialization, use a vector or a boxed slice.
+References to strings behave in the same way with respect to [`String`] and
+`Box<str>`. For example,
 
 ```rust
 # use epserde::prelude::*;
@@ -946,6 +946,153 @@ let t: Data<&[i32]> = <Data<Box<[i32]>>>::deserialize_eps(b.as_ref())?;
 
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
+
+In the structure `Data` above the reference is the value of a type parameter,
+so the same data can be deserialized also with a vector or a boxed slice in its
+place. A reference can also be the type of a field: the fields of a structure
+can be references to slices of zero-copy values, references to strings, and
+references to zero-copy values, provided that their lifetime is a parameter of
+the structure. Such a field is ε-copy, and in the [deserialization type] the
+lifetime parameter is replaced by the lifetime of the serialized data:
+
+```rust
+# use epserde::prelude::*;
+#[derive(Epserde, Debug, PartialEq)]
+struct View<'a> {
+    data: &'a [u8],
+    name: &'a str,
+    len: usize,
+}
+
+let v = View { data: &[0, 1, 2, 3], name: "view", len: 4 };
+let file = std::env::temp_dir().join("struct_with_ref");
+v.store(&file)?;
+let b = std::fs::read(&file)?;
+// The deserialization type is View, and its references point inside b
+let w: View<'_> = View::deserialize_eps(&b)?;
+assert_eq!(v, w);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Like the references it contains, `View` supports ε-copy deserialization only:
+it implements [`DeserializeEps`], and invoking [`deserialize_full`] on it is a
+compile-time error stating that `&[u8]` does not support full-copy
+deserialization. The same happens for every type containing a `View`. The field
+`len`, whose type mentions no parameter, is copied, as usual.
+
+The support for references is limited:
+
+- the only references that can be deserialized are `&[T]`, where `T` is
+  zero-copy, `&str`, and `&T`, where `T` is a zero-copy type ε-copy deserialized
+  as a reference (e.g., a zero-copy structure, a tuple, or an array). The other
+  references can only be serialized: their data is that of the value they point
+  to, and it must be deserialized using the type of that value (e.g., in place
+  of the reference, when the reference is the value of a type parameter). They
+  are:
+  - references to types ε-copy deserialized by value (e.g., primitive types),
+    as their serialized data might not be aligned;
+  - references to deep-copy values and to slices of deep-copy values, which are
+    not contained in the serialized data;
+  - mutable references;
+
+- the lifetime of a reference must be a parameter of the type: a structure
+  with a field of type `&'static [u8]` does not compile, as the type of the
+  field would be the same in the deserialization type;
+
+- a field of type `Vec<u8>` is read in full also in a structure with lifetime
+  parameters, as its deserialization type `&[u8]` is not `Vec<u8>`: to reference
+  the serialized data, the type of a field must be a reference, or a type
+  parameter.
+
+The traits can also be implemented by hand: the file `struct_with_ref.rs` of
+the [`examples` directory] contains the implementations for a structure with a
+field of type `&[u8]`, which use the macro [`check_covariance!`] to check at
+compile time that the deserialization type is covariant in its lifetime, as
+it is necessary to store it in a [`MemCase`].
+
+### (Structures containing) iterators
+
+ε-serde can serialize exact-size iterators. The resulting field can be
+deserialized as a vector/boxed slice. In this case we need to wrap the
+iterator in a [`SerIter`], as ε-serde cannot implement the serialization traits
+directly on [`Iterator`]. For example,
+
+```rust
+# use epserde::prelude::*;
+# use core::slice::Iter;
+let v = vec![0, 1, 2, 3];
+// This is an iterator
+let i: Iter<'_, i32> = v.iter();
+// Serialize it by wrapping it in a SerIter
+let file = std::env::temp_dir().join("iterator");
+SerIter::<i32, _>::from(i).store(&file)?;
+// Load the serialized form in a buffer
+let b = std::fs::read(&file)?;
+
+// We deserialize as a vector, even if we are getting back a reference
+let t: &[i32] = <Vec<i32>>::deserialize_eps(b.as_ref())?;
+let t: Vec<i32> = <Vec<i32>>::load_full(&file)?;
+let t: MemCase<Vec<i32>> = <Vec<i32>>::load_mmap(&file, Flags::empty())?;
+
+// Or as a boxed slice
+let t: &[i32] = <Box<[i32]>>::deserialize_eps(b.as_ref())?;
+
+// Within a structure
+#[derive(Epserde, Debug, PartialEq, Eq, Default, Clone)]
+struct Data<A> {
+    s: A,
+}
+
+let d = Data { s: SerIter::<i32, _>::from(v.iter()) };
+// Serialize it
+d.store(&file)?;
+// Load the serialized form in a buffer
+let b = std::fs::read(&file)?;
+
+// We deserialize the field as a vector, even if we are getting back a reference
+let t: Data<&[i32]> = <Data<Vec<i32>>>::deserialize_eps(b.as_ref())?;
+let t: Data<Vec<i32>> = <Data<Vec<i32>>>::load_full(&file)?;
+let t: MemCase<Data<Vec<i32>>> = <Data<Vec<i32>>>::load_mmap(&file, Flags::empty())?;
+
+// Or as a boxed slice
+let t: Data<&[i32]> = <Data<Box<[i32]>>>::deserialize_eps(b.as_ref())?;
+
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Serialization consumes the iterator, so a [`SerIter`] can be serialized only
+once: a second serialization returns an error.
+
+### Smart pointers
+
+Smart pointers such as [`Box`], [`Rc`], and [`Arc`] are supported by
+_erasure_—they are removed from the serialization type, and they can be
+reinstated at deserialization if you require them; they cannot be elements of
+sequences or arrays, as they do not implement [`CopyType`]. For example,
+
+```rust
+# use epserde::prelude::*;
+# use std::rc::Rc;
+# use std::sync::Arc;
+let s = Rc::new(vec![0_usize, 1, 2, 3]);
+// Serialize it: the serialized data is that of the vector
+let file = std::env::temp_dir().join("smart_pointer");
+s.store(&file)?;
+// Load the serialized form in a buffer
+let b = std::fs::read(&file)?;
+
+// We can deserialize as a vector
+let t: &[usize] = <Vec<usize>>::deserialize_eps(b.as_ref())?;
+
+// Or reinstate a smart pointer, not necessarily the same one
+let t: Arc<&[usize]> = <Arc<Vec<usize>>>::deserialize_eps(b.as_ref())?;
+let t: Rc<Vec<usize>> = <Rc<Vec<usize>>>::load_full(&file)?;
+assert_eq!(s, t);
+
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+Please see the documentation of the [`wrapper`] module for more details.
 
 ### Pinning a field with `force_full_copy`
 
@@ -1044,252 +1191,6 @@ of type `<B as HasMask>::Mask`. The bound tells the compiler these are the same
 type. The field `mask` is full-copy, as its type is a projection, so this
 works for every type `Mask`.
 
-### `impl` blocks for nested types
-
-When you write `impl` blocks that work both for the original type and for the
-deserialization type, for type parameters that are replaced by a reference you
-need to use a suitable trait bound, usually `AsRef<[T]>`. For example,
-
-```rust
-# use epserde::prelude::*;
-// Intended usage: MyStruct<Vec<usize>> or MyStruct<Box<[usize]>>
-#[derive(Epserde)]
-struct MyStruct<A> {
-    data: A,
-}
-
-/// This method can be called on both an original and an ε-copied structure
-impl <A: AsRef<[usize]>> MyStruct<A> {
-    fn sum(&self) -> usize {
-        self.data.as_ref().iter().sum()
-    }
-}
-```
-
-However, if we nest generic types, the `impl` section needs to be written
-by unrolling the nested type, as we need to bound the inner type parameters:
-
-```rust
-# use epserde::prelude::*;
-# #[derive(Epserde)]
-# struct MyStruct<A> {
-#     data: A,
-# }
-# impl <A: AsRef<[usize]>> MyStruct<A> {
-#     fn sum(&self) -> usize {
-#         self.data.as_ref().iter().sum()
-#     }
-# }
-#[derive(Epserde)]
-struct MyNestedStruct<B> {
-    inner: B,
-}
-
-/// Note how we had to unroll the nested type
-impl <A: AsRef<[usize]>> MyNestedStruct<MyStruct<A>> {
-    fn sum(&self) -> usize {
-        self.inner.sum()
-    }
-}
-```
-
-### (Structures containing) iterators
-
-ε-serde can serialize exact-size iterators. The resulting field can be
-deserialized as a vector/boxed slice. In this case we need to wrap the
-iterator in a [`SerIter`], as ε-serde cannot implement the serialization traits
-directly on [`Iterator`]. For example,
-
-```rust
-# use epserde::prelude::*;
-# use core::slice::Iter;
-let v = vec![0, 1, 2, 3];
-// This is an iterator
-let i: Iter<'_, i32> = v.iter();
-// Serialize it by wrapping it in a SerIter
-let file = std::env::temp_dir().join("iterator");
-SerIter::<i32, _>::from(i).store(&file)?;
-// Load the serialized form in a buffer
-let b = std::fs::read(&file)?;
-
-// We deserialize as a vector, even if we are getting back a reference
-let t: &[i32] = <Vec<i32>>::deserialize_eps(b.as_ref())?;
-let t: Vec<i32> = <Vec<i32>>::load_full(&file)?;
-let t: MemCase<Vec<i32>> = <Vec<i32>>::load_mmap(&file, Flags::empty())?;
-
-// Or as a boxed slice
-let t: &[i32] = <Box<[i32]>>::deserialize_eps(b.as_ref())?;
-
-// Within a structure
-#[derive(Epserde, Debug, PartialEq, Eq, Default, Clone)]
-struct Data<A> {
-    s: A,
-}
-
-let d = Data { s: SerIter::<i32, _>::from(v.iter()) };
-// Serialize it
-d.store(&file)?;
-// Load the serialized form in a buffer
-let b = std::fs::read(&file)?;
-
-// We deserialize the field as a vector, even if we are getting back a reference
-let t: Data<&[i32]> = <Data<Vec<i32>>>::deserialize_eps(b.as_ref())?;
-let t: Data<Vec<i32>> = <Data<Vec<i32>>>::load_full(&file)?;
-let t: MemCase<Data<Vec<i32>>> = <Data<Vec<i32>>>::load_mmap(&file, Flags::empty())?;
-
-// Or as a boxed slice
-let t: Data<&[i32]> = <Data<Box<[i32]>>>::deserialize_eps(b.as_ref())?;
-
-# Ok::<(), Box<dyn std::error::Error>>(())
-```
-
-Serialization consumes the iterator, so a [`SerIter`] can be serialized only
-once: a second serialization returns an error.
-
-### Several structures in the same file
-
-You can serialize several structures one after the other, as the serialized form
-of each structure is self-contained. If you want to ε-copy deserialize them in
-place, however, the first byte of each structure must be [sufficiently aligned]:
-before serializing a structure, you must pad the data to a multiple of the
-constant [`EPS_ALIGN_OF`] of its type:
-
-```rust
-# use epserde::prelude::*;
-use std::io::{BufReader, BufWriter, Seek, SeekFrom, Write};
-
-let v: Vec<u8> = vec![0, 1, 2];
-let w: Vec<u64> = vec![3, 4, 5];
-
-let file = std::env::temp_dir().join("two_vectors");
-let mut writer = BufWriter::new(std::fs::File::create(&file)?);
-
-// Serialize the first vector, which starts at position zero
-let len = v.serialize(&mut writer)?;
-// Pad the file so that the second vector is aligned, and serialize it
-let start = len.next_multiple_of(<Vec<u64> as DeserEpsInner>::EPS_ALIGN_OF);
-writer.write_all(&vec![0; start - len])?;
-w.serialize(&mut writer)?;
-drop(writer);
-
-// Load the file in memory aligned to 16 bytes
-let b = <AlignedCursor>::from_slice(&std::fs::read(&file)?);
-let b = b.as_bytes();
-
-// Both vectors are deserialized as references inside b
-let t: &[u8] = <Vec<u8>>::deserialize_eps(&b[..len])?;
-let u: &[u64] = <Vec<u64>>::deserialize_eps(&b[start..])?;
-assert_eq!(v, t);
-assert_eq!(w, u);
-
-// Full-copy deserialization leaves the reader at the end of the structure, so
-// we just have to skip the padding
-let mut reader = BufReader::new(std::fs::File::open(&file)?);
-let t = <Vec<u8>>::deserialize_full(&mut reader)?;
-reader.seek(SeekFrom::Start(start as u64))?;
-let u = <Vec<u64>>::deserialize_full(&mut reader)?;
-assert_eq!(v, t);
-assert_eq!(w, u);
-# Ok::<(), Box<dyn std::error::Error>>(())
-```
-
-The start of the memory region containing the data must be sufficiently aligned
-for all the structures, too: here we use an [`AlignedCursor`], whose memory is
-aligned to 16 bytes by default. Note that ε-copy deserialization does not return
-the number of bytes it has read, so you must know where each structure starts:
-for example, you can store the starting positions separately.
-
-If you use only full-copy deserialization, no padding is necessary. The same
-happens if you load each structure with [`read_mem`], passing a reader
-positioned at the start of the structure and the length returned by
-[`serialize`], as the structure will be copied into its own,
-sufficiently aligned memory.
-
-### Structures containing references
-
-The fields of a structure can be references to slices of zero-copy values,
-references to strings, and references to zero-copy values, provided that their
-lifetime is a parameter of the structure. Such a field is ε-copy, and in the
-[deserialization type] the lifetime parameter is replaced by the lifetime of the
-serialized data:
-
-```rust
-# use epserde::prelude::*;
-#[derive(Epserde, Debug, PartialEq)]
-struct View<'a> {
-    data: &'a [u8],
-    name: &'a str,
-    len: usize,
-}
-
-let v = View { data: &[0, 1, 2, 3], name: "view", len: 4 };
-let file = std::env::temp_dir().join("struct_with_ref");
-v.store(&file)?;
-let b = std::fs::read(&file)?;
-// The deserialization type is View, and its references point inside b
-let w: View<'_> = View::deserialize_eps(&b)?;
-assert_eq!(v, w);
-# Ok::<(), Box<dyn std::error::Error>>(())
-```
-
-A reference cannot own the data it points to, so `View` supports ε-copy
-deserialization only: it implements [`DeserializeEps`], and invoking
-[`deserialize_full`] on it is a compile-time error stating that `&[u8]` does
-not support full-copy deserialization. The same happens for every type
-containing a `View`. The field `len`, whose type mentions no parameter, is
-copied, as usual.
-
-The support for references is limited:
-
-- the only references are `&[T]`, where `T` is zero-copy, `&str`, and `&T`,
-  where `T` is a zero-copy type ε-copy deserialized as a reference (e.g., a
-  zero-copy structure, a tuple, or an array). There is no support for:
-  - references to types ε-copy deserialized by value (e.g., primitive types),
-    as their serialized data might not be aligned;
-  - references to deep-copy values and to slices of deep-copy values, which are
-    not contained in the serialized data;
-  - mutable references;
-
-- the lifetime of a reference must be a parameter of the type: a structure
-  with a field of type `&'static [u8]` does not compile, as the type of the
-  field would be the same in the deserialization type;
-
-- a field of type `Vec<u8>` is read in full also in a structure with lifetime
-  parameters, as its deserialization type `&[u8]` is not `Vec<u8>`: to reference
-  the serialized data, the type of a field must be a reference, or a type
-  parameter.
-
-The traits can also be implemented by hand: the file `struct_with_ref.rs` of
-the [`examples` directory] contains the implementations for a structure with a
-field of type `&[u8]`, which use the macro [`check_covariance!`] to check at
-compile time that the deserialization type is covariant in its lifetime, as
-it is necessary to store it in a [`MemCase`].
-
-### More examples
-
-The [`examples` directory] contains many worked-out examples, which also print
-the [schema] of the serialized data, and thus require the feature `schema`
-(e.g., `cargo run --example array --features schema`). The [`sux-rs`] crate
-contains several data structures that use ε-serde.
-
-## Notes on standard types
-
-### References and smart pointers
-
-You can serialize using just a (mutable) reference. Moreover, smart pointers
-such as [`Box`], [`Rc`], and [`Arc`] are supported by _erasure_—they are removed
-from the serialization type, and they can be reinstated at deserialization if
-you require them; they cannot be elements of sequences or arrays, as they do not
-implement [`CopyType`]. Please see the documentation of the [`wrapper`] module
-for more details.
-
-### Vectors and boxed slices
-
-Vectors and boxed slices are entirely interchangeable in ε-serde. In
-particular, you can serialize a vector and deserialize it as a boxed slice, or
-vice versa, even when they are fields of a type (given, of course, that they
-are the concrete type of a type parameter).
-
 ### [`PhantomData`]
 
 [`PhantomData`] undergoes a special treatment: its type parameter `T` does not
@@ -1378,6 +1279,121 @@ moreover, a parameter cannot be listed both in `phantom(…)` and in
 `full_copy(…)`, as `phantom(…)` already keeps the parameter in the
 deserialization type.
 
+### `impl` blocks for nested types
+
+When you write `impl` blocks that work both for the original type and for the
+deserialization type, for type parameters that are replaced by a reference you
+need to use a suitable trait bound, usually `AsRef<[T]>`. For example,
+
+```rust
+# use epserde::prelude::*;
+// Intended usage: MyStruct<Vec<usize>> or MyStruct<Box<[usize]>>
+#[derive(Epserde)]
+struct MyStruct<A> {
+    data: A,
+}
+
+/// This method can be called on both an original and an ε-copied structure
+impl <A: AsRef<[usize]>> MyStruct<A> {
+    fn sum(&self) -> usize {
+        self.data.as_ref().iter().sum()
+    }
+}
+```
+
+However, if we nest generic types, the `impl` section needs to be written
+by unrolling the nested type, as we need to bound the inner type parameters:
+
+```rust
+# use epserde::prelude::*;
+# #[derive(Epserde)]
+# struct MyStruct<A> {
+#     data: A,
+# }
+# impl <A: AsRef<[usize]>> MyStruct<A> {
+#     fn sum(&self) -> usize {
+#         self.data.as_ref().iter().sum()
+#     }
+# }
+#[derive(Epserde)]
+struct MyNestedStruct<B> {
+    inner: B,
+}
+
+/// Note how we had to unroll the nested type
+impl <A: AsRef<[usize]>> MyNestedStruct<MyStruct<A>> {
+    fn sum(&self) -> usize {
+        self.inner.sum()
+    }
+}
+```
+
+### Several structures in the same file
+
+You can serialize several structures one after the other, as the serialized form
+of each structure is self-contained. If you want to ε-copy deserialize them in
+place, however, the first byte of each structure must be [sufficiently aligned]:
+before serializing a structure, you must pad the data to a multiple of the
+constant [`EPS_ALIGN_OF`] of its type:
+
+```rust
+# use epserde::prelude::*;
+use std::io::{BufReader, BufWriter, Seek, SeekFrom, Write};
+
+let v: Vec<u8> = vec![0, 1, 2];
+let w: Vec<u64> = vec![3, 4, 5];
+
+let file = std::env::temp_dir().join("two_vectors");
+let mut writer = BufWriter::new(std::fs::File::create(&file)?);
+
+// Serialize the first vector, which starts at position zero
+let len = v.serialize(&mut writer)?;
+// Pad the file so that the second vector is aligned, and serialize it
+let start = len.next_multiple_of(<Vec<u64> as DeserEpsInner>::EPS_ALIGN_OF);
+writer.write_all(&vec![0; start - len])?;
+w.serialize(&mut writer)?;
+drop(writer);
+
+// Load the file in memory aligned to 16 bytes
+let b = <AlignedCursor>::from_slice(&std::fs::read(&file)?);
+let b = b.as_bytes();
+
+// Both vectors are deserialized as references inside b
+let t: &[u8] = <Vec<u8>>::deserialize_eps(&b[..len])?;
+let u: &[u64] = <Vec<u64>>::deserialize_eps(&b[start..])?;
+assert_eq!(v, t);
+assert_eq!(w, u);
+
+// Full-copy deserialization leaves the reader at the end of the structure, so
+// we just have to skip the padding
+let mut reader = BufReader::new(std::fs::File::open(&file)?);
+let t = <Vec<u8>>::deserialize_full(&mut reader)?;
+reader.seek(SeekFrom::Start(start as u64))?;
+let u = <Vec<u64>>::deserialize_full(&mut reader)?;
+assert_eq!(v, t);
+assert_eq!(w, u);
+# Ok::<(), Box<dyn std::error::Error>>(())
+```
+
+The start of the memory region containing the data must be sufficiently aligned
+for all the structures, too: here we use an [`AlignedCursor`], whose memory is
+aligned to 16 bytes by default. Note that ε-copy deserialization does not return
+the number of bytes it has read, so you must know where each structure starts:
+for example, you can store the starting positions separately.
+
+If you use only full-copy deserialization, no padding is necessary. The same
+happens if you load each structure with [`read_mem`], passing a reader
+positioned at the start of the structure and the length returned by
+[`serialize`], as the structure will be copied into its own,
+sufficiently aligned memory.
+
+### More examples
+
+The [`examples` directory] contains many worked-out examples, which also print
+the [schema] of the serialized data, and thus require the feature `schema`
+(e.g., `cargo run --example array --features schema`). The [`sux-rs`] crate
+contains several data structures that use ε-serde.
+
 ## Features
 
 - `std` (default): support for the standard library; without it, the crate is
@@ -1390,17 +1406,11 @@ deserialization type.
 - `derive` (default): the procedural macros [`Epserde`] and [`TypeInfo`].
 
 - `mem_dbg`: implementations of [`MemDbg`] and [`MemSize`] for the ε-serde
-  structures containing data.
+  structures containing data, such as [`MemCase`] and [`AlignedCursor`].
 
 - `schema`: the method [`Serialize::serialize_with_schema`], which also returns
   a [schema] describing the serialized data. It is mainly useful for debugging
   and to check cross-language interoperability.
-
-## MemDbg / MemSize
-
-The ε-serde structures containing data, such as [`MemCase`] and
-[`AlignedCursor`], implement the [`MemDbg`] and [`MemSize`] traits if the
-`mem_dbg` feature is enabled.
 
 ## Design
 
@@ -1501,14 +1511,6 @@ _deserialization type_ [`Deser::Type<'_>`], which has a lifetime and will be
 used to deserialize instances from in-memory data, mostly referencing such data
 instead of copying it: we call this process _ε-copy deserialization_.
 
-The traits concerning serialization are in the module [`ser`], those concerning
-deserialization in the module [`deser`], and those describing types (copy
-types, hashes) in the module [`traits`]. Sequences and arrays select the code
-for zero-copy or deep-copy elements through the helper traits [`SerHelper`],
-[`DeserHelper`], [`DeserFullHelper`], and [`DeserEpsHelper`], which generic code
-serializing or deserializing sequences of a type parameter `T` needs in its
-bounds (e.g., `[T]: SerHelper<<T as CopyType>::Copy>`).
-
 The approximation above is due to the fact that when user-defined types are
 involved the serialization type might not be expressible in source code: for
 example, the type `S` declared as `struct S(Rc<Vec<usize>>)`, which has no type
@@ -1518,12 +1520,29 @@ normalized to a boxed slice. The property we maintain is that the
 [`TypeHash`] is computed on the actual serialization type, so user-defined types
 with the same serialization type can be deserialized interchangeably.
 
+The traits concerning serialization are in the module [`ser`], those concerning
+deserialization in the module [`deser`], and those describing types (copy
+types, hashes) in the module [`traits`]. Sequences and arrays select the code
+for zero-copy or deep-copy elements through the helper traits [`SerHelper`],
+[`DeserHelper`], [`DeserFullHelper`], and [`DeserEpsHelper`], which generic code
+serializing or deserializing sequences of a type parameter `T` needs in its
+bounds (e.g., `[T]: SerHelper<<T as CopyType>::Copy>`).
+
 ### Types
 
 Within ε-serde, types are classified as [_deep-copy_] or [_zero-copy_] by
 implementing the [`CopyType`] trait with associated type [`CopyType::Copy`]
 equal to [`Deep`] or [`Zero`]; types without such an implementation, such as
 smart pointers, have no copy type.
+
+Deep-copy types are types that must be serialized and deserialized field by
+field.
+
+Zero-copy types instead have the property that their memory representation can
+be serialized as a sequence of bytes, once padding bytes have been replaced with
+zeros; a reference to the sequence is then a valid reference to an instance of
+the type. This happens because `repr(C)` guarantees a fixed memory layout, and
+because the type does not contain any reference to other data.
 
 There is a blanket implementation for the [`DeepCopy`] trait for all types
 implementing [`CopyType`] with associated type [`CopyType::Copy`] equal to
@@ -1544,15 +1563,6 @@ Zero-copy types cannot contain any reference, but this condition cannot be
 checked by the compiler (`'static` does not prevent, say, references to string
 constants), which is one of the reasons why [`ZeroCopy`] is unsafe (the other is
 that unsafe code relies on the correctness of its items).
-
-Deep-copy types are types that must be serialized and deserialized field by
-field.
-
-Zero-copy types instead have the property that their memory representation can
-be serialized as a sequence of bytes, once padding bytes have been replaced with
-zeros; a reference to the sequence is then a valid reference to an instance of
-the type. This happens because `repr(C)` guarantees a fixed memory layout, and
-because the type does not contain any reference to other data.
 
 Note that the elements of sequences (vectors, boxed slices, and slices), of
 arrays, and of iterators must implement [`CopyType`], whereas the fields of a
@@ -1603,19 +1613,12 @@ type and its deserialization type, the code will work
 transparently on both types; in this case, methods should be written with the
 bound `A: AsRef<[Z]>`.
 
-The derive code substitutes every type parameter `T` with `<T as
-SerInner>::SerType` in the [`SerType`], and every ε-copy type parameter `T` with
-`<T as Deser>::Type<'_>` in the [`DeserType`] (full-copy parameters
-are kept unchanged); moreover, it substitutes every ε-copy lifetime parameter
-with the lifetime of the [`DeserType`]. Note that the projection on [`SerType`]
-normalizes all sequence types (vectors and slices) to boxed slices and all
-strings to `Box<str>`, and erases references and smart pointers.
-
 ### Serialization and deserialization types
 
 In general the serialization type of a type is the type itself, but there is
-some normalization and erasure involved (e.g., vectors become boxed slices,
-strings become `Box<str>`, and smart pointers such as [`Rc`] are erased).
+some normalization and erasure involved (e.g., vectors and references to slices
+become boxed slices, strings become `Box<str>`, and references and smart
+pointers such as [`Rc`] are erased).
 Moreover, a few types that are not really serializable have a convenience
 serialization type (e.g., iterators become boxed slices through the wrapper
 [`SerIter`]).
@@ -1661,13 +1664,16 @@ More precisely, given a user-defined type `T`:
 - if `T` is a deep-copy concrete type obtained by resolving the type parameters
   `P₀`, `P₁`, `P₂`, … of a type definition (struct or enum) to concrete types
   `T₀`, `T₁`, `T₂`, …, then the serialization type is obtained by resolving each
-  parameter `Pᵢ` with the serialization type of `Tᵢ`; the deserialization type
-  is obtained instead by resolving each ε-copy type parameter `Pᵢ` with the
-  deserialization type of `Tᵢ`. (Note that the first rule still applies, so if
-  `Tᵢ` is zero-copy, but not ε-copy deserialized by value, its deserialization
-  type is `&Tᵢ`.) Lifetime parameters are the same in the serialization type,
-  whereas in the deserialization type the ε-copy ones are replaced with its
-  lifetime. See [ε-copy and full-copy
+  parameter `Pᵢ` with the serialization type of `Tᵢ` (the derive code
+  substitutes `Pᵢ` with `<Pᵢ as SerInner>::SerType` in the [`SerType`]); the
+  deserialization type is obtained instead by resolving each ε-copy type
+  parameter `Pᵢ` with the deserialization type of `Tᵢ` (the derive code
+  substitutes `Pᵢ` with `<Pᵢ as Deser>::Type<'_>` in [`Deser::Type`]), whereas
+  full-copy parameters are kept unchanged. (Note that the first rule still
+  applies, so if `Tᵢ` is zero-copy, but not ε-copy deserialized by value, its
+  deserialization type is `&Tᵢ`.) Lifetime parameters are the same in the
+  serialization type, whereas in the deserialization type the ε-copy ones are
+  replaced with its lifetime. See [ε-copy and full-copy
   parameters](#ε-copy--full-copy-fields-and-parameters) for the definition of
   ε-copy parameters.
 
@@ -1718,12 +1724,6 @@ For standard types, we have:
   type is that of `T`; `&T` supports ε-copy deserialization only, and only if
   `T` is zero-copy and its deserialization type is `&T`, which is then the
   deserialization type of `&T`, too; `&mut T` is not deserializable.
-
-Note that the normalization and erasure rules give some latitude in the choice
-of the deserializing type: for example, if you serialized a `Vec<T>`, you can
-full-copy deserialize it as a `Box<[T]>`, or an `Rc<Box<[T]>>`, or ε-copy
-deserialize it as an `Arc<Vec<T>>`, obtaining an `Arc<&[T]>` if `T` is
-zero-copy.
 
 ### Stability
 
@@ -1845,12 +1845,13 @@ An ε-serde deserialization process involves instead three types:
 In general `D` is the same as `S`, but the only relevant condition for using a
 deserializing type `D` on a stored value serialized with serializing type `S` is
 that they have the same serialization type, that is, the [type hash] of
-[`D::SerType`] is equal to that of [`S::SerType`]. This gives some latitude in
-the choice of the deserializing type—for example, a boxed slice instead of a
-vector for an ε-copy parameter, or creating smart pointers such as [`Rc`] on the
-fly.
+[`D::SerType`] is equal to that of [`S::SerType`]. Thus, the normalization and
+erasure rules give some latitude in the choice of the deserializing type: for
+example, if you serialized a `Vec<T>`, you can full-copy deserialize it as a
+`Box<[T]>`, or an `Rc<Box<[T]>>`, or ε-copy deserialize it as an `Arc<Vec<T>>`,
+obtaining an `Arc<&[T]>` if `T` is zero-copy.
 
-There are now two types of deserialization, to which two different _deserialized
+There are two kinds of deserialization, to which two different _deserialized
 types_ correspond:
 
 - _Full-copy deserialization_, performed by [`deserialize_full`],

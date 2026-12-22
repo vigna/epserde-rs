@@ -18,7 +18,7 @@
 //!
 //! We provide a type hash for `[T]` so that it can be used in [`PhantomData`].
 //!
-//! [example]: crate#structures-containing-references-to-slices
+//! [example]: crate#structures-containing-references
 //! [`PhantomData`]: core::marker::PhantomData
 
 use crate::{check_covariance, prelude::*, traits::*};
