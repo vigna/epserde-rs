@@ -106,12 +106,35 @@ mod utils;
 /// change in the layout of zero-copy data (sizes, alignments, or padding)
 /// makes deserialization return the error [`AlignHashMismatch`].
 ///
+/// # ε-copy and full-copy fields
+///
+/// Each field of a deep-copy type is either _ε-copy_ or _full-copy_. By
+/// default, a field is ε-copy if its type mentions a [lifetime parameter], or a
+/// type parameter by itself, that is, not only inside a projection such as
+/// `T::Assoc` or inside `PhantomData<…>`; all other fields are full-copy, as
+/// there is nothing to replace in their types. ε-copy deserialization
+/// deserializes the ε-copy fields by ε-copy, and reads the full-copy fields in
+/// full, as full-copy deserialization does.
+///
+/// Type parameters are classified in the same way: a parameter is _ε-copy_ if
+/// it occurs by itself in an ε-copy field, and _full-copy_ if it occurs by
+/// itself in a full-copy field. In `Deser::Type<'a>` an ε-copy parameter `T` is
+/// replaced with `<T as Deser>::Type<'a>`, and a lifetime parameter mentioned
+/// in an ε-copy field with `'a`, whereas the types of the full-copy fields are
+/// the same. A parameter can thus be both ε-copy and full-copy only if it is
+/// its own deserialization type, which requires the bound
+/// `T: for<'a> Deser<Type<'a> = T>`.
+///
+/// Two attributes change the default: the field attribute [`force_full_copy`]
+/// makes a field full-copy, and the type attribute [`full_copy(...)`] declares
+/// that a type parameter is full-copy, so that it is not ε-copy, and a field
+/// whose type parameters are all listed, and whose type mentions no lifetime
+/// parameter, is full-copy.
+///
 /// # Kinds of deserialization
 ///
 /// A deep-copy type supports each kind of deserialization that its fields
-/// support, as each generated implementation has its own bounds (ε-copy and
-/// full-copy fields and parameters are defined in the section on the
-/// [`force_full_copy`] attribute):
+/// support, as each generated implementation has its own bounds:
 ///
 /// - [`DeserFullInner`] requires that the type of every field implements
 ///   [`DeserFullInner`];
@@ -320,16 +343,8 @@ mod utils;
 /// A field-level marker (no arguments) that pins a field to full-copy
 /// deserialization and keeps its type verbatim in `Deser::Type<'a>`.
 ///
-/// By default, when a type parameter occurs in a field type by itself, and not
-/// only inside a projection such as `T::Assoc`, that field is deserialized via
-/// the ε-copy path and the parameter is ε-copy: in `Deser::Type<'a>` it is
-/// substituted with `<T as Deser>::Type<'a>`. Occurrences nested inside
-/// `PhantomData<…>` are transparent and do not count. The same happens when a
-/// field type mentions a [lifetime parameter], which is substituted with `'a`.
-/// Fields whose type mentions no type or lifetime parameter default to
-/// full-copy: there is nothing to substitute.
-///
-/// `#[epserde(force_full_copy)]` opts a single field out of the default:
+/// `#[epserde(force_full_copy)]` opts a single [ε-copy field] out of the
+/// default:
 ///
 /// - the field is full-copy deserialized;
 /// - its type is preserved verbatim in `Deser::Type<'a>`;
@@ -445,8 +460,10 @@ mod utils;
 /// [trait bounds]: #the-bound-type-level-attribute
 /// [`bound(...)`]: #the-bound-type-level-attribute
 /// [bounds]: #bounds
-/// [Full-copy parameters]: #the-full_copy-type-level-attribute
-/// [ε-copy parameter]: #the-force_full_copy-field-attribute
+/// [Full-copy parameters]: #ε-copy-and-full-copy-fields
+/// [ε-copy parameter]: #ε-copy-and-full-copy-fields
+/// [ε-copy field]: #ε-copy-and-full-copy-fields
+/// [`full_copy(...)`]: #the-full_copy-type-level-attribute
 /// [full-copy deserialization of the field]: #the-force_full_copy-field-attribute
 /// [lifetime parameter]: #lifetime-parameters
 /// [kind of deserialization]: #the-deser-type-level-attribute

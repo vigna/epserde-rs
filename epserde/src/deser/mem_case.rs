@@ -161,33 +161,42 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 /// `AsRef<[T]>` for all lifetimes `'a`, so `MemCase<Vec<T>>` implements
 /// `AsRef<[T]>`.
 ///
-/// # Why not the [`yoke`] crate?
-///
-/// A [`MemCase`] is structurally a [`Yoke`]. We do not wrap a [`Yoke`] for
-/// three reasons:
-///
-/// 1. **Per-type [`Yokeable`] impls.** [`Yoke<Y, _>`][`Yoke`] requires `Y:
-///    for<'a> Yokeable<'a>`, implemented on the `'static` form of a type with
-///    `Output` being that type with `'static` replaced by `'a`. The bound
-///    `for<'a> DeserType<'static, S>: Yokeable<'a, Output = DeserType<'a, S>>` is
-///    in fact expressible, and built-in deserialization types (`&[T]`, `Vec<T>`,
-///    …) are already [`Yokeable`]; but every *derived* deserialization type would
-///    need a [`Yokeable`] impl emitted by our derive macro, since there is no
-///    blanket impl for arbitrary structs.
-/// 2. **Stronger covariance check.** [`Yokeable`] is an unsafe trait whose
-///    lifetime cast is sound only by contract. We instead prove covariance with
-///    the compiler-checked `CovariantProof` / [`Deser::__check_covariance`]
-///    machinery.
-/// 3. **No support for arbitrary owned instances.** [`encase`] wraps an
-///    *arbitrary* owned `T` (see the [`From`] impl for [`MemOwned<T>`]) with no
-///    trait bound on `T`. [`yoke`] cannot hold an arbitrary owned type: even
-///    its owned constructors ([`Yoke::new_always_owned`], giving [`Yoke<Y,
-///    ()>`][`Yoke`]) still require `Y: for<'a> Yokeable<'a>`, which a plain
-///    user struct does not implement. Wrapping [`Yoke`] would therefore
-///    restrict [`encase`] to [`Yokeable`] types, whereas a [`MemCase`] without
-///    backend supports any `T` directly.
-///
 /// # Examples
+///
+/// A [`MemCase`] returned by [`read_mem`] owns the memory containing the
+/// serialized data, and [`uncase`] gives access to the deserialized instance:
+///
+/// ```
+/// use epserde::deser::MemOwned;
+/// use epserde::prelude::*;
+///
+/// let data = vec![1_usize, 2, 3];
+/// let mut buffer = Vec::new();
+/// data.serialize(&mut buffer)?;
+///
+/// let case: MemCase<Vec<usize>> =
+///     <Vec<usize>>::read_mem(&mut buffer.as_slice(), buffer.len())?;
+/// // The deserialization type of Vec<usize> is &[usize]
+/// let slice: &&[usize] = case.uncase();
+/// assert_eq!(*slice, [1, 2, 3]);
+///
+/// // An owned instance can be encased, too, and it is accessed in the same way
+/// let owned: MemOwned<Vec<usize>> = data.into();
+/// let vec: &Vec<usize> = owned.uncase();
+/// assert_eq!(*vec, [1, 2, 3]);
+///
+/// // A MemCase can be stored in a structure, whose methods uncase it
+/// struct Sequence(MemCase<Vec<usize>>);
+///
+/// impl Sequence {
+///     fn get(&self, index: usize) -> usize {
+///         self.0.uncase()[index]
+///     }
+/// }
+///
+/// assert_eq!(Sequence(case).get(1), 2);
+/// # Ok::<(), Box<dyn std::error::Error>>(())
+/// ```
 ///
 /// Suppose we want to write a function accepting a [`MemCase`] whose inner
 /// instance implements [`Index<usize>`]:
@@ -208,18 +217,35 @@ impl<A: ?Sized, T: AsRef<A>> AsRef<A> for Owned<T> {
 /// [`load_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.load_mmap
 /// [`read_mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.read_mmap
 /// [`mmap`]: https://docs.rs/epserde/latest/epserde/deser/trait.DeserializeEps.html#method.mmap
-/// [`yoke`]: https://docs.rs/yoke/latest/yoke/
-/// [`Yoke`]: https://docs.rs/yoke/latest/yoke/struct.Yoke.html
-/// [`Yoke::new_always_owned`]: https://docs.rs/yoke/latest/yoke/struct.Yoke.html#method.new_always_owned
-/// [`Yokeable`]: https://docs.rs/yoke/latest/yoke/trait.Yokeable.html
 /// [`Deref`]: core::ops::Deref
 /// [`Deref::Target`]: core::ops::Deref::Target
 /// [`DeserType<'static, S>`]: DeserType
 /// [`uncase`]: MemCase::uncase
 /// [convenient implementation]: #impl-From<T>-for-MemCase<Owned<T>>
 /// [`MemOwned<T>`]: MemOwned
-/// [`encase`]: MemCase::encase
 /// [`Index<usize>`]: core::ops::Index
+//
+// A MemCase is structurally a Yoke of the yoke crate. We do not wrap a Yoke for
+// three reasons:
+//
+// 1. Yoke<Y, _> requires Y: for<'a> Yokeable<'a>, implemented on the 'static
+//    form of a type with Output being that type with 'static replaced by 'a.
+//    The bound for<'a> DeserType<'static, S>: Yokeable<'a, Output =
+//    DeserType<'a, S>> is expressible, and built-in deserialization types
+//    (&[T], Vec<T>, ...) are already Yokeable; but every derived
+//    deserialization type would need a Yokeable implementation emitted by our
+//    derive macro, as there is no blanket implementation for arbitrary
+//    structures.
+//
+// 2. Yokeable is an unsafe trait whose lifetime cast is sound only by
+//    contract. We check covariance at compile time instead, with the method
+//    Deser::__check_covariance, which the derive macro implements field by
+//    field.
+//
+// 3. MemCase::encase wraps an arbitrary owned T, with no trait bound on T,
+//    whereas even the owned constructors of Yoke (Yoke::new_always_owned,
+//    giving Yoke<Y, ()>) require Y: for<'a> Yokeable<'a>, which a plain user
+//    structure does not implement.
 pub struct MemCase<S: Deser>(
     pub(crate) MaybeDangling<DeserType<'static, S>>,
     pub(crate) MemBackend,
