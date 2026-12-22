@@ -96,9 +96,10 @@ mod utils;
 /// [`TypeHashMismatch`] if it differs from that of the deserializing type. The
 /// hash of a type deriving `Epserde` depends on the path of the module
 /// containing the type and on its name, and on the names and the types of its
-/// fields (and, for an enum, on the names of its variants): moving the type to
-/// another module, renaming the type, a field, or the crate containing the
-/// type makes the data serialized before unreadable.
+/// fields (and, for an enum, on the names of its variants), in the order of
+/// their declaration: moving the type to another module, renaming the type, a
+/// field, or the crate containing the type, or reordering the fields or the
+/// variants makes the data serialized before unreadable.
 ///
 /// The hash depends also on whether the type is zero-copy or deep-copy, on the
 /// names and values of its const parameters, and, for zero-copy types, on the
@@ -495,8 +496,10 @@ pub fn epserde_derive(input: proc_macro::TokenStream) -> proc_macro::TokenStream
 /// Generates a partial [ε-serde] implementation for custom types.
 ///
 /// It generates implementations just for the traits [`TypeHash`] and
-/// [`AlignHash`] (plus [`PadTo`] for zero-copy types), but not for [`CopyType`],
-/// [`ZeroCopy`], [`SerInner`], or the deserialization traits.
+/// [`AlignHash`] (plus [`PadTo`] for zero-copy types), but not for
+/// [`CopyType`], [`ZeroCopy`], [`SerInner`], or the deserialization traits: it
+/// is meant for types whose other traits are implemented by hand, so that the
+/// hashes need not be written by hand, too.
 ///
 /// The only [attributes] supported are `#[epserde(zero_copy)]` and
 /// `#[epserde(deep_copy)]`. See the documentation of [`Epserde`] for more

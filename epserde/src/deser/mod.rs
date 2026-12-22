@@ -773,6 +773,19 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     /// If the data comes from a correct serialization, you can avoid the cost
     /// of validation using the [unchecked version] of this method.
     ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use epserde::prelude::*;
+    /// let data = vec![1, 2, 3, 4, 5];
+    /// let mut buffer = Vec::new();
+    /// data.serialize(&mut buffer)?;
+    ///
+    /// let full = <Vec<i32>>::deserialize_full(&mut buffer.as_slice())?;
+    /// assert_eq!(full, data);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
+    ///
     /// [linear time]: crate::checked#linear-time-validation
     /// [memory usage]: crate::checked#memory-usage
     /// [`read_full`]: Self::read_full
@@ -833,6 +846,19 @@ pub trait DeserializeFull: DeserFullInner + SerInner<SerType: TypeHash + AlignHa
     /// Convenience method to full-copy deserialize from a file.
     ///
     /// The content of the file is validated as in [`deserialize_full`].
+    ///
+    /// # Examples
+    ///
+    /// ```rust
+    /// use epserde::prelude::*;
+    /// let data = vec![1, 2, 3, 4, 5];
+    /// let path = std::env::temp_dir().join("epserde_load_full");
+    /// data.store(&path)?;
+    ///
+    /// let full = <Vec<i32>>::load_full(&path)?;
+    /// assert_eq!(full, data);
+    /// # Ok::<(), Box<dyn std::error::Error>>(())
+    /// ```
     ///
     /// [`deserialize_full`]: Self::deserialize_full
     #[cfg(feature = "std")]

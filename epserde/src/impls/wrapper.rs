@@ -25,6 +25,10 @@
 //! pointer type parameters, even if the serialized data did not come from a
 //! smart pointer.
 //!
+//! Sharing is not preserved: a value reachable through several smart pointers
+//! (e.g., two clones of an [`Rc`]) is serialized once for each of them, and
+//! deserialized as separate values.
+//!
 //! A reference to a zero-copy value supports ε-copy deserialization, and its
 //! deserialization type is a reference to the serialized data, provided that the
 //! same is true of the value: this excludes primitive types, nonzero integers,

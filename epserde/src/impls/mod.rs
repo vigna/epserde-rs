@@ -9,6 +9,10 @@
 //! ([`Deser`], [`DeserFullInner`], and [`DeserEpsInner`]) for standard
 //! Rust types.
 //!
+//! The crate documentation lists the copy type and the [(de)serialization
+//! types] of each standard type.
+//!
+//! [(de)serialization types]: crate#serialization-and-deserialization-types
 //! [`SerInner`]: crate::ser::SerInner
 //! [`Deser`]: crate::deser::Deser
 //! [`DeserFullInner`]: crate::deser::DeserFullInner

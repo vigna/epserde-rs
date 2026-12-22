@@ -238,6 +238,20 @@ These are the main limitations you should be aware of before choosing to use
 - The serialized format depends on the endianness and on the pointer width
   (the size of `usize`).
 
+- Sharing is not preserved: ε-serde serializes what references and smart
+  pointers point to, so a value reachable through several smart pointers (e.g.,
+  two clones of an [`Rc`]) is serialized once for each of them, and
+  deserialized as separate values.
+
+- ε-serde is not intended for long-lived archival or for interchange between
+  languages: any change to a type (e.g., renaming a field, reordering the
+  variants of an enum, or moving the type to another module) makes the data
+  serialized before unreadable.
+
+- ε-serde does not guarantee the integrity of the data: the [checked
+  methods](#checked-and-unchecked-methods) are safe on any input, but corrupted
+  data can be read as a valid value different from the one that was serialized.
+
 ## Who
 
 Tommaso Fontana, while working at INRIA under the supervision of Stefano
@@ -712,6 +726,11 @@ assert!(<Enum>::load_full(&file).is_err());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
+A deep-copy enum is serialized as the index of the variant, written as a
+`usize`, followed by the fields of the variant. The names of the variants, in
+order, are part of the [type hash], so data serialized before adding, removing,
+renaming, or reordering variants cannot be deserialized.
+
 Note that zero-copy enums with fields usually have [padding], as the fields of a
 variant might not fill the space reserved to the enum, and that all zero-copy
 enums have invalid bit patterns, as their tags must be those of a variant, so
@@ -931,8 +950,8 @@ let t: Data<&[i32]> = <Data<Box<[i32]>>>::deserialize_eps(b.as_ref())?;
 ### Pinning a field with `force_full_copy`
 
 By default the derive substitutes every occurrence of a type parameter with its
-deserialization type, and deserializes every field by ε-copy
-deserialization if it contains some type parameter. The field-level attribute
+deserialization type, and deserializes every field by ε-copy deserialization if
+it contains some type or lifetime parameter. The field-level attribute
 `#[epserde(force_full_copy)]` opts a specific field out of that default: the
 field is full-copy deserialized.
 
@@ -1489,9 +1508,10 @@ bounds (e.g., `[T]: SerHelper<<T as CopyType>::Copy>`).
 
 The approximation above is due to the fact that when user-defined types are
 involved the serialization type might not be expressible in source code: for
-example, `S(Rc<Vec<usize>>)` has [`SerType`] equal to `Self`, but its
-serialization type is actually `S(Box<[usize]>)` as the [`Rc`] is erased and the
-[`Vec`] is normalized to a boxed slice. The property we maintain is that the
+example, the type `S` declared as `struct S(Rc<Vec<usize>>)`, which has no type
+parameters, has [`SerType`] equal to `Self`, but its serialization type is
+actually `S(Box<[usize]>)` as the [`Rc`] is erased and the [`Vec`] is
+normalized to a boxed slice. The property we maintain is that the
 [`TypeHash`] is computed on the actual serialization type, so user-defined types
 with the same serialization type can be deserialized interchangeably.
 
@@ -1641,9 +1661,12 @@ More precisely, given a user-defined type `T`:
   parameter `Pᵢ` with the serialization type of `Tᵢ`; the deserialization type
   is obtained instead by resolving each ε-copy type parameter `Pᵢ` with the
   deserialization type of `Tᵢ`. (Note that the first rule still applies, so if
-  `Tᵢ` is zero-copy, but not primitive, its deserialization type is `&Tᵢ`.) See
-  [ε-copy and full-copy parameters](#ε-copy--full-copy-fields-and-parameters)
-  for the definition of ε-copy parameters.
+  `Tᵢ` is zero-copy, but not ε-copy deserialized by value, its deserialization
+  type is `&Tᵢ`.) Lifetime parameters are the same in the serialization type,
+  whereas in the deserialization type the ε-copy ones are replaced with its
+  lifetime. See [ε-copy and full-copy
+  parameters](#ε-copy--full-copy-fields-and-parameters) for the definition of
+  ε-copy parameters.
 
 For standard types, we have:
 
