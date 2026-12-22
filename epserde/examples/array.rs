@@ -42,7 +42,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Do an ε-copy deserialization (which will be a zero-copy deserialization)
     let eps = <[i32; 10]>::deserialize_eps(cursor.as_bytes())?;
     println!(
-        "ε-copy deserialization: returns the associated deserialization type {}",
+        "ε-copy deserialization: returns the deserialization type {}",
         core::any::type_name::<DeserType<'_, [i32; 10]>>(),
     );
     println!("Value: {:x?}", eps);

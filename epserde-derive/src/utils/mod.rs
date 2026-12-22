@@ -73,7 +73,7 @@ pub(crate) fn type_diag_span(ty: &syn::Type) -> proc_macro2::Span {
 /// More in detail, returns a tuple containing:
 ///
 /// - the identifiers of type and const parameters, in order of appearance (used
-///   to generate associated (de)serialization type generics);
+///   to generate the generics of the (de)serialization types);
 ///
 /// - the identifiers of type parameters as a set (used to identify fields whose
 ///   type is a type parameter);

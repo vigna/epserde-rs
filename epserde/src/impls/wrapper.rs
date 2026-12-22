@@ -4,7 +4,7 @@
  * SPDX-License-Identifier: Apache-2.0 OR MIT
  */
 
-//! Implementations for references and wrappers.
+//! Implementations for references and smart pointers.
 //!
 //! This module provides implementations of serialization traits for (mutable)
 //! references. Moreover, it provides (de)serialization support for [`Box`],
@@ -12,10 +12,10 @@
 //! `no_std` builds; [`Arc`] requires a target with atomic pointers).
 //!
 //! While references have the obvious semantics (we serialize the referred
-//! value), wrappers are supported by erasure: if a type parameter has value
-//! `Box<T>`, `Rc<T>`, or `Arc<T>`, we serialize `T` in its place (with the
-//! exception of boxed slices and `Box<str>`, which have their own treatment
-//! in [`boxed_slice`] and [`string`]).
+//! value), smart pointers are supported by erasure: if a type parameter has
+//! value `Box<T>`, `Rc<T>`, or `Arc<T>`, we serialize `T` in its place (with
+//! the exception of boxed slices and `Box<str>`, which have their own
+//! treatment in [`boxed_slice`] and [`string`]).
 //!
 //! Upon deserialization, if the type parameter is `T` we deserialize `T`, but
 //! if it is `Box<T>`, `Rc<T>`, or `Arc<T>` we deserialize `T` and then wrap
@@ -102,8 +102,8 @@ macro_rules! impl_ser {
     ($type:ty) => {
         impl<T: SerInner> SerInner for $type {
             type SerType = T::SerType;
-            // Wrappers and references are never zero-copy, regardless of T:
-            // they carry a pointer and do not implement CopyType.
+            // Smart pointers and references are never zero-copy, regardless
+            // of T: they carry a pointer and do not implement CopyType.
             crate::chain_constants!(T);
 
             #[inline(always)]

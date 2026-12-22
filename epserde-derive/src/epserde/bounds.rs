@@ -20,8 +20,8 @@ use syn::{
 use super::EpserdeContext;
 use crate::utils::type_diag_span;
 
-/// Adds to the where clauses of the implementations the predicates that make the
-/// associated (de)serialization types well formed.
+/// Adds to the where clauses of the implementations the predicates that make
+/// the (de)serialization types well formed.
 ///
 /// The predicates of the type are the bounds in the list of its parameters and
 /// the predicates on types of its where clause. They must hold also after the
@@ -342,7 +342,7 @@ impl<F: Fn(&syn::Ident) -> syn::Type> Fold for ParamSubst<'_, F> {
 
 /// Generates generics for the deserialization type by replacing ε-copy
 /// lifetime parameters with the lifetime of the deserialization type, and
-/// ε-copy type parameters with their associated deserialization type.
+/// ε-copy type parameters with their deserialization type.
 pub(crate) fn gen_generics_for_deser_type(
     ctx: &EpserdeContext,
     eps_params: &HashSet<&syn::Ident>,
@@ -366,7 +366,7 @@ pub(crate) fn gen_generics_for_deser_type(
 }
 
 /// Generates generics for the serialization type by replacing every
-/// [replaceable] parameter with its associated serialization type. Lifetime
+/// [replaceable] parameter with its serialization type. Lifetime
 /// parameters are left untouched.
 ///
 /// [replaceable]: crate::epserde::classify::collect_repl_param_occs

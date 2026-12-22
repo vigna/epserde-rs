@@ -217,8 +217,9 @@ pub(crate) fn std_align_hash<T: ZeroCopy>(
     *offset_of += core::mem::size_of::<T>();
 }
 
-/// A trait providing the desired alignment of zero-copy types in serialized
-/// data.
+/// A trait providing the _padding boundary_ of zero-copy types: the serialized
+/// data of a zero-copy type starts at a position that is a multiple of its
+/// padding boundary.
 ///
 /// We use the constant [`PadTo::PAD_TO`] to generate padding
 /// before storing a zero-copy type. Note that this is different from the
@@ -250,8 +251,8 @@ pub(crate) fn std_align_hash<T: ZeroCopy>(
     note = "if `{Self}` is a type parameter, restrict it with `ZeroCopy`"
 )]
 pub trait PadTo: Sized {
-    /// The alignment (in bytes) to which this type must be padded in
-    /// serialized data.
+    /// The padding boundary (in bytes) of this type: its serialized data
+    /// starts at a position that is a multiple of this value.
     ///
     /// The value must be a power of two; the value one (used by zero-sized
     /// types such as [`PhantomData`]) imposes no alignment.

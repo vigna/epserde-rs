@@ -29,7 +29,7 @@ struct StructParam<A, B> {
 struct Data<A> {
     a: A,
     /// The type of this field does not contain type parameters, so the field
-    /// will be fully copied.
+    /// is full-copy.
     b: Vec<i32>,
 }
 
@@ -98,7 +98,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Do an ε-copy deserialization
     let eps = Type::deserialize_eps(cursor.as_bytes())?;
     println!(
-        "ε-copy deserialization: returns the associated deserialization type {}",
+        "ε-copy deserialization: returns the deserialization type {}",
         core::any::type_name::<DeserType<'_, Type>>(),
     );
     println!("Value: {:x?}", eps);

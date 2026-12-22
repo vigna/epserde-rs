@@ -70,7 +70,7 @@
 //! shape.serialize(&mut cursor)?;
 //!
 //! // No unsafe code: points is ε-copy deserialized as a &[Point], and
-//! // flags is fully deserialized as a Vec<bool>, whose elements are validated
+//! // flags is full-copy deserialized as a Vec<bool>, with validated elements
 //! let eps = <Shape<Vec<Point>>>::deserialize_eps(cursor.as_bytes())?;
 //! assert_eq!(eps.points, shape.points.as_slice());
 //! assert_eq!(eps.name, "segment");
@@ -296,11 +296,11 @@
 //! `Vec<T>` has the attribute `#[epserde(no_bit_scan)]`, the attributes of a
 //! type with a field of type `Holder<bool>` report an error.
 //!
-//! # Reserialization
+//! # Re-serialization
 //!
-//! A value ε-copy deserialized from the output of a serialization can be
-//! serialized again with the same version of the compiler, yielding the same
-//! bytes.
+//! A value deserialized, full-copy or ε-copy, from the output of a
+//! serialization can be serialized again with the same version of the
+//! compiler, yielding the same bytes.
 //!
 //! # Hand-written code
 //!

@@ -201,7 +201,7 @@ fn gen_where_clause(
             syn::parse_quote!(#field_type: #trait_bound)
         } else {
             // In deep-copy types bounds are propagated on the
-            // associated serialization types
+            // serialization types
             syn::parse_quote!(#field_type: ::epserde::ser::SerInner<SerType: #trait_bound>)
         });
     }

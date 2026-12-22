@@ -499,8 +499,8 @@ there is no need to copy the field. Nonetheless, deserialization creates a new
 structure `MyStruct`, ε-copying the original data. The second call creates a
 full copy instead. We can write methods for our structure that will work for the
 ε-copied version: we just have to take care that they are defined in a way that
-will work both on the original type parameter and on its deserialization
-associated type; we can also use `type` to reduce the clutter:
+will work both on the original type parameter and on its deserialization type;
+we can also use `type` to reduce the clutter:
 
 ```rust
 # use epserde::prelude::*;
@@ -933,8 +933,8 @@ let t: Data<&[i32]> = <Data<Box<[i32]>>>::deserialize_eps(b.as_ref())?;
 By default the derive substitutes every occurrence of a type parameter with its
 deserialization type, and deserializes every field by ε-copy
 deserialization if it contains some type parameter. The field-level attribute
-`#[epserde(force_full_copy)]` opts a specific field out of that default: the field is
-fully deserialized.
+`#[epserde(force_full_copy)]` opts a specific field out of that default: the
+field is full-copy deserialized.
 
 ```rust
 # use epserde::prelude::*;
@@ -1253,14 +1253,14 @@ the [schema] of the serialized data, and thus require the feature `schema`
 
 ## Notes on standard types
 
-### References and wrappers
+### References and smart pointers
 
-You can serialize using just a (mutable) reference. Moreover, wrappers such as
-[`Box`], [`Rc`], and [`Arc`] are supported by _erasure_—they are removed from
-the serialization type, and they can be reinstated at deserialization if you
-require them; they cannot be elements of sequences, as they do not implement
-[`CopyType`]. Please see the documentation of the [`wrapper`] module for more
-details.
+You can serialize using just a (mutable) reference. Moreover, smart pointers
+such as [`Box`], [`Rc`], and [`Arc`] are supported by _erasure_—they are removed
+from the serialization type, and they can be reinstated at deserialization if
+you require them; they cannot be elements of sequences or arrays, as they do not
+implement [`CopyType`]. Please see the documentation of the [`wrapper`] module
+for more details.
 
 ### Vectors and boxed slices
 
@@ -1403,19 +1403,20 @@ types into references to slices, so implementations can be written for
 `AsRef<[·]>` and will work both on the original and the deserialized instance.
 The serialization type is obtained after some normalization and erasure:
 references to slices and iterators are serialized for convenience as boxed
-slices, and wrappers such as [`Rc`] are erased.
+slices, and smart pointers such as [`Rc`] are erased.
 
 Being zero-copy or deep-copy decides how the type will be treated upon
 deserialization. Instances of zero-copy types are ε-copy deserialized as a
 reference, whereas instances of deep-copy types are always recursively
 deserialized in allocated memory.
 
-Sequences of zero-copy types are ε-copy deserialized using a reference to a
-slice, whereas sequences of deep-copy types are deserialized in allocated memory
-(to sequences of the deserialization types). It is important to remark that you
-cannot serialize a sequence whose elements are of a type that implements neither
-[`ZeroCopy`] nor [`DeepCopy`], such as a smart pointer (see the following
-section and the [`CopyType`] documentation for a deeper explanation).
+Sequences (vectors and boxed slices) of zero-copy types are ε-copy deserialized
+using a reference to a slice, whereas sequences of deep-copy types are
+deserialized in allocated memory (to sequences of the deserialization types). It
+is important to remark that you cannot serialize a sequence or an array whose
+elements are of a type that implements neither [`ZeroCopy`] nor [`DeepCopy`],
+such as a smart pointer (see the following section and the [`CopyType`]
+documentation for a deeper explanation).
 
 Logically, zero-copy types should be deserialized to references, and this indeed
 happens in most cases, and certainly in the derived code: however, _primitive
@@ -1480,8 +1481,8 @@ instead of copying it: we call this process _ε-copy deserialization_.
 
 The traits concerning serialization are in the module [`ser`], those concerning
 deserialization in the module [`deser`], and those describing types (copy
-types, hashes) in the module [`traits`]. Sequences select the code for
-zero-copy or deep-copy elements through the helper traits [`SerHelper`],
+types, hashes) in the module [`traits`]. Sequences and arrays select the code
+for zero-copy or deep-copy elements through the helper traits [`SerHelper`],
 [`DeserHelper`], [`DeserFullHelper`], and [`DeserEpsHelper`], which generic code
 serializing or deserializing sequences of a type parameter `T` needs in its
 bounds (e.g., `[T]: SerHelper<<T as CopyType>::Copy>`).
@@ -1530,9 +1531,10 @@ zeros; a reference to the sequence is then a valid reference to an instance of
 the type. This happens because `repr(C)` guarantees a fixed memory layout, and
 because the type does not contain any reference to other data.
 
-Note that the elements of sequences (vectors, boxed slices, slices, arrays, and
-iterators) must implement [`CopyType`], whereas the fields of a deep-copy type
-can be of a type without such an implementation, such as `Rc<Vec<usize>>`.
+Note that the elements of sequences (vectors, boxed slices, and slices), of
+arrays, and of iterators must implement [`CopyType`], whereas the fields of a
+deep-copy type can be of a type without such an implementation, such as
+`Rc<Vec<usize>>`.
 
 ### ε-copy / full-copy fields and parameters
 
@@ -1590,7 +1592,7 @@ strings to `Box<str>`, and erases references and smart pointers.
 
 In general the serialization type of a type is the type itself, but there is
 some normalization and erasure involved (e.g., vectors become boxed slices,
-strings become `Box<str>`, and some wrappers such as [`Rc`] are erased).
+strings become `Box<str>`, and smart pointers such as [`Rc`] are erased).
 Moreover, a few types that are not really serializable have a convenience
 serialization type (e.g., iterators become boxed slices through the wrapper
 [`SerIter`]).
@@ -1693,7 +1695,7 @@ For standard types, we have:
 
 Note that the normalization and erasure rules give some latitude in the choice
 of the deserializing type: for example, if you serialized a `Vec<T>`, you can
-deserialize it fully as a `Box<[T]>`, or an `Rc<Box<[T]>>`, or ε-copy
+full-copy deserialize it as a `Box<[T]>`, or an `Rc<Box<[T]>>`, or ε-copy
 deserialize it as an `Arc<Vec<T>>`, obtaining an `Arc<&[T]>` if `T` is
 zero-copy.
 
@@ -1715,8 +1717,8 @@ list. Note that by making all fields full-copy one can always obtain stability,
 provided that their types support full-copy deserialization, but losing the
 usefulness of ε-copy deserialization.
 
-The first and foremost cause of instability is a sequence whose element type is
-a type parameter, in an ε-copy field:
+The first and foremost cause of instability is a sequence or an array whose
+element type is a type parameter, in an ε-copy field:
 
 ```ignore
 # use epserde::prelude::*;
@@ -1819,7 +1821,7 @@ deserializing type `D` on a stored value serialized with serializing type `S` is
 that they have the same serialization type, that is, the [type hash] of
 [`D::SerType`] is equal to that of [`S::SerType`]. This gives some latitude in
 the choice of the deserializing type—for example, a boxed slice instead of a
-vector for an ε-copy parameter, or creating wrapper types such as [`Rc`] on the
+vector for an ε-copy parameter, or creating smart pointers such as [`Rc`] on the
 fly.
 
 There are now two types of deserialization, to which two different _deserialized
@@ -1846,8 +1848,8 @@ changes the serialization type: the serialization type of `DeserType<'_, D>` is 
 that of `D`, as the references, slices, and string slices introduced by ε-copy
 deserialization have the same serialization type as the types they replace.
 Thus, a value deserialized from the output of a serialization, full-copy or
-ε-copy, can be serialized again, yielding the same bytes, as padding bytes are
-always written as zeros.
+ε-copy, can be serialized again with the same version of the compiler, yielding
+the same bytes, as padding bytes are always written as zeros.
 
 Whichever method you invoke on `D`, deserialization will happen only if the type
 hash of [`D::SerType`] matches that of [`S::SerType`], and the same must happen

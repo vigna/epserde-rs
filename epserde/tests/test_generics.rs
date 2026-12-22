@@ -134,7 +134,7 @@ fn test_types_zero_copy_param() {
     let _test: DeserType<'_, ZeroCopyParam<[i32; 4]>> = &ZeroCopyParam { data: [1, 2, 3, 4] };
 }
 
-// Check that bounds are propagated to associated (de)serialization types.
+// Check that bounds are propagated to (de)serialization types.
 #[allow(dead_code)]
 #[derive(Epserde, Copy, Debug, PartialEq, Eq, Clone)]
 #[repr(align(8))]
