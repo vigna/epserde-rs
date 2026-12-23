@@ -65,6 +65,36 @@ struct ViewOf<'a, T: ZeroCopy> {
     data: &'a [T],
 }
 
+// A type parameter occurring both inside a reference and as the type of a
+// field: it must be declared full-copy, or the field must be marked
+#[derive(Epserde, Debug, PartialEq, Clone)]
+#[epserde(full_copy(T))]
+struct SliceAndValue<'a, T: ZeroCopy> {
+    data: &'a [T],
+    value: T,
+}
+
+#[derive(Epserde, Debug, PartialEq, Clone)]
+struct SliceAndMarkedValue<'a, T: ZeroCopy> {
+    data: &'a [T],
+    #[epserde(force_full_copy)]
+    value: T,
+}
+
+// The reference is in the type of the field
+#[derive(Epserde, Debug, PartialEq, Clone)]
+#[epserde(full_copy(T))]
+struct NestedSlice<'a, T: ZeroCopy> {
+    inner: SliceAndValue<'a, T>,
+}
+
+// An occurrence inside a reference in a PhantomData is not a conflict
+#[derive(Epserde, Debug, PartialEq, Clone)]
+struct PhantomRef<'a, T: 'a> {
+    marker: PhantomData<&'a T>,
+    value: T,
+}
+
 // A parameter bounded by a lifetime parameter
 #[derive(Epserde, Debug, PartialEq, Clone)]
 struct WithBound<'a, T: 'a> {
@@ -277,6 +307,48 @@ fn test_slice_of_param() -> Result<()> {
         value
     );
     assert_eq!(<ViewOf<u32>>::EPS_ALIGN_OF, 4);
+    Ok(())
+}
+
+#[test]
+fn test_param_in_ref_and_field() -> Result<()> {
+    // Header is ε-copy deserialized as a reference
+    let header = Header {
+        version: 1,
+        valid: true,
+        len: 2,
+    };
+    let headers = [header, header];
+
+    let value = SliceAndValue {
+        data: &headers[..],
+        value: header,
+    };
+    let cursor = ser(&value)?;
+    let eps: SliceAndValue<Header> = <SliceAndValue<Header>>::deserialize_eps(cursor.as_bytes())?;
+    assert_eq!(eps, value);
+
+    let marked = SliceAndMarkedValue {
+        data: &headers[..],
+        value: header,
+    };
+    let cursor = ser(&marked)?;
+    let eps: SliceAndMarkedValue<Header> =
+        <SliceAndMarkedValue<Header>>::deserialize_eps(cursor.as_bytes())?;
+    assert_eq!(eps, marked);
+
+    let nested = NestedSlice { inner: value };
+    let cursor = ser(&nested)?;
+    let eps: NestedSlice<Header> = <NestedSlice<Header>>::deserialize_eps(cursor.as_bytes())?;
+    assert_eq!(eps, nested);
+
+    let phantom = PhantomRef {
+        marker: PhantomData,
+        value: vec![1_u64, 2],
+    };
+    let cursor = ser(&phantom)?;
+    let eps: PhantomRef<&[u64]> = <PhantomRef<Vec<u64>>>::deserialize_eps(cursor.as_bytes())?;
+    assert_eq!(eps.value, phantom.value);
     Ok(())
 }
 

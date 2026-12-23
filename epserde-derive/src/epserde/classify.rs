@@ -22,10 +22,16 @@ use crate::utils::{lifetimes_in, type_diag_span};
 /// inside `PhantomData` nor by one occurring only in a projection such as
 /// `T::Assoc` or `<T as Trait>::Assoc` (not a bare `T`). The name reflects that
 /// such a parameter is a candidate for replacement by `SerType`/`DeserType`.
+///
+/// An occurrence inside a reference does not make a parameter replaceable,
+/// either: ε-copy deserialization returns a reference to the serialized data,
+/// which contains values of the original type, so the parameter must be left
+/// verbatim. Such parameters are recorded into `ref_out`.
 pub(crate) fn collect_repl_param_occs<'a>(
     ty: &syn::Type,
     type_params: &HashSet<&'a syn::Ident>,
     out: &mut HashSet<&'a syn::Ident>,
+    ref_out: &mut HashSet<&'a syn::Ident>,
     inside_phantom: bool,
 ) {
     match ty {
@@ -52,6 +58,7 @@ pub(crate) fn collect_repl_param_occs<'a>(
                                     t,
                                     type_params,
                                     out,
+                                    ref_out,
                                     descend_inside_phantom,
                                 );
                             }
@@ -60,6 +67,7 @@ pub(crate) fn collect_repl_param_occs<'a>(
                                     &a.ty,
                                     type_params,
                                     out,
+                                    ref_out,
                                     descend_inside_phantom,
                                 );
                             }
@@ -71,13 +79,28 @@ pub(crate) fn collect_repl_param_occs<'a>(
         }
         syn::Type::Tuple(t) => {
             for e in &t.elems {
-                collect_repl_param_occs(e, type_params, out, inside_phantom);
+                collect_repl_param_occs(e, type_params, out, ref_out, inside_phantom);
             }
         }
-        syn::Type::Array(a) => collect_repl_param_occs(&a.elem, type_params, out, inside_phantom),
-        syn::Type::Slice(s) => collect_repl_param_occs(&s.elem, type_params, out, inside_phantom),
-        syn::Type::Paren(p) => collect_repl_param_occs(&p.elem, type_params, out, inside_phantom),
-        syn::Type::Group(g) => collect_repl_param_occs(&g.elem, type_params, out, inside_phantom),
+        syn::Type::Array(a) => {
+            collect_repl_param_occs(&a.elem, type_params, out, ref_out, inside_phantom)
+        }
+        syn::Type::Slice(s) => {
+            collect_repl_param_occs(&s.elem, type_params, out, ref_out, inside_phantom)
+        }
+        syn::Type::Paren(p) => {
+            collect_repl_param_occs(&p.elem, type_params, out, ref_out, inside_phantom)
+        }
+        syn::Type::Group(g) => {
+            collect_repl_param_occs(&g.elem, type_params, out, ref_out, inside_phantom)
+        }
+        syn::Type::Reference(r) => {
+            // The parameters occurring by themselves inside the reference,
+            // and those inside a further reference
+            let mut nested = HashSet::new();
+            collect_repl_param_occs(&r.elem, type_params, ref_out, &mut nested, inside_phantom);
+            ref_out.extend(nested);
+        }
         _ => {}
     }
 }
@@ -89,7 +112,7 @@ pub(crate) fn collect_repl_param_occs<'a>(
 /// [replaceable]: crate::epserde::classify::collect_repl_param_occs
 pub(crate) fn has_repl_param(ty: &syn::Type, type_params: &HashSet<&syn::Ident>) -> bool {
     let mut out: HashSet<&syn::Ident> = HashSet::new();
-    collect_repl_param_occs(ty, type_params, &mut out, false);
+    collect_repl_param_occs(ty, type_params, &mut out, &mut HashSet::new(), false);
     !out.is_empty()
 }
 
@@ -115,6 +138,13 @@ pub(crate) struct FieldClassification<'a> {
     ///
     /// [replaceable]: collect_repl_param_occs
     pub(crate) full_params: HashSet<&'a syn::Ident>,
+    /// The parameters occurring inside a reference in some field. They are
+    /// full-copy, too, as the deserialization type leaves them verbatim, but
+    /// they are not [replaceable], so they are recorded separately, and used
+    /// only for the ε/full conflict diagnostic.
+    ///
+    /// [replaceable]: collect_repl_param_occs
+    pub(crate) ref_params: HashSet<&'a syn::Ident>,
     /// All the [replaceable] parameters of an ε-copy field, including those
     /// listed in `#[epserde(full_copy(...))]`. For ε-copy fields the field-type
     /// bound is suppressed in the `Deser` and `DeserEpsInner`
@@ -203,7 +233,13 @@ impl<'a> FieldClassification<'a> {
                 .collect();
 
         let mut field_occ = HashSet::new();
-        collect_repl_param_occs(field_type, &ctx.repl_params, &mut field_occ, false);
+        collect_repl_param_occs(
+            field_type,
+            &ctx.repl_params,
+            &mut field_occ,
+            &mut self.ref_params,
+            false,
+        );
 
         if force_full_copy_field {
             // The field is marked with force_full_copy, so all its parameters
@@ -409,6 +445,9 @@ fn push_seq_deep_idents(
 /// The members of `full_params` listed in `#[epserde(full_copy(...))]` never
 /// cause an output, as they are not in `eps_params`: the intersection contains
 /// only ε-copy parameters that also occur in a full-copy field.
+///
+/// The function is used also for the conflicts with the parameters occurring
+/// inside a reference, which are passed as `full_params`.
 pub(crate) fn push_conflict_idents(
     eps_params: &HashSet<&syn::Ident>,
     full_params: &HashSet<&syn::Ident>,

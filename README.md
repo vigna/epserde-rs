@@ -227,29 +227,8 @@ These are the main limitations you should be aware of before choosing to use
   get a field of type `&[T]` after deserialization, so you must write your code
   in a way that works for both types (e.g., by using `AsRef<[T]>`).
 
-- The [checked methods](#checked-and-unchecked-methods) validate in
-  linear time strings and sequences of zero-copy values whose type has invalid
-  bit patterns (e.g., vectors of booleans).
-
-- Serialization copies the values of zero-copy types with [padding] to replace
-  the padding with zeros, so it can be up to twice as slow as that of types
-  without padding, whose values are written directly from memory.
-
 - The serialized format depends on the endianness and on the pointer width
   (the size of `usize`).
-
-- Sharing is not preserved: ε-serde serializes what references and smart
-  pointers point to, so a value reachable through several smart pointers (e.g.,
-  two clones of an [`Rc`]) is serialized once for each of them, and
-  deserialized as separate values.
-
-- ε-serde is not intended for long-lived archival: any change to a type (e.g.,
-  renaming a field, reordering the variants of an enum, or moving the type to
-  another module) makes the data serialized before unreadable.
-
-- ε-serde does not guarantee the integrity of the data: the [checked
-  methods](#checked-and-unchecked-methods) are safe on any input, but corrupted
-  data can be read as a valid value different from the one that was serialized.
 
 ## Who
 
@@ -999,6 +978,12 @@ The support for references is limited:
   with a field of type `&'static [u8]` does not compile, as the type of the
   field would be the same in the deserialization type;
 
+- a type parameter inside a reference, such as `T` in `&'a [T]`, is not replaced
+  in the deserialization type: if it is also the type of another field, or if
+  the reference is in the type of a field (e.g., `Slice<'a, T>`, where `Slice`
+  has a field of type `&'a [T]`), it must be listed in the type-level attribute
+  [`#[epserde(full_copy(T))]`](#pinning-a-field-with-force_full_copy);
+
 - a field of type `Vec<u8>` is read in full also in a structure with lifetime
   parameters, as its deserialization type `&[u8]` is not `Vec<u8>`: to reference
   the serialized data, the type of a field must be a reference, or a type
@@ -1576,12 +1561,17 @@ lifetime parameter and does not contain type parameters outside those listed in
 the type-level attribute `#[epserde(full_copy(T, U, …))]`, or it is marked with
 `#[epserde(force_full_copy)]`. A field is _ε-copy_ otherwise. A type parameter
 `T` is _full-copy_ if it is listed in `#[epserde(full_copy(T, U, …))]` or it
-appears in a full-copy field, and is _ε-copy_ if it appears in an ε-copy field
-and is not listed. Occurrences in a [`PhantomData`], in a projection such as
+appears in a full-copy field or inside a reference, and is _ε-copy_ if it
+appears, outside of references, in an ε-copy field and is not listed.
+Occurrences in a [`PhantomData`], in a projection such as
 `T::Assoc`, or listed in the type-level attribute `#[epserde(phantom(T, U, …))]`
 are not accounted for. A type parameter can be both ε-copy and full-copy only if
 its deserialization type is the parameter itself (e.g., it has the bound `T:
 for<'a> Deser<Type<'a> = T>`), and a special diagnostic is emitted otherwise.
+Inside a reference a type parameter is full-copy because the deserialized
+reference points to values of the original type in the serialized data: for
+example, `T` is full-copy in a field of type `&'a [T]`, even if the field is
+ε-copy.
 Analogously, a lifetime parameter is _ε-copy_ if it appears in an ε-copy field,
 and then it cannot appear in a full-copy field.
 

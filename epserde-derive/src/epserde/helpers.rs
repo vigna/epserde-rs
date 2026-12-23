@@ -101,7 +101,16 @@ pub(crate) fn gen_epserde_parts(
         &cls.eps_field_spans,
         &mut conflict_params,
     );
-    let fixed_point_check = gen_fixed_point_check(&conflict_params);
+    // The same happens for an ε-copy parameter that occurs also inside a
+    // reference, where it is left verbatim, but the remedies are different
+    let mut ref_conflict_params: Vec<syn::Ident> = vec![];
+    push_conflict_idents(
+        &cls.eps_params,
+        &cls.ref_params,
+        &cls.eps_field_spans,
+        &mut ref_conflict_params,
+    );
+    let fixed_point_check = gen_fixed_point_check(&conflict_params, &ref_conflict_params);
     // The assertions of ε-copy deserialization do not concern a type that
     // supports full-copy deserialization only
     let seq_deep_check = if ctx.attrs.deser_eps {

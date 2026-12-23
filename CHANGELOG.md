@@ -105,7 +105,9 @@ serialization, the methods ending with `_unchecked` avoid that cost.
   containing a reference supports ε-copy deserialization only. The lifetime of a
   reference must be a parameter of the type, a replaced lifetime parameter
   cannot occur in a field marked `#[epserde(force_full_copy)]`, and zero-copy
-  types cannot have lifetime parameters.
+  types cannot have lifetime parameters. A type parameter inside a reference is
+  full-copy: if it occurs also in an ε-copy field, outside of references, an
+  error suggests to list it in `#[epserde(full_copy(...))]`.
 
 - `TypeHash` is implemented for `&T` and `&mut T`, so that `PhantomData<&'a
   T>` can be used as a marker for a lifetime parameter.

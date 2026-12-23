@@ -1,0 +1,47 @@
+error[E0277]: type parameter `T` is both full-copy and ε-copy (it appears both inside a reference and, outside of references, in an ε-copy field)
+  --> tests/fail/ref_param_and_eps_copy.rs:13:12
+   |
+13 |     value: T,
+   |            ^ this occurrence of `T` in an ε-copy field conflicts with its use inside a reference
+   |
+   = help: the trait `epserde::deser::EitherInRefOrEpsCopy<T>` is not implemented for `<T as Deser>::Type<'_>`
+   = note: a type parameter inside a reference is full-copy, as the reference points to values of type `T` in the serialized data
+   = note: consider listing the parameter in `#[epserde(full_copy(T))]` on the type
+   = note: alternatively, mark the ε-copy field with `#[epserde(force_full_copy)]`, if its type mentions no lifetime parameter
+note: required by a bound in `__epserde__ref__param__check`
+  --> tests/fail/ref_param_and_eps_copy.rs:10:10
+   |
+10 | #[derive(Epserde)]
+   |          ^^^^^^^ required by this bound in `__epserde__ref__param__check`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+
+error[E0308]: `?` operator has incompatible types
+  --> tests/fail/ref_param_and_eps_copy.rs:10:10
+   |
+10 | #[derive(Epserde)]
+   |          ^^^^^^^ expected `&[<T as Deser>::Type<'_>]`, found `&[T]`
+11 | struct SliceAndValue<'a, T: ZeroCopy> {
+   |                          - found this type parameter
+   |
+   = note: `?` operator cannot convert from `&[T]` to `&[<T as Deser>::Type<'__epserde__deser__eps>]`
+   = note: expected reference `&[<T as Deser>::Type<'__epserde__deser__eps>]`
+              found reference `&[T]`
+   = note: this error originates in the derive macro `Epserde` (in Nightly builds, run with -Z macro-backtrace for more info)
+help: consider further restricting this bound
+   |
+11 | struct SliceAndValue<'a, T: ZeroCopy<Type<'__epserde__deser__eps> = T>> {
+   |                                     ++++++++++++++++++++++++++++++++++
+
+error[E0277]: the type of a field in the deserialization type is `&[<T as Deser>::Type<'__epserde__long>]`, but it should be `&'__epserde__long [T]`
+  --> tests/fail/ref_param_and_eps_copy.rs:12:11
+   |
+12 |     data: &'a [T],
+   |           ^ this field has type `&[<T as Deser>::Type<'__epserde__long>]` in the deserialization type
+   |
+   = help: the trait `epserde::deser::SlotConsistent<&'__epserde__long [T]>` is not implemented for `&[<T as Deser>::Type<'__epserde__long>]`
+   = note: the type of a full-copy field must be the same in the deserialization type: if it contains an associated type of a type parameter, consider adding a bound with `#[epserde(bound(deser = "..."))]` on its deserialization type
+note: required by a bound in `epserde::deser::__check_slot`
+  --> src/deser/mod.rs
+   |
+   | pub fn __check_slot<Slot: SlotConsistent<Expected>, Expected>(
+   |                           ^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `__check_slot`

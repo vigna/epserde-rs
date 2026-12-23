@@ -1667,6 +1667,24 @@ pub trait EitherFullOrEpsCopy<T: ?Sized> {}
 
 impl<T: ?Sized> EitherFullOrEpsCopy<T> for T {}
 
+/// Analogous to [`EitherFullOrEpsCopy`], for a type parameter that occurs both
+/// inside a reference and, outside of references, in an ε-copy field.
+///
+/// The deserialization type leaves verbatim a type parameter occurring inside a
+/// reference, as the reference points to values of the original type in the
+/// serialized data.
+#[diagnostic::on_unimplemented(
+    message = "type parameter `{T}` is both full-copy and ε-copy (it appears both inside a reference and, outside of references, in an ε-copy field)",
+    label = "this occurrence of `{T}` in an ε-copy field conflicts with its use inside a reference",
+    note = "a type parameter inside a reference is full-copy, as the reference points to values of type `{T}` in the serialized data",
+    note = "consider listing the parameter in `#[epserde(full_copy({T}))]` on the type",
+    note = "alternatively, mark the ε-copy field with `#[epserde(force_full_copy)]`, if its type mentions no lifetime parameter"
+)]
+#[doc(hidden)]
+pub trait EitherInRefOrEpsCopy<T: ?Sized> {}
+
+impl<T: ?Sized> EitherInRefOrEpsCopy<T> for T {}
+
 /// Marker trait asserting that a type parameter used as a (possibly nested)
 /// element of a literal vector, boxed slice, or array in an ε-copy field is
 /// deep-copy, as required for ε-copy stability.

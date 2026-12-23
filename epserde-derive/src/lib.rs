@@ -113,19 +113,23 @@ mod utils;
 /// Each field of a deep-copy type is either _ε-copy_ or _full-copy_. By
 /// default, a field is ε-copy if its type mentions a [lifetime parameter], or a
 /// type parameter by itself, that is, not only inside a projection such as
-/// `T::Assoc` or inside `PhantomData<…>`; all other fields are full-copy, as
-/// there is nothing to replace in their types. ε-copy deserialization
-/// deserializes the ε-copy fields by ε-copy, and reads the full-copy fields in
-/// full, as full-copy deserialization does.
+/// `T::Assoc`, a reference, or `PhantomData<…>`; all other fields are
+/// full-copy, as there is nothing to replace in their types. ε-copy
+/// deserialization deserializes the ε-copy fields by ε-copy, and reads the
+/// full-copy fields in full, as full-copy deserialization does.
 ///
 /// Type parameters are classified in the same way: a parameter is _ε-copy_ if
 /// it occurs by itself in an ε-copy field, and _full-copy_ if it occurs by
-/// itself in a full-copy field. In `Deser::Type<'a>` an ε-copy parameter `T` is
+/// itself in a full-copy field, or inside a reference: a reference in the
+/// deserialization type points to values of the original type in the serialized
+/// data (e.g., `T` is full-copy in a field of type `&'a [T]`, even if the field
+/// is ε-copy). In `Deser::Type<'a>` an ε-copy parameter `T` is
 /// replaced with `<T as Deser>::Type<'a>`, and a lifetime parameter mentioned
 /// in an ε-copy field with `'a`, whereas the types of the full-copy fields are
 /// the same. A parameter can thus be both ε-copy and full-copy only if it is
 /// its own deserialization type, which requires the bound
-/// `T: for<'a> Deser<Type<'a> = T>`.
+/// `T: for<'a> Deser<Type<'a> = T>`. If one of the occurrences is inside a
+/// reference, use instead one of the two attributes below.
 ///
 /// Two attributes change the default: the field attribute [`force_full_copy`]
 /// makes a field full-copy, and the type attribute [`full_copy(...)`] declares
@@ -230,6 +234,21 @@ mod utils;
 /// [`DeserFullInner`] never holds. The lifetime of a reference must be a
 /// parameter of the type, as the type of a field without parameters is not
 /// modified in the deserialization type.
+///
+/// A type parameter inside a reference is [full-copy][Full-copy parameters]. If
+/// it is also the type of another field, list it in [`full_copy(...)`]:
+///
+/// ```ignore
+/// #[derive(Epserde)]
+/// #[epserde(full_copy(T))]
+/// struct Slice<'a, T: ZeroCopy> {
+///     data: &'a [T],  // &'b [T] in Deser::Type<'b>
+///     default: T,     // full-copy
+/// }
+/// ```
+///
+/// The same attribute is necessary on a type with a field of type
+/// `Slice<'a, T>`.
 ///
 /// The deserialization type must be covariant in its lifetime, so the type
 /// must be covariant in the lifetime parameters that are replaced; the

@@ -33,33 +33,59 @@ use crate::utils::type_diag_span;
 /// the hint recommends adding `force_full_copy`, so underlining a field that
 /// already has it would be contradictory.
 ///
+/// The parameters in `ref_conflict_params` are ε-copy, but they occur also
+/// inside a reference, where the deserialization type leaves them verbatim. The
+/// assertion is the same, but it uses the trait `EitherInRefOrEpsCopy`, whose
+/// message suggests the remedies for this case.
+///
 /// Returns an empty token stream when there are no conflicts.
 ///
 /// [`push_conflict_idents`]: super::classify::push_conflict_idents
 /// [replaceable]: crate::epserde::classify::collect_repl_param_occs
-pub(crate) fn gen_fixed_point_check(conflict_params: &[syn::Ident]) -> proc_macro2::TokenStream {
-    if conflict_params.is_empty() {
-        return quote!();
-    }
+pub(crate) fn gen_fixed_point_check(
+    conflict_params: &[syn::Ident],
+    ref_conflict_params: &[syn::Ident],
+) -> proc_macro2::TokenStream {
     // The failing bound is on __Epserde__Slot (the deserialization type), not
     // on the bare parameter, so re-spanning the parameter alone leaves the
     // error on the derive invocation. Emitting each call with quote_spanned! at
     // the field span makes the whole call expression carry that span, so the
     // diagnostic points at the ε-copy field.
-    let checks = conflict_params.iter().map(|param| {
-        quote::quote_spanned! {param.span()=>
-            __epserde__fixed__point__check::<
-                #param,
-                <#param as ::epserde::deser::Deser>::Type<'_>,
-            >();
+    let gen_check = |params: &[syn::Ident],
+                     check: proc_macro2::TokenStream,
+                     marker: proc_macro2::TokenStream| {
+        if params.is_empty() {
+            return quote!();
         }
-    });
+        let calls = params.iter().map(|param| {
+            quote::quote_spanned! {param.span()=>
+                #check::<
+                    #param,
+                    <#param as ::epserde::deser::Deser>::Type<'_>,
+                >();
+            }
+        });
+        quote! {
+            fn #check<__Epserde__Outer, __Epserde__Slot: ?Sized>()
+            where
+                __Epserde__Slot: ::epserde::deser::#marker<__Epserde__Outer>,
+            {}
+            #(#calls)*
+        }
+    };
+    let field_check = gen_check(
+        conflict_params,
+        quote!(__epserde__fixed__point__check),
+        quote!(EitherFullOrEpsCopy),
+    );
+    let ref_check = gen_check(
+        ref_conflict_params,
+        quote!(__epserde__ref__param__check),
+        quote!(EitherInRefOrEpsCopy),
+    );
     quote! {
-        fn __epserde__fixed__point__check<__Epserde__Outer, __Epserde__Slot: ?Sized>()
-        where
-            __Epserde__Slot: ::epserde::deser::EitherFullOrEpsCopy<__Epserde__Outer>,
-        {}
-        #(#checks)*
+        #field_check
+        #ref_check
     }
 }
 
