@@ -86,7 +86,7 @@ each boxed slice is read in one shot, rather than one element at a time.
 All that is asked of you is to
 
 - derive [`Epserde`];
-- use type parameters for the fields that should not be copied;
+- use type parameters for the fields that should not be fully copied;
 - write your methods for a trait that both the original and the replaced types
   implement, such as `AsRef<[usize]>`.
 
@@ -126,8 +126,8 @@ attributes, such as transparent huge pages on Linux. Even when using standard
 memory, load and deserialization happen much faster as the entire structure can
 be loaded with a single sequential read.
 
-ε-serde has the same goals as the zero-copy frameworks above, but what you get
-back is your own type.
+ε-serde has the same goals as the zero-copy frameworks above, but provides
+different tradeoffs.
 
 ## How
 
@@ -223,7 +223,7 @@ These are the main limitations you should be aware of before choosing to use
   unchecked variants.
 
 - You must write `impl` blocks that work both for `T` and for
-  `DeserType<'_,T>`. For example, if you have a field of type `Vec<T>`, you will
+  `DeserType<'_,T>`. For example, if you have a field of type `Vec<T>` you will
   get a field of type `&[T]` after deserialization, so you must write your code
   in a way that works for both types (e.g., by using `AsRef<[T]>`).
 
@@ -287,17 +287,17 @@ assert_eq!(s, **u.uncase());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-Note how we serialize an array, but we deserialize a reference. The reference
-points inside `b`, so there is no copy performed. The call to
-[`load_full`] creates a new array instead. The fourth call maps
-the data structure into memory, possibly using some [`Flags`], and returns a
-[`MemCase`], whose [`uncase`] method yields a reference to the deserialized
-instance it contains (here, a reference to the array); moreover, the [`MemCase`]
-can be passed to other functions or stored in a structure field, as it contains
-both the structure and the memory-mapped region that supports it. Memory mapping
-is the only unsafe operation, as the file must not be modified while it is
-mapped: in the next examples we use instead [`load_mmap`], which loads
-the file into `mmap()`-allocated memory.
+The convenience method [`store`] serializes to a file. Note how we serialize an
+array, but we deserialize a reference. The reference points inside `b`, so there
+is no copy performed. The call to [`load_full`] creates a new array instead. The
+fourth call maps the data structure into memory, possibly using some [`Flags`],
+and returns a [`MemCase`], whose [`uncase`] method yields a reference to the
+deserialized instance it contains (here, a reference to the array); moreover,
+the [`MemCase`] can be passed to other functions or stored in a structure field,
+as it contains both the structure and the memory-mapped region that supports it.
+Memory mapping is the only unsafe operation, as the file must not be modified
+while it is mapped: in the next examples we use instead [`load_mmap`], which
+loads the file into `mmap()`-allocated memory.
 
 The deserialization methods validate the data they deserialize, and they are
 those you should use by default; [another
@@ -486,15 +486,14 @@ assert_eq!(s.data, u.data.as_ref());
 # Ok::<(), Box<dyn std::error::Error>>(())
 ```
 
-The convenience method [`store`] serializes to a file. Note how the
-field originally containing a `Vec<isize>` now contains a `&[isize]` (this
-replacement is generated automatically). The reference points inside `b`, so
-there is no need to copy the field. Nonetheless, deserialization creates a new
-structure `MyStruct`, ε-copying the original data. The second call creates a
-full copy instead. We can write methods for our structure that will work for the
-ε-copied version: we just have to take care that they are defined in a way that
-will work both on the original type parameter and on its deserialization type;
-we can also use `type` to reduce the clutter:
+Note how the field originally containing a `Vec<isize>` now contains a
+`&[isize]` (this replacement is generated automatically). The reference points
+inside `b`, so there is no need to copy the field. Nonetheless, deserialization
+creates a new structure `MyStruct`, ε-copying the original data. The second call
+creates a full copy instead. We can write methods for our structure that will
+work for the ε-copied version: we just have to take care that they are defined
+in a way that will work both on the original type parameter and on its
+deserialization type; we can also use `type` to reduce the clutter:
 
 ```rust
 # use epserde::prelude::*;
@@ -1205,7 +1204,7 @@ s.store(&file)?;
 let b = std::fs::read(&file)?;
 
 // The data field is substituted to &[isize] in the ε-copy deserialized form,
-// and so is the phantom slot.
+// and so is the type argument of PhantomData.
 let t = <Data<Vec<isize>>>::deserialize_eps(b.as_ref())?;
 assert_eq!(s.data.as_slice(), t.data);
 let _phantom_check: PhantomData<&[isize]> = t.phantom;
@@ -1220,7 +1219,7 @@ substitution applied to `data`.
 This special treatment, however, works only when the derive can see the
 [`PhantomData`] field. When a parameter is phantom throughout the type, but it
 occurs as a bare generic argument of a field type, the derive's local, syntactic
-analysis cannot know that the field type keeps it in a [`PhantomData`] slot. The
+analysis cannot know that it occurs there only inside a [`PhantomData`]. The
 type-level attribute `#[epserde(phantom(T, U, …))]` declares that the listed
 type parameters are phantom throughout the type: they are left completely
 untouched, so they can be instantiated with types that are not serializable at
@@ -1236,8 +1235,8 @@ struct Inner<K: ?Sized, T> {
     phantom: PhantomData<K>,
 }
 
-// K appears as a bare generic argument of the field type, but Inner keeps it
-// in a PhantomData slot: we declare it phantom throughout the type.
+// K appears as a bare generic argument of the field type, but in Inner it
+// occurs only inside a PhantomData: we declare it phantom throughout the type.
 #[derive(Epserde, Debug, PartialEq, Eq, Clone)]
 #[epserde(phantom(K))]
 struct Data<K: ?Sized, T> {
