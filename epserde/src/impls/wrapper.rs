@@ -45,6 +45,9 @@
 //! We also provide an implementation of [`TypeHash`] for `*const T`, which is
 //! useful to write tuples in [`PhantomData`] with unsized type parameters, such
 //! as `PhantomData<(*const T, U)>` when `T` is unsized.
+//! Analogously, the implementations of [`TypeHash`] for `&T` and `&mut T`, for
+//! sized `T`, make it possible to use `PhantomData<&'a T>` as a marker for a
+//! lifetime parameter.
 //!
 //! # Examples
 //!
