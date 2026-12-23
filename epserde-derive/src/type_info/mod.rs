@@ -193,8 +193,8 @@ fn gen_align_hash_body(
 /// `AlignHash`, or `PadTo`, which is given by `trait_bound`.
 ///
 /// The where clause imposes the trait being implemented as a bound on the types
-/// of the fields, for zero-copy types, or on their associated serialization
-/// types, for deep-copy types.
+/// of the fields, for zero-copy types, or on their serialization types, for
+/// deep-copy types.
 fn gen_where_clause(
     ctx: &TypeInfoContext,
     field_types: &[&syn::Type],

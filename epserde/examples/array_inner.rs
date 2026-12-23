@@ -22,7 +22,7 @@ struct Data {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Serializing type: {}", core::any::type_name::<Data>());
     println!(
-        "Associated serialization type: {}",
+        "Serialization type: {}",
         core::any::type_name::<SerType<Data>>()
     );
     println!();

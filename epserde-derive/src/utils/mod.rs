@@ -83,8 +83,8 @@ pub(crate) fn type_diag_span(ty: &syn::Type) -> proc_macro2::Span {
 ///   hashes and to validate the parameter lists of the type-level attributes;
 ///
 /// - the lifetime parameters, in order of appearance (used to identify fields
-///   whose type mentions one, and to generate associated (de)serialization
-///   type generics).
+///   whose type mentions one, and to generate the generics of the
+///   (de)serialization types).
 pub(crate) fn get_type_const_params(
     input: &DeriveInput,
 ) -> (

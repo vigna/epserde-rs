@@ -24,7 +24,7 @@ type Type = SerIter<i32, std::vec::IntoIter<i32>>;
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Serializing type: {}", core::any::type_name::<Type>());
     println!(
-        "Associated serialization type: {}",
+        "Serialization type: {}",
         core::any::type_name::<SerType<Type>>()
     );
     println!();
@@ -78,7 +78,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         core::any::type_name::<Data<SerIter<i32, core::slice::Iter<i32>>>>()
     );
     println!(
-        "Associated serialization type: {}",
+        "Serialization type: {}",
         core::any::type_name::<SerType<Data<SerIter<i32, core::slice::Iter<i32>>>>>()
     );
     println!();

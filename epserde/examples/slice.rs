@@ -20,7 +20,7 @@ struct Data<A> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Serializing type: {}", core::any::type_name::<&[i32]>());
     println!(
-        "Associated serialization type: {}",
+        "Serialization type: {}",
         core::any::type_name::<SerType<&[i32]>>()
     );
     println!();
@@ -76,7 +76,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         core::any::type_name::<Data<&[i32]>>()
     );
     println!(
-        "Associated serialization type: {}",
+        "Serialization type: {}",
         core::any::type_name::<SerType<Data<&[i32]>>>()
     );
     println!();

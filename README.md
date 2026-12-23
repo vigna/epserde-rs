@@ -1834,7 +1834,7 @@ An ε-serde deserialization process involves instead three types:
 
 - The _serialization type_, which is approximately [`D::SerType`].
 
-- The associated _deserialization type_ [`DeserType<'_, D>`].
+- The _deserialization type_ [`DeserType<'_, D>`].
 
 In general `D` is the same as `S`, but the only relevant condition for using a
 deserializing type `D` on a stored value serialized with serializing type `S` is

@@ -82,7 +82,7 @@ impl DeserEpsInner for S<'_> {
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     println!("Serializing type: {}", core::any::type_name::<S>());
     println!(
-        "Associated serialization type: {}",
+        "Serialization type: {}",
         core::any::type_name::<SerType<S>>()
     );
     println!();
