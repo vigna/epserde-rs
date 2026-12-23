@@ -32,7 +32,9 @@ pub struct SchemaRow {
     /// Length in bytes of the piece of data.
     pub size: usize,
     /// The boundary the piece of data is padded to ([`PadTo::PAD_TO`]), one for
-    /// padding, or zero if not applicable (e.g., ancillary data or structures).
+    /// padding, or zero if the piece of data is written without padding it to a
+    /// boundary (e.g., values of primitive types, ancillary data, or
+    /// structures).
     ///
     /// [`PadTo::PAD_TO`]: crate::traits::PadTo::PAD_TO
     pub align: usize,
