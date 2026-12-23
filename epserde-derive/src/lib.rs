@@ -103,10 +103,13 @@ mod utils;
 /// variants makes the data serialized before unreadable.
 ///
 /// The hash depends also on whether the type is zero-copy or deep-copy, on the
-/// names and values of its const parameters, and, for zero-copy types, on the
-/// `repr` attributes and on the discriminants of the variants of enums. A
-/// change in the layout of zero-copy data (sizes, alignments, or padding)
-/// makes deserialization return the error [`AlignHashMismatch`].
+/// names, types, and values of its const parameters, and, for zero-copy enums,
+/// on the discriminants of the variants.
+///
+/// The header contains also an alignment hash, which depends on the layout of
+/// zero-copy data (sizes, alignments, and padding) and on the `repr` attributes
+/// of zero-copy types: if it differs, deserialization returns the error
+/// [`AlignHashMismatch`].
 ///
 /// # ε-copy and full-copy fields
 ///
