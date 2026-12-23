@@ -87,10 +87,10 @@ impl core::fmt::Display for Hash256 {
 #[non_exhaustive]
 /// Errors that can happen during deserialization.
 pub enum Error {
-    /// A convenience method (e.g., [`DeserializeFull::load_full`]) could
-    /// not open the provided file or read its metadata.
+    /// A convenience method (e.g., [`DeserializeEps::load_mem`]) could not open
+    /// the provided file or read its metadata.
     ///
-    /// [`DeserializeFull::load_full`]: crate::deser::DeserializeFull::load_full
+    /// [`DeserializeEps::load_mem`]: crate::deser::DeserializeEps::load_mem
     #[cfg(feature = "std")]
     #[error("error opening or inspecting file {} during ε-serde deserialization: {source}", path.display())]
     FileOpenError {
@@ -1170,6 +1170,10 @@ pub trait DeserializeEps: DeserEpsInner + SerInner<SerType: TypeHash + AlignHash
     /// The mapping is aligned to the size of a page, so this method returns
     /// [`AlignmentError`] if the type has a larger [`EPS_ALIGN_OF`]; in this
     /// case, use [`load_mmap`].
+    ///
+    /// A mapping cannot be empty, so this method returns an error if the length
+    /// of the file is zero, as it happens for pipes and for some special files;
+    /// in this case, use [`load_mmap`].
     ///
     /// Requires the `mmap` feature.
     ///
