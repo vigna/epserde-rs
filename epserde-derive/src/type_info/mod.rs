@@ -173,11 +173,17 @@ fn gen_align_hash_body(
             #align_hashes
         )*
 
-        // Advance offset_of to the end of Self. The walk above stops at the end
-        // of the last field (for enums, of the last variant), so it does not
-        // account for any trailing padding, or for longer variants; setting the
-        // offset here lets a following field in a parent zero-copy type hash
-        // its padding at the correct offset.
+        // Advance offset_of by the size of Self. The walk above stops at the
+        // end of the last field (for enums, of the last variant), so it does
+        // not account for any trailing padding, or for longer variants.
+        //
+        // The padding preceding Self in a parent zero-copy type is not added,
+        // so if there is any, the offsets of the following fields are wrong.
+        // As a consequence, in rare cases the hash is the same for two 32-bit
+        // architectures on which the layout of the parent is different, as
+        // they align u64 differently. Aligning offset_of to align_of::<Self>()
+        // before the walk would fix the problem, but it would change the hash
+        // of existing data, so it must wait for a change of the format.
         *offset_of = old_offset_of + ::core::mem::size_of::<Self>();
     }
 }

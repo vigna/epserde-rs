@@ -172,11 +172,12 @@ pub trait TypeHash {
 /// (and thus padding) of data that is zero-copied matches the alignment at
 /// serialization time.
 ///
-/// More precisely, at each call a zero-copy type looks at `offset_of`, assuming
-/// that the type is stored at that offset in the structure, hashes in the
-/// padding necessary to make `offset_of` a multiple of the alignment of the
-/// type, hashes in the size of the type, and finally increases `offset_of` by
-/// the padding and the size.
+/// More precisely, `offset_of` is the offset at which the type is assumed to be
+/// stored. A primitive type hashes in the padding necessary to make `offset_of`
+/// a multiple of its alignment, and its size, and increases `offset_of` by
+/// both. A zero-copy type deriving `Epserde` hashes in its size and its `repr`
+/// attributes, and then its fields, starting from `offset_of`; finally, it
+/// increases `offset_of` by its size.
 ///
 /// Deep-copy containers whose serialized form embeds zero-copy data (e.g.,
 /// boxed slices, options, results) must forward [`align_hash`] to each such

@@ -223,3 +223,22 @@ Work that the design of 1.0.0 left for later:
   (worktree `../sux-rs-epserde`, with a path dependency on this repository to
   be replaced by the version before publishing); the files it writes are
   byte-identical to those written with 0.13.
+
+## When the Format Changes
+
+Defects whose fix changes the serialized data or the hashes, so they must wait
+for a new major version of the format (`VERSION`):
+
+- The derived `AlignHash` of a zero-copy type (`gen_align_hash_body` in
+  `epserde-derive/src/type_info/mod.rs`) does not align `offset_of` to
+  `align_of::<Self>()` before hashing the fields, so after a nested type
+  preceded by padding the offsets are wrong, and different layouts can have the
+  same hash. For example, given the `repr(C)` types `N { a: u32 }`,
+  `In { x: u64 }`, `W { a: u32 }` (with `align(8)`), and
+  `Outer { a: u8, n: N, b: u8, i: In, w: W }`, the field `i` is at offset 12 on
+  i686 and 16 on thumbv6m and wasm32, but the hash is the same, so the data is
+  accepted and `i` is read from the wrong position. The problem concerns only
+  32-bit architectures with different alignments for `u64`, and not the
+  soundness of checked deserialization. Fix: align `offset_of`, hashing in the
+  padding, as `std_align_hash` does. It is deliberately not mentioned in the
+  public documentation.
