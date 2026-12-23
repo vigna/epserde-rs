@@ -173,8 +173,8 @@
 //! single byte): in this case, the vector grows as its elements are read.
 //!
 //! [`DeserializeFull::deserialize_full`] reads from a generic reader, whose
-//! length is not available, so it reads vectors of zero-copy values in chunks,
-//! which is slower: if you know the length of the input, use
+//! length is not available, so it reads large vectors of zero-copy values in
+//! chunks, which is slower: if you know the length of the input, use
 //! [`DeserializeFull::read_full`], or [`DeserializeFull::load_full`] for the
 //! content of a file.
 //!
