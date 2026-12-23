@@ -299,10 +299,10 @@ mod utils;
 ///
 /// The serialization type and the deserialization type of a derived type are
 /// instances of the same type, with other type arguments: for example, the
-/// deserialization type of `S<Vec<u8>>` is `S<&[u8]>`. The bounds of the type,
-/// written in the list of the parameters or in a where clause, must thus hold
-/// for the new arguments, too, and the generated implementations require it.
-/// Given
+/// serialization type of `S<Vec<u8>>` is `S<Box<[u8]>>`, and its
+/// deserialization type is `S<&[u8]>`. The bounds of the type, written in the
+/// list of the parameters or in a where clause, must thus hold for the new
+/// arguments, too, and the generated implementations require it. Given
 ///
 /// ```ignore
 /// #[derive(Epserde)]
@@ -318,6 +318,11 @@ mod utils;
 /// `S<&[u8], u8>`. [Full-copy parameters] are not replaced in the
 /// deserialization type, so they are left as they are in the second
 /// requirement.
+///
+/// In particular, if the bound is on a trait of yours, implementing the trait
+/// for `Vec<u8>` is not sufficient to use `S<Vec<u8>>`: serialization and
+/// deserialization require an implementation for `Box<[u8]>`, and ε-copy
+/// deserialization requires also one for `&[u8]`.
 ///
 /// Three rules complete the picture:
 ///
