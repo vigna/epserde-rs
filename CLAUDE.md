@@ -226,8 +226,8 @@ Work that the design of 1.0.0 left for later:
 
 ## When the Format Changes
 
-Defects whose fix changes the serialized data or the hashes, so they must wait
-for a new major version of the format (`VERSION`):
+Defects whose fix changes the serialized data or the hashes, so it requires a
+new version of the format (`VERSION`):
 
 - The derived `AlignHash` of a zero-copy type (`gen_align_hash_body` in
   `epserde-derive/src/type_info/mod.rs`) does not align `offset_of` to
@@ -242,3 +242,17 @@ for a new major version of the format (`VERSION`):
   soundness of checked deserialization. Fix: align `offset_of`, hashing in the
   padding, as `std_align_hash` does. It is deliberately not mentioned in the
   public documentation.
+
+  A new minor version is sufficient, as readers accept the previous ones, and
+  the API does not break; the fix has been postponed until there is another
+  reason to change the minor version. The plan:
+  - `align_hash` becomes the correct computation, and a hidden provided method
+    (e.g., `__align_hash_2_0`), which by default invokes `align_hash`, the
+    present one; the derive and the implementations for standard containers
+    override it (a hand-written container that does not, and whose content is
+    an affected type, rejects the old data)
+  - `__check_header` chooses the hash to compare using the minor version read
+  - `__write_header` computes both hashes, and writes the new minor version only
+    if they differ, as previous releases reject data with a newer minor version:
+    in this way they can still read the data of all other types
+  - the tests need fixtures of affected types written by the present code

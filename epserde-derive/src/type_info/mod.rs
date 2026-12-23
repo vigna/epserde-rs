@@ -183,7 +183,8 @@ fn gen_align_hash_body(
         // architectures on which the layout of the parent is different, as
         // they align u64 differently. Aligning offset_of to align_of::<Self>()
         // before the walk would fix the problem, but it would change the hash
-        // of existing data, so it must wait for a change of the format.
+        // of existing data, so it requires a new minor version of the format,
+        // with data of the previous one still checked against this hash.
         *offset_of = old_offset_of + ::core::mem::size_of::<Self>();
     }
 }
