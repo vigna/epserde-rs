@@ -136,7 +136,7 @@ pub(crate) fn gen_full_copy_consistency_check(
     let generics_for_type = &ctx.generics_for_type;
     let check = gen_slot_match(
         ctx,
-        &quote!(<#name #generics_for_type as ::epserde::deser::Deser>::Type<'__epserde__deser__eps>),
+        &quote!(&mut <#name #generics_for_type as ::epserde::deser::Deser>::Type<'__epserde__deser__eps>),
         |ty, binding| {
             if !check_fields
                 .iter()

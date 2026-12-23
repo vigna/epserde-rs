@@ -20,6 +20,7 @@
 //! its alignment).
 
 use super::EpserdeContext;
+use super::helpers::gen_slot_match;
 use crate::attrs::repr_hints;
 use crate::type_info::enums::{gen_tag_mirror, int_repr};
 use crate::utils::mentions_self;
@@ -133,8 +134,29 @@ pub(crate) fn field_names(fields: &syn::Fields) -> Vec<proc_macro2::TokenStream>
         .collect()
 }
 
+/// Generates the check that the fields of a zero-copy type, and their types,
+/// are those of the declaration received by the derive macro.
+///
+/// An attribute macro following the derive macro is applied afterwards, so it
+/// might add a field, or change the type of a field, and the generated
+/// implementation of `ZeroCopy` would not be correct for the resulting type.
+///
+/// The value is matched by value, and not by reference, as a reference to a
+/// field of a packed structure might not be aligned. A raw pointer is not
+/// coerced to a pointer to another sized type, so the comparison is exact.
+fn gen_fields_check(ctx: &EpserdeContext) -> proc_macro2::TokenStream {
+    gen_slot_match(
+        ctx,
+        &quote!(Self),
+        |ty, binding| quote!(let _: *const #ty = ::core::ptr::addr_of!(#binding);),
+    )
+}
+
 /// Generates the items `ANY_BITS` and `is_valid_bits` of `ZeroCopy`
 /// for a zero-copy type.
+///
+/// The definition of `ANY_BITS` contains the check of the fields (see
+/// [`gen_fields_check`]).
 ///
 /// For structures, the bytes of each field, located with `offset_of!`, must
 /// be valid for the type of the field. For enums, the tag must be one of the
@@ -146,13 +168,16 @@ pub(crate) fn field_names(fields: &syn::Fields) -> Vec<proc_macro2::TokenStream>
 /// takes the receiver by value, provided by a trait in scope, would have the
 /// precedence, and invalid values would be accepted.
 pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenStream {
+    let fields_check = gen_fields_check(ctx);
     match &ctx.derive_input.data {
         Data::Struct(s) => {
             let tys: Vec<&syn::Type> = s.fields.iter().map(|f| &f.ty).collect();
             let names = field_names(&s.fields);
             quote! {
-                const ANY_BITS: bool =
-                    true #(&& <#tys as ::epserde::traits::ZeroCopy>::ANY_BITS)*;
+                const ANY_BITS: bool = {
+                    #fields_check
+                    true #(&& <#tys as ::epserde::traits::ZeroCopy>::ANY_BITS)*
+                };
 
                 #[inline(always)]
                 fn is_valid_bits(bytes: &[u8]) -> bool {
@@ -195,7 +220,10 @@ pub(crate) fn gen_valid_bits_items(ctx: &EpserdeContext) -> proc_macro2::TokenSt
                 }
             });
             quote! {
-                const ANY_BITS: bool = false;
+                const ANY_BITS: bool = {
+                    #fields_check
+                    false
+                };
 
                 fn is_valid_bits(bytes: &[u8]) -> bool {
                     let tag_size = ::core::mem::size_of::<#tag>();

@@ -315,7 +315,8 @@ pub(crate) fn gen_zero_copy_impl(ctx: &EpserdeContext) -> proc_macro2::TokenStre
         // SAFETY: the type is repr(C), or the derive would have returned an
         // error, so its layout is fixed, and the types of its fields are
         // zero-copy, by the where clause; the items are computed from the
-        // layout of the type and from the items of the types of the fields
+        // layout of the type and from the items of the types of the fields.
+        // The fields are those of the declaration, as ANY_BITS checks
         const _: () = {
             #tag_def
 
@@ -438,7 +439,8 @@ pub(crate) fn gen_eps_deser_method_call(
 /// instance, so the types of the slots are provided by the compiler.
 fn gen_slot_check(ctx: &EpserdeContext, full_deser_fields: &[bool]) -> proc_macro2::TokenStream {
     let mut full_deser_fields = full_deser_fields.iter();
-    gen_slot_match(ctx, &quote!(Self::Type<'__epserde__long>), |ty, binding| {
+    let value_type = quote!(&mut Self::Type<'__epserde__long>);
+    gen_slot_match(ctx, &value_type, |ty, binding| {
         let deser_full = *full_deser_fields.next().unwrap();
         if is_phantom_data(ty) {
             return quote!(::epserde::deser::__check_phantom_slot(#binding););
@@ -458,13 +460,16 @@ fn gen_slot_check(ctx: &EpserdeContext, full_deser_fields: &[bool]) -> proc_macr
     })
 }
 
-/// Generates a closure, never called, matching a mutable reference to a value
-/// of type `deser_type` (the deserialization type of the type), and containing
-/// for each field the code returned by `check` on the type of the field and on
-/// the identifier to which the reference to the slot is bound.
+/// Generates a closure, never called, matching a value of type `value_type`,
+/// and containing for each field the code returned by `check` on the type of
+/// the field and on the identifier to which the slot is bound.
+///
+/// The type `value_type` is the type itself, a deserialization type of the type,
+/// or a mutable reference to one of them; in the last case, identifiers are
+/// bound to references to the slots.
 pub(crate) fn gen_slot_match(
     ctx: &EpserdeContext,
-    deser_type: &proc_macro2::TokenStream,
+    value_type: &proc_macro2::TokenStream,
     mut check: impl FnMut(&syn::Type, &syn::Ident) -> proc_macro2::TokenStream,
 ) -> proc_macro2::TokenStream {
     let name = &ctx.derive_input.ident;
@@ -497,7 +502,7 @@ pub(crate) fn gen_slot_match(
         Data::Union(_) => unreachable!("union types are not supported"),
     };
     quote! {
-        let _ = |value: &mut #deser_type| match value {
+        let _ = |value: #value_type| match value {
             #(#arms)*
         };
     }

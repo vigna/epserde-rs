@@ -31,6 +31,8 @@ maybe-dangling = "0.1.2"
 
 [dev-dependencies]
 trybuild = "1.0.111"
+# Attribute macros for the tests in tests/fail/attr; it is not published
+epserde-test-attr = { path = "tests/attr" }
 
 [features]
 default = ["std", "mmap", "derive"]

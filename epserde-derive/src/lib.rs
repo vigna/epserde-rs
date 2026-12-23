@@ -76,6 +76,10 @@ mod utils;
 /// the types of all its fields must be zero-copy. See the documentation of
 /// [`ZeroCopy`] for more details.
 ///
+/// These conditions are checked at compile time, so the attribute can be used in
+/// safe code. An attribute macro modifying the type must precede the derive
+/// macro, which generates its code from the declaration that it receives.
+///
 /// Without this attribute, the type is deep-copy. However, if the types of all
 /// fields are zero-copy and the type has no lifetime parameters, a compile-time
 /// error (a `const` assertion in the generated `_ser_inner`) will be raised

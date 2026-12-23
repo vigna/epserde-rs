@@ -111,6 +111,7 @@ dependencies = [
  "anyhow",
  "bitflags",
  "epserde-derive",
+ "epserde-test-attr",
  "maybe-dangling",
  "mem_dbg",
  "mmap-rs",
@@ -128,6 +129,10 @@ dependencies = [
  "quote",
  "syn 2.0.119",
 ]
+
+[[package]]
+name = "epserde-test-attr"
+version = "0.0.0"
 
 [[package]]
 name = "equivalent"

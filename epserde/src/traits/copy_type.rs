@@ -108,7 +108,11 @@ pub trait CopyType: Sized {
 ///
 /// # Safety
 ///
-/// The implementor must guarantee that:
+/// The [derive macro] generates a correct implementation, as it requires that
+/// the type is `repr(C)` and that the types of all its fields implement this
+/// trait, which excludes, e.g., references: using it needs no `unsafe` code.
+///
+/// The author of a manual implementation must guarantee that:
 ///
 /// - the type has a fixed memory layout and does not contain references, which
 ///   cannot be checked by the compiler;
