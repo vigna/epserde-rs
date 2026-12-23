@@ -448,13 +448,13 @@ mod utils;
 /// the item: `#[epserde(phantom(T, U))]`.
 ///
 /// List a parameter only if the field types hold it only in `PhantomData`
-/// slots, possibly nested in other types, as in the example below. The derive
-/// cannot check this condition: other occurrences of a listed parameter are not
-/// substituted, so the fields containing them are full-copy. Listed parameters
-/// are never substituted: neither the serialization type nor `Deser::Type<'a>`
-/// substitutes them, and no bounds on the
-/// (de)serialization traits are emitted for them, so they can be instantiated
-/// with non-serializable types such as `str`.
+/// slots, possibly nested in other types, as in the example below: the derive
+/// cannot check this condition. Listed parameters are ignored when classifying
+/// fields, so a field is ε-copy only if its type contains also a lifetime
+/// parameter or another type parameter that makes it so. They are never
+/// substituted, neither in the serialization type nor in `Deser::Type<'a>`, and
+/// no bounds on the (de)serialization traits are emitted for them, so they can
+/// be instantiated with non-serializable types such as `str`.
 ///
 /// It shares the rejections of `full_copy(...)`: it is rejected on a
 /// `#[epserde(zero_copy)]` type, on a const parameter, and on an identifier
