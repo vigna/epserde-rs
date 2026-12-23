@@ -322,7 +322,9 @@ mod utils;
 /// In particular, if the bound is on a trait of yours, implementing the trait
 /// for `Vec<u8>` is not sufficient to use `S<Vec<u8>>`: serialization and
 /// deserialization require an implementation for `Box<[u8]>`, and ε-copy
-/// deserialization requires also one for `&[u8]`.
+/// deserialization requires also one for `&[u8]`. The implementation for
+/// `Box<[u8]>` makes it possible to deserialize the same data as an
+/// `S<Box<[u8]>>`, too.
 ///
 /// Three rules complete the picture:
 ///
