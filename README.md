@@ -1654,14 +1654,18 @@ More precisely, given a user-defined type `T`:
 - if `T` is a deep-copy concrete type obtained by resolving the type parameters
   `P₀`, `P₁`, `P₂`, … of a type definition (struct or enum) to concrete types
   `T₀`, `T₁`, `T₂`, …, then the serialization type is obtained by resolving each
-  parameter `Pᵢ` with the serialization type of `Tᵢ` (the derive code
-  substitutes `Pᵢ` with `<Pᵢ as SerInner>::SerType` in the [`SerType`]); the
-  deserialization type is obtained instead by resolving each ε-copy type
-  parameter `Pᵢ` with the deserialization type of `Tᵢ` (the derive code
-  substitutes `Pᵢ` with `<Pᵢ as Deser>::Type<'_>` in [`Deser::Type`]), whereas
-  full-copy parameters are kept unchanged. (Note that the first rule still
-  applies, so if `Tᵢ` is zero-copy, but not ε-copy deserialized by value, its
-  deserialization type is `&Tᵢ`.) Lifetime parameters are the same in the
+  parameter `Pᵢ` that occurs by itself in a field with the serialization type of
+  `Tᵢ` (the derive code substitutes `Pᵢ` with `<Pᵢ as SerInner>::SerType` in the
+  [`SerType`]); the deserialization type is obtained instead by resolving each
+  ε-copy type parameter `Pᵢ` with the deserialization type of `Tᵢ` (the derive
+  code substitutes `Pᵢ` with `<Pᵢ as Deser>::Type<'_>` in [`Deser::Type`]),
+  whereas full-copy parameters are kept unchanged. The parameters that occur
+  only in a [`PhantomData`] or in projections, or that are listed in
+  `#[epserde(phantom(T, U, …))]`, are kept unchanged in both types: thus, a
+  parameter used only as a marker does not have to be serializable, but it must
+  be the same when serializing and deserializing. (Note that the first rule
+  still applies, so if `Tᵢ` is zero-copy, but not ε-copy deserialized by value,
+  its deserialization type is `&Tᵢ`.) Lifetime parameters are the same in the
   serialization type, whereas in the deserialization type the ε-copy ones are
   replaced with its lifetime. See [ε-copy and full-copy
   parameters](#ε-copy--full-copy-fields-and-parameters) for the definition of
