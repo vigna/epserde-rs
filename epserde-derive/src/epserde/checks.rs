@@ -10,7 +10,7 @@
 use quote::quote;
 
 use super::EpserdeContext;
-use super::helpers::gen_slot_match;
+use super::helpers::gen_field_match;
 use crate::utils::type_diag_span;
 
 /// Generates the fixed-point assertion injected at the top of
@@ -24,7 +24,7 @@ use crate::utils::type_diag_span;
 /// bound of the type or through `bound(deser = ...)`); otherwise the impl does
 /// not apply and the
 /// `#[diagnostic::on_unimplemented]` message on `EitherFullOrEpsCopy` shows a
-/// hint alongside rustc's slot-mismatch error.
+/// hint alongside rustc's type-mismatch error.
 ///
 /// Each ident in `conflict_params` is expected to be re-spanned to the ε-copy
 /// field that forces the constraint (see [`push_conflict_idents`]), so that the
@@ -46,7 +46,7 @@ pub(crate) fn gen_fixed_point_check(
     conflict_params: &[syn::Ident],
     ref_conflict_params: &[syn::Ident],
 ) -> proc_macro2::TokenStream {
-    // The failing bound is on __Epserde__Slot (the deserialization type), not
+    // The failing bound is on __Epserde__Deser (the deserialization type), not
     // on the bare parameter, so re-spanning the parameter alone leaves the
     // error on the derive invocation. Emitting each call with quote_spanned! at
     // the field span makes the whole call expression carry that span, so the
@@ -66,9 +66,9 @@ pub(crate) fn gen_fixed_point_check(
             }
         });
         quote! {
-            fn #check<__Epserde__Outer, __Epserde__Slot: ?Sized>()
+            fn #check<__Epserde__Outer, __Epserde__Deser: ?Sized>()
             where
-                __Epserde__Slot: ::epserde::deser::#marker<__Epserde__Outer>,
+                __Epserde__Deser: ::epserde::deser::#marker<__Epserde__Outer>,
             {}
             #(#calls)*
         }
@@ -93,16 +93,16 @@ pub(crate) fn gen_fixed_point_check(
 /// ε-copy field that carries a `#[epserde(full_copy(...))]`-pinned parameter
 /// (collected in `check_fields`).
 ///
-/// For each such field the assertion requires `Slot: FullCopyConsistent<<Field
-/// as Deser>::Type<'_>>`, where `Slot` is the type of the field in the
+/// For each such field the assertion requires `F: FullCopyConsistent<<Field
+/// as Deser>::Type<'_>>`, where `F` is the type of the field in the
 /// deserialization type, in which the ε-copy parameters are substituted, and
-/// the pinned ones are left verbatim. The type of the slot is provided by the
+/// the pinned ones are left verbatim. The type `F` is provided by the
 /// compiler, as the fields are bound by matching an instance of the
-/// deserialization type (see [`gen_slot_match`]): it might contain projections
+/// deserialization type (see [`gen_field_match`]): it might contain projections
 /// (e.g., `T::Assoc`) that the macro cannot express after substituting the
 /// parameter. The blanket impl `impl<T> FullCopyConsistent<T> for T`
 /// makes the bound hold exactly when the field's real deserialization type
-/// coincides with the slot — so a field that genuinely holds the pinned
+/// coincides with `F` — so a field that genuinely holds the pinned
 /// parameter full-copy is silent; otherwise, the
 /// `#[diagnostic::on_unimplemented]` message on `FullCopyConsistent` surfaces
 /// before rustc's raw errors.
@@ -134,7 +134,7 @@ pub(crate) fn gen_full_copy_consistency_check(
     }
     let name = &ctx.derive_input.ident;
     let generics_for_type = &ctx.generics_for_type;
-    let check = gen_slot_match(
+    let check = gen_field_match(
         ctx,
         &quote!(&mut <#name #generics_for_type as ::epserde::deser::Deser>::Type<'__epserde__deser__eps>),
         |ty, binding| {
@@ -144,14 +144,16 @@ pub(crate) fn gen_full_copy_consistency_check(
             {
                 return quote!(let _ = #binding;);
             }
-            let slot =
-                quote::format_ident!("__epserde__slot", span = proc_macro2::Span::mixed_site());
+            let field_type = quote::format_ident!(
+                "__epserde__field__type",
+                span = proc_macro2::Span::mixed_site()
+            );
             quote::quote_spanned! {type_diag_span(ty)=>
-                let #slot = ::epserde::deser::__slot_type(#binding);
+                let #field_type = ::epserde::deser::__field_type(#binding);
                 __epserde__full__copy__consistency::<
                     _,
                     <#ty as ::epserde::deser::Deser>::Type<'__epserde__deser__eps>,
-                >(#slot);
+                >(#field_type);
             }
         },
     );
@@ -175,11 +177,11 @@ pub(crate) fn gen_full_copy_consistency_check(
             // and those of the implementation in the where clause
             #[allow(clippy::multiple_bound_locations)]
             fn __epserde__full__copy__consistency__assert #generics_for_impl () #where_clause {
-                fn __epserde__full__copy__consistency<__Epserde__Slot, __Epserde__Field>(
-                    _: ::core::marker::PhantomData<fn(__Epserde__Slot) -> __Epserde__Slot>,
+                fn __epserde__full__copy__consistency<__Epserde__Deser, __Epserde__Field>(
+                    _: ::core::marker::PhantomData<fn(__Epserde__Deser) -> __Epserde__Deser>,
                 )
                 where
-                    __Epserde__Slot: ::epserde::deser::FullCopyConsistent<__Epserde__Field>,
+                    __Epserde__Deser: ::epserde::deser::FullCopyConsistent<__Epserde__Field>,
                 {}
                 #check
             }

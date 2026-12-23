@@ -85,13 +85,13 @@ pub(crate) fn gen_epserde_parts(
         gen_generics_for_deser_type(ctx, &cls.eps_params, &cls.eps_lifetimes);
     let generics_for_ser_type = gen_generics_for_ser_type(ctx, &params);
     // A type parameter that is both ε-copy and full-copy produces
-    // a slot mismatch in the generated _deser_eps_inner: one occurrence
+    // a type mismatch in the generated _deser_eps_inner: one occurrence
     // becomes <T as Deser>::Type<'_>, the other stays as T. The
     // user can resolve the conflict with a bound that forces Deser::Type<'_>
     // = T (which holds for primitive types). The assertion below requests
     // EitherFullOrEpsCopy for each conflicting parameter so that, when the
     // bound is missing, the on_unimplemented message points at the fix
-    // instead of leaving the user with rustc's raw slot mismatch. Each
+    // instead of leaving the user with rustc's raw type mismatch. Each
     // conflicting parameter is re-spanned to the ε-copy field that uses it,
     // so the diagnostic points at that field.
     let mut conflict_params: Vec<syn::Ident> = vec![];
@@ -425,49 +425,51 @@ pub(crate) fn gen_eps_deser_method_call(
     }
 }
 
-/// Generates the check of the types of the fields in the deserialization type
-/// (the *slots*) on which the covariance check of a type relies.
+/// Generates the check of the types of the fields of the deserialization type
+/// on which the covariance check of a type relies.
 ///
-/// The slot of a full-copy field must be the type of the field, and that of an
-/// ε-copy field must be the deserialization type of the type of the field.
-/// Without this check, as the code building an instance of the deserialization
-/// type coerces the value of each field to the type of the slot, a slot
-/// containing a projection (e.g., `T::Assoc`) might be a different type, and
-/// not be covariant in the lifetime.
+/// In the deserialization type, a full-copy field must have the same type, and
+/// an ε-copy field must have the deserialization type of its type. Without this
+/// check, as the code building an instance of the deserialization type coerces
+/// the value of each field, a type containing a projection (e.g., `T::Assoc`)
+/// might be a different type, and not be covariant in the lifetime.
 ///
 /// The check is a closure, never called, matching a mutable reference to an
-/// instance, so the types of the slots are provided by the compiler.
-fn gen_slot_check(ctx: &EpserdeContext, full_deser_fields: &[bool]) -> proc_macro2::TokenStream {
+/// instance, so the types of its fields are provided by the compiler.
+fn gen_field_check(ctx: &EpserdeContext, full_deser_fields: &[bool]) -> proc_macro2::TokenStream {
     let mut full_deser_fields = full_deser_fields.iter();
     let value_type = quote!(&mut Self::Type<'__epserde__long>);
-    gen_slot_match(ctx, &value_type, |ty, binding| {
+    gen_field_match(ctx, &value_type, |ty, binding| {
         let deser_full = *full_deser_fields.next().unwrap();
         if is_phantom_data(ty) {
-            return quote!(::epserde::deser::__check_phantom_slot(#binding););
+            return quote!(::epserde::deser::__check_phantom_field(#binding););
         }
         let expected = if deser_full {
             quote!(#ty)
         } else {
             quote!(<#ty as ::epserde::deser::Deser>::Type<'__epserde__long>)
         };
-        let slot = quote::format_ident!("__epserde__slot", span = proc_macro2::Span::mixed_site());
-        // The type of the slot must be inferred by a separate
+        let field_type = quote::format_ident!(
+            "__epserde__field__type",
+            span = proc_macro2::Span::mixed_site()
+        );
+        // The type of the field must be inferred by a separate
         // statement, or the reference might be coerced
         quote::quote_spanned! {type_diag_span(ty)=>
-            let #slot = ::epserde::deser::__slot_type(#binding);
-            ::epserde::deser::__check_slot::<_, #expected>(#slot);
+            let #field_type = ::epserde::deser::__field_type(#binding);
+            ::epserde::deser::__check_field::<_, #expected>(#field_type);
         }
     })
 }
 
 /// Generates a closure, never called, matching a value of type `value_type`,
 /// and containing for each field the code returned by `check` on the type of
-/// the field and on the identifier to which the slot is bound.
+/// the field and on the identifier to which the field is bound.
 ///
-/// The type `value_type` is the type itself, a deserialization type of the type,
-/// or a mutable reference to one of them; in the last case, identifiers are
-/// bound to references to the slots.
-pub(crate) fn gen_slot_match(
+/// The type `value_type` is the type itself, its deserialization type, or a
+/// mutable reference to one of them; in the last case, identifiers are bound to
+/// references to the fields.
+pub(crate) fn gen_field_match(
     ctx: &EpserdeContext,
     value_type: &proc_macro2::TokenStream,
     mut check: impl FnMut(&syn::Type, &syn::Ident) -> proc_macro2::TokenStream,
@@ -547,25 +549,25 @@ pub(crate) fn gen_deep_copy_impl(
     } = parts;
 
     let check_covariance = if *has_eps_params {
-        let slot_check = gen_slot_check(ctx, full_deser_fields);
+        let field_check = gen_field_check(ctx, full_deser_fields);
         quote! {
             #[allow(clippy::useless_transmute)]
             #[inline(always)]
             fn __check_covariance<'__epserde__long: '__epserde__short, '__epserde__short>(
                 proof: ::epserde::deser::CovariantProof<Self::Type<'__epserde__long>>,
             ) -> ::epserde::deser::CovariantProof<Self::Type<'__epserde__short>> {
-                #slot_check
+                #field_check
                 #(
                     ::epserde::deser::__check_type_covariance::<#eps_field_types>();
                 )*
                 // SAFETY: structs and enums are covariant in all their fields.
-                // The compiler checks in the closure above that the slot of a
-                // full-copy field is the type of the field, which does not
-                // depend on the lifetime (but for PhantomData fields, which
-                // are zero-sized, so their variance is ignored), and that the
-                // slot of an ε-copy field is the DeserType of the type of the
-                // field, which is covariant (enforced by its own
-                // __check_covariance, which is called above).
+                // The compiler checks in the closure above that in the
+                // deserialization type a full-copy field has the same type,
+                // which does not depend on the lifetime (but for PhantomData
+                // fields, which are zero-sized, so their variance is ignored),
+                // and that an ε-copy field has the DeserType of its type,
+                // which is covariant (enforced by its own __check_covariance,
+                // which is called above).
                 unsafe { ::core::mem::transmute(proof) }
             }
         }

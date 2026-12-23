@@ -176,8 +176,8 @@ struct MaybeUnsizedHolder<K: ?Sized, A> {
     _marker: PhantomData<K>,
 }
 
-// The holder keeps K full-copy (it occurs only in its PhantomData slot), so
-// the parameter must be pinned to full-copy here.
+// The holder keeps K full-copy (it occurs only inside PhantomData), so the
+// parameter must be pinned to full-copy here.
 #[derive(Epserde, Debug, PartialEq, Eq, Clone)]
 #[epserde(full_copy(K))]
 struct UsesMaybeUnsizedHolder<K: ?Sized, A> {
@@ -215,8 +215,8 @@ fn test_relaxed_bound_param() -> anyhow::Result<()> {
 // SerType/DeserType substitution and no bounds on serialization or
 // deserialization traits. This
 // makes it possible to instantiate the parameter with a type that is not
-// serializable at all, such as str, when nested field types hold the
-// parameter only in PhantomData slots the derive cannot see.
+// serializable at all, such as str, when in nested field types the
+// parameter occurs only inside a PhantomData that the derive cannot see.
 #[derive(Epserde, Debug, PartialEq, Eq, Clone)]
 #[epserde(phantom(K))]
 struct PhantomParamOuter<K: ?Sized, A> {

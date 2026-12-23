@@ -417,8 +417,8 @@ pub(crate) struct WhereClauses {
 /// - ε-copy deserialization reads in full the full-copy fields, so the
 ///   `DeserEpsInner` implementation bounds their types with `DeserFullInner`;
 ///
-/// - the slot of a full-copy field in the deserialization type is the type of
-///   the field, so the `Deser` implementation needs no bound for it.
+/// - a full-copy field has the same type in the deserialization type, so the
+///   `Deser` implementation needs no bound for it.
 ///
 /// For ε-copy fields the field-type bound is suppressed in the `Deser` and
 /// `DeserEpsInner` implementations: it would shadow the impl's

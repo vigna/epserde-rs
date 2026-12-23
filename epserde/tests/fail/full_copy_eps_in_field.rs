@@ -5,10 +5,10 @@
  */
 
 // A full_copy(...)-pinned parameter F shares a field with an ε-copy parameter
-// E, and the field type (ControlFlow) ε-copy deserializes F. The slot the
-// derive emits keeps F verbatim, so it disagrees with the field's real
+// E, and the field type (ControlFlow) ε-copy deserializes F. The type of
+// the field in the DeserType keeps F verbatim, so it is not the field's real
 // deserialization type. The FullCopyConsistent assertion surfaces an
-// actionable diagnostic instead of a raw slot mismatch.
+// actionable diagnostic instead of a raw type mismatch.
 
 use epserde::prelude::*;
 

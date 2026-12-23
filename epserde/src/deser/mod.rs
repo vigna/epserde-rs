@@ -275,14 +275,14 @@ pub fn __check_type_covariance<T: Deser>() {
     let _ = T::__check_covariance(CovariantProof::<DeserType<'static, T>>::new());
 }
 
-/// Returns a witness of the type of a field of a deserialization type (a
-/// *slot*), given a mutable reference to the field.
+/// Returns a witness of the type of a field of a deserialization type, given a
+/// mutable reference to the field.
 ///
 /// The reference is mutable, and the witness is invariant, so that the type is
 /// exact, lifetimes included. Used by the derive macro.
 #[doc(hidden)]
 #[inline(always)]
-pub fn __slot_type<Slot>(_: &mut Slot) -> core::marker::PhantomData<fn(Slot) -> Slot> {
+pub fn __field_type<Field>(_: &mut Field) -> core::marker::PhantomData<fn(Field) -> Field> {
     core::marker::PhantomData
 }
 
@@ -290,8 +290,8 @@ pub fn __slot_type<Slot>(_: &mut Slot) -> core::marker::PhantomData<fn(Slot) -> 
 /// is the expected one. Used by the derive macro.
 #[doc(hidden)]
 #[inline(always)]
-pub fn __check_slot<Slot: SlotConsistent<Expected>, Expected>(
-    _: core::marker::PhantomData<fn(Slot) -> Slot>,
+pub fn __check_field<Field: FieldConsistent<Expected>, Expected>(
+    _: core::marker::PhantomData<fn(Field) -> Field>,
 ) {
 }
 
@@ -299,7 +299,7 @@ pub fn __check_slot<Slot: SlotConsistent<Expected>, Expected>(
 /// is [`PhantomData`](core::marker::PhantomData). Used by the derive macro.
 #[doc(hidden)]
 #[inline(always)]
-pub fn __check_phantom_slot<T: ?Sized>(_: &mut core::marker::PhantomData<T>) {}
+pub fn __check_phantom_field<T: ?Sized>(_: &mut core::marker::PhantomData<T>) {}
 
 /// Implements [`Deser::__check_covariance`] for types whose [`DeserType`]
 /// is directly covariant in its lifetime parameter (i.e., `{ proof }`
@@ -1723,24 +1723,24 @@ pub trait DeepCopyInSeq {}
 impl<T: crate::traits::DeepCopy> DeepCopyInSeq for T {}
 
 /// Marker trait witnessing that the actual deserialization type of a field
-/// matches the slot the derive places for it in [`DeserType`]. Used to diagnose
-/// a `#[epserde(full_copy(...))]` parameter that a field ε-copy deserializes.
+/// matches the type that the field has in [`DeserType`]. Used to diagnose a
+/// `#[epserde(full_copy(...))]` parameter that a field ε-copy deserializes.
 ///
 /// The type-level `#[epserde(full_copy(T))]` attribute removes `T` from the
 /// [`DeserType`] substitution set, leaving it verbatim. This is sound only when
 /// the field type that carries `T` actually deserializes it full-copy (so its
 /// own `DeserType` keeps `T` verbatim). When instead the field type
-/// deserializes `T` ε-copy, the slot the derive emits disagrees with the
-/// field's real deserialization type, producing a raw slot mismatch.
+/// deserializes `T` ε-copy, the type of the field in [`DeserType`] is not the
+/// field's real deserialization type, producing a raw type mismatch.
 ///
 /// For every ε-copy field that contains a `full_copy(...)`-pinned parameter the
-/// derive emits an assertion `Slot: FullCopyConsistent<<Field as
-/// Deser>::Type<'_>>`, where `Slot` is the field's slot in [`DeserType`]. The
+/// derive emits an assertion `F: FullCopyConsistent<<Field as
+/// Deser>::Type<'_>>`, where `F` is the type of the field in [`DeserType`]. The
 /// blanket impl `impl<T> FullCopyConsistent<T> for T` makes the bound hold
 /// exactly when the two coincide (so a legitimately full-copy field is silent);
 /// otherwise it does not apply and the `#[diagnostic::on_unimplemented]`
 /// message below points at the fix instead of leaving the user with rustc's raw
-/// slot mismatch.
+/// type mismatch.
 ///
 /// [`DeserType`]: Deser::Type
 #[diagnostic::on_unimplemented(
@@ -1761,7 +1761,7 @@ impl<T: ?Sized> FullCopyConsistent<T> for T {}
 /// The type of a full-copy field must be the same in the type and in its
 /// [`DeserType`], and the type of an ε-copy field in the [`DeserType`] must be
 /// the [`DeserType`] of the type of the field. As the blanket implementation is
-/// `impl<T> SlotConsistent<T> for T`, the bound holds exactly when the two
+/// `impl<T> FieldConsistent<T> for T`, the bound holds exactly when the two
 /// types coincide.
 ///
 /// [`DeserType`]: Deser::Type
@@ -1771,9 +1771,9 @@ impl<T: ?Sized> FullCopyConsistent<T> for T {}
     label = "this field has type `{Self}` in the deserialization type",
     note = "the type of a full-copy field must be the same in the deserialization type: if it contains an associated type of a type parameter, consider adding a bound with `#[epserde(bound(deser = \"...\"))]` on its deserialization type"
 )]
-pub trait SlotConsistent<Expected: ?Sized> {}
+pub trait FieldConsistent<Expected: ?Sized> {}
 
-impl<T: ?Sized> SlotConsistent<T> for T {}
+impl<T: ?Sized> FieldConsistent<T> for T {}
 
 /// Common header check code for both ε-copy and full-copy deserialization.
 /// Used also by the tests of ε-serde.

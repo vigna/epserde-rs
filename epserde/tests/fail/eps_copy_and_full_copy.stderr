@@ -38,14 +38,14 @@ error[E0277]: the type of a field in the deserialization type is `Inner<<T as De
 16 |     b: Inner<T>,
    |        ^^^^^ this field has type `Inner<<T as Deser>::Type<'__epserde__long>>` in the deserialization type
    |
-help: the trait `epserde::deser::SlotConsistent<Inner<T>>` is not implemented for `Inner<<T as Deser>::Type<'__epserde__long>>`
+help: the trait `epserde::deser::FieldConsistent<Inner<T>>` is not implemented for `Inner<<T as Deser>::Type<'__epserde__long>>`
   --> tests/fail/eps_copy_and_full_copy.rs:10:1
    |
 10 | struct Inner<T: DeepCopy>(#[epserde(force_full_copy)] Vec<T>);
    | ^^^^^^^^^^^^^^^^^^^^^^^^^
    = note: the type of a full-copy field must be the same in the deserialization type: if it contains an associated type of a type parameter, consider adding a bound with `#[epserde(bound(deser = "..."))]` on its deserialization type
-note: required by a bound in `epserde::deser::__check_slot`
+note: required by a bound in `epserde::deser::__check_field`
   --> src/deser/mod.rs
    |
-   | pub fn __check_slot<Slot: SlotConsistent<Expected>, Expected>(
-   |                           ^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `__check_slot`
+   | pub fn __check_field<Field: FieldConsistent<Expected>, Expected>(
+   |                             ^^^^^^^^^^^^^^^^^^^^^^^^^ required by this bound in `__check_field`

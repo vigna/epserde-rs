@@ -11,7 +11,7 @@
 // The motivating example is a parameter that the derive's syntactic walk would
 // classify as ε-copy (it is a replaceable parameter of an unmarked field), but
 // that the enclosing field type actually holds full-copy. Here Inner holds T in
-// a field-level force_full_copy slot, so DeserType<'a, Inner<T>> = Inner<T>;
+// a field marked with force_full_copy, so DeserType<'a, Inner<T>> = Inner<T>;
 // without the attribute, Outer would wrongly substitute T and fail to
 // type-check.
 

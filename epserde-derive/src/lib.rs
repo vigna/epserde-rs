@@ -451,11 +451,11 @@ mod utils;
 /// throughout the type. It takes a comma-separated list of type parameters of
 /// the item: `#[epserde(phantom(T, U))]`.
 ///
-/// List a parameter only if the field types hold it only in `PhantomData`
-/// slots, possibly nested in other types, as in the example below: the derive
-/// cannot check this condition. Listed parameters are ignored when classifying
-/// fields, so a field is ε-copy only if its type contains also a lifetime
-/// parameter or another type parameter that makes it so. They are never
+/// List a parameter only if in the field types it occurs only inside
+/// `PhantomData`, possibly nested in other types, as in the example below: the
+/// derive cannot check this condition. Listed parameters are ignored when
+/// classifying fields, so a field is ε-copy only if its type contains also a
+/// lifetime parameter or another type parameter that makes it so. They are never
 /// substituted, neither in the serialization type nor in `Deser::Type<'a>`, and
 /// no bounds on the (de)serialization traits are emitted for them, so they can
 /// be instantiated with non-serializable types such as `str`.

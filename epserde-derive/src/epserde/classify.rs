@@ -173,7 +173,7 @@ pub(crate) struct FieldClassification<'a> {
     /// only when its type holds the pinned parameter full-copy; the caller
     /// emits a [consistency assertion] for each, so a field that instead
     /// ε-copy deserializes the pinned parameter (e.g., `ControlFlow<F, E>`)
-    /// gets a readable diagnostic rather than a raw slot mismatch.
+    /// gets a readable diagnostic rather than a raw type mismatch.
     ///
     /// [consistency assertion]: crate::epserde::checks::gen_full_copy_consistency_check
     pub(crate) full_copy_check_fields: Vec<&'a syn::Type>,
@@ -182,8 +182,8 @@ pub(crate) struct FieldClassification<'a> {
     /// with its own lifetime.
     pub(crate) eps_lifetimes: HashSet<&'a syn::Lifetime>,
     /// The occurrences of a lifetime parameter of the type in a field marked
-    /// with `#[epserde(force_full_copy)]`. The slot of such a field in the
-    /// deserialization type is the type of the field, so none of these can be
+    /// with `#[epserde(force_full_copy)]`. Such a field has the same type in
+    /// the deserialization type, so none of these can be
     /// an ε-copy lifetime parameter (see
     /// [`check_lifetimes`](Self::check_lifetimes)).
     pub(crate) full_lifetime_occs: Vec<syn::Lifetime>,
@@ -290,9 +290,9 @@ impl<'a> FieldClassification<'a> {
             );
 
             // An ε-copy field that also pins a parameter to full-copy keeps
-            // that parameter verbatim in its DeserType slot while the field's
-            // own _deser_eps_inner may substitute it: the caller asserts the
-            // two agree.
+            // that parameter verbatim in its type in the DeserType, while the
+            // field's own _deser_eps_inner may substitute it: the caller
+            // asserts that the two agree.
             if has_forced {
                 self.full_copy_check_fields.push(field_type);
             }
@@ -305,8 +305,9 @@ impl<'a> FieldClassification<'a> {
     /// a field marked with `#[epserde(force_full_copy)]`.
     ///
     /// The deserialization type replaces an ε-copy lifetime parameter with its
-    /// own lifetime, whereas the slot of a full-copy field is the type of the
-    /// field. The method must be called after all fields have been classified.
+    /// own lifetime, whereas a full-copy field has the same type in the
+    /// deserialization type. The method must be called after all fields have been
+    /// classified.
     pub(crate) fn check_lifetimes(&self) -> syn::Result<()> {
         let mut errors = self
             .full_lifetime_occs
@@ -337,7 +338,7 @@ impl<'a> FieldClassification<'a> {
 /// deserialize to a slice reference, a type not expressible as the original
 /// sequence.
 ///
-/// An occurrence nested inside `PhantomData<…>` is ignored: a phantom slot is
+/// An occurrence nested inside `PhantomData<…>` is ignored: a `PhantomData` is
 /// zero-sized and never serialized, so it imposes no ε-copy-stability
 /// requirement (mirroring [`collect_repl_param_occs`], which excludes phantom
 /// occurrences from the [replaceable] set).

@@ -20,7 +20,7 @@
 //! its alignment).
 
 use super::EpserdeContext;
-use super::helpers::gen_slot_match;
+use super::helpers::gen_field_match;
 use crate::attrs::repr_hints;
 use crate::type_info::enums::{gen_tag_mirror, int_repr};
 use crate::utils::mentions_self;
@@ -145,7 +145,7 @@ pub(crate) fn field_names(fields: &syn::Fields) -> Vec<proc_macro2::TokenStream>
 /// field of a packed structure might not be aligned. A raw pointer is not
 /// coerced to a pointer to another sized type, so the comparison is exact.
 fn gen_fields_check(ctx: &EpserdeContext) -> proc_macro2::TokenStream {
-    gen_slot_match(
+    gen_field_match(
         ctx,
         &quote!(Self),
         |ty, binding| quote!(let _: *const #ty = ::core::ptr::addr_of!(#binding);),
