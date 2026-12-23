@@ -86,7 +86,7 @@ of each boxed slice is read in one shot, rather than one element at a time.
 All that is asked of you is to
 
 - derive [`Epserde`];
-- use type parameters for the fields that should not be copied;
+- use type parameters for the fields that should not be fully copied;
 - write your methods for a trait that both the original and the replaced types
   implement, such as `AsRef<[usize]>`.
 
@@ -124,8 +124,8 @@ attributes, such as transparent huge pages on Linux. Even when using standard
 memory, load and deserialization happen much faster as the entire structure can
 be loaded with a single sequential read.
 
-ε-serde has the same goals as the zero-copy frameworks above, but what you get
-back is your own type.
+ε-serde has the same goals as the zero-copy frameworks above, but provides
+different tradeoffs.
 
 ## How
 
@@ -220,7 +220,7 @@ These are the main limitations you should be aware of before choosing to use
   unchecked variants.
 
 - You must write `impl` blocks that work both for `T` and for
-  `DeserType<'_,T>`. For example, if you have a field of type `Vec<T>`, you will
+  `DeserType<'_,T>`. For example, if you have a field of type `Vec<T>` you will
   get a field of type `&[T]` after deserialization, so you must write your code
   in a way that works for both types (e.g., by using `AsRef<[T]>`).
 
@@ -1320,7 +1320,7 @@ s.store_checked(&file)?;
 let b = std::fs::read(&file)?;
 
 // The data field is substituted to &[isize] in the ε-copy deserialized form,
-// and so is the phantom slot.
+// and so is the type argument of PhantomData.
 let t = <Data<Vec<isize>>>::deserialize_eps_checked(b.as_ref())?;
 assert_eq!(s.data.as_slice(), t.data);
 let _phantom_check: PhantomData<&[isize]> = t.phantom;
@@ -1335,7 +1335,7 @@ substitution applied to `data`.
 This special treatment, however, works only when the derive can see the
 [`PhantomData`] field. When a parameter is phantom throughout the type, but it
 occurs as a bare generic argument of a field type, the derive's local, syntactic
-analysis cannot know that the field type keeps it in a [`PhantomData`] slot. The
+analysis cannot know that it occurs there only inside a [`PhantomData`]. The
 type-level attribute `#[epserde(phantom(T, U, …))]` declares that the listed type
 parameters are phantom throughout the type: they are left completely untouched,
 so they can be instantiated with types that are not serializable at all, such as
@@ -1351,8 +1351,8 @@ struct Inner<K: ?Sized, T> {
     phantom: PhantomData<K>,
 }
 
-// K appears as a bare generic argument of the field type, but Inner keeps it
-// in a PhantomData slot: we declare it phantom throughout the type.
+// K appears as a bare generic argument of the field type, but in Inner it
+// occurs only inside a PhantomData: we declare it phantom throughout the type.
 #[derive(Epserde, Debug, PartialEq, Eq, Clone)]
 #[epserde(phantom(K))]
 struct Data<K: ?Sized, T> {
