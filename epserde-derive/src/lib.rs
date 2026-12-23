@@ -387,8 +387,9 @@ mod utils;
 /// rejected if it appears anywhere inside a type marked
 /// `#[epserde(zero_copy)]`: zero-copy types are read as raw bytes, so the
 /// marker has no meaning there. It is rejected also on a field that is
-/// full-copy by default, that is, whose type contains no type parameter by
-/// itself and no lifetime parameter, as it has no effect.
+/// full-copy without it, as it would have no effect: this happens when the type
+/// of the field contains no lifetime parameter, and no type parameter by itself
+/// besides those listed in `full_copy(...)` or `phantom(...)`.
 ///
 /// Example:
 ///
